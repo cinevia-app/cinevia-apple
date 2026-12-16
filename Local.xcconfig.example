@@ -1,0 +1,9 @@
+// Copy to Local.xcconfig (same folder) and fill in. Local.xcconfig is ignored by git.
+// Kopieren nach Local.xcconfig (gleicher Ordner) und ausfüllen. Local.xcconfig ignoriert git.
+//
+// Your Apple Developer Team ID (Xcode > Settings > Accounts, or developer.apple.com > Membership).
+// A free Apple account works too: builds then run for 7 days on your own devices.
+DEVELOPMENT_TEAM = ABCDE12345
+
+// Your own bundle ID; bundle IDs are unique per team. The app group and the Top Shelf extension follow it.
+PRODUKT_BUNDLE_ID = com.example.cinevia

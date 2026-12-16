@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  Privacy-Manifest der App (alle Ziele: tvOS, iOS, macOS; App Store). Begruendungen: docs/rollout-analyse.md,
+  Abschnitt "Store-Reife". Kein Tracking, keine Tracking-Domains, keine Datenerhebung: die App spricht nur mit dem
+  Mediathek-Server des Nutzers im eigenen Netz (bzw. mit dem eingebauten Demo-Katalog); keine Fremdpakete.
+-->
+<plist version="1.0">
+<dict>
+	<key>NSPrivacyTracking</key>
+	<false/>
+	<key>NSPrivacyTrackingDomains</key>
+	<array/>
+	<key>NSPrivacyCollectedDataTypes</key>
+	<array/>
+	<key>NSPrivacyAccessedAPITypes</key>
+	<array>
+		<dict>
+			<!-- Einstellungen der App und der Steuerung, Server-Eintrag (nur die eigenen UserDefaults) -->
+			<key>NSPrivacyAccessedAPIType</key>
+			<string>NSPrivacyAccessedAPICategoryUserDefaults</string>
+			<key>NSPrivacyAccessedAPITypeReasons</key>
+			<array>
+				<string>CA92.1</string>
+			</array>
+		</dict>
+		<dict>
+			<!-- C617.1: Alter der Poster und des Katalogs im eigenen Zwischenspeicher (Container der App).
+			     3B52.1: stat/fstat auf Filmdateien, die der Nutzer im Dateidialog gewaehlt oder in den
+			     Dokumente-Ordner der App gelegt hat (Groesse zum Lesen; Zeitstempel werden nicht ausgewertet). -->
+			<key>NSPrivacyAccessedAPIType</key>
+			<string>NSPrivacyAccessedAPICategoryFileTimestamp</string>
+			<key>NSPrivacyAccessedAPITypeReasons</key>
+			<array>
+				<string>C617.1</string>
+				<string>3B52.1</string>
+			</array>
+		</dict>
+		<dict>
+			<!-- 35F9.1: ProcessInfo.systemUptime/mach_absolute_time nur fuer Zeitabstaende in der App (Bildtakt,
+			     Pufferstand, Messlauf, Anfragegrenze des Demo-Katalogs); nichts verlaesst das Geraet. -->
+			<key>NSPrivacyAccessedAPIType</key>
+			<string>NSPrivacyAccessedAPICategorySystemBootTime</string>
+			<key>NSPrivacyAccessedAPITypeReasons</key>
+			<array>
+				<string>35F9.1</string>
+			</array>
+		</dict>
+	</array>
+</dict>
+</plist>

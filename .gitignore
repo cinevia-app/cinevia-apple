@@ -1,0 +1,19 @@
+.build/
+.swiftpm/
+dist/
+*.xcuserstate
+xcuserdata/
+DerivedData/
+.DS_Store
+Testdaten/
+build/
+release/build/
+release/dist/
+
+# Store-Bilder aus werkzeuge/screenshots.sh (gross, zeigen Inhalte des Servers; docs/store/LIESMICH.md)
+docs/store/*/
+__pycache__/
+*.pyc
+
+# eigene Signatur (Vorlage: Local.xcconfig.example)
+Local.xcconfig

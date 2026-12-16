@@ -1,0 +1,134 @@
+{
+ "name": "h264-576p25-pal",
+ "datei": "h264-576p25-pal.mkv",
+ "container": "mkv",
+ "dauer": 10.0,
+ "video": {
+  "codec": "h264",
+  "breite": 720,
+  "hoehe": 576,
+  "bildrate": "25/1",
+  "bildrate_wert": 25.0,
+  "bilder": 250,
+  "abtastung": "progressiv",
+  "hdr": "sdr",
+  "farbraum": "bt709",
+  "uebertragung": "bt709",
+  "bittiefe": 8,
+  "zaehler": {
+   "hoehe": 40,
+   "feld": 12,
+   "bit_x": 4,
+   "bit_y": 4,
+   "marke": [
+    "weiss",
+    "schwarz"
+   ],
+   "bits": 24,
+   "reihenfolge": "hoechstes_zuerst",
+   "blitz": [
+    328,
+    4,
+    12,
+    12
+   ],
+   "weiss": 235,
+   "schwarz": 16,
+   "zaehlt": "bilder",
+   "zeitcode_rate": 25
+  },
+  "seitenverhaeltnis": "16:9",
+  "sar": "64:45"
+ },
+ "audio": [
+  {
+   "spur": 1,
+   "codec": "ac3",
+   "sprache_datei": "ger",
+   "sprache": "ger",
+   "kanaele": 2,
+   "abtastrate": 48000,
+   "frequenzen": [
+    440,
+    450
+   ]
+  },
+  {
+   "spur": 2,
+   "codec": "ac3",
+   "sprache_datei": "eng",
+   "sprache": "eng",
+   "kanaele": 2,
+   "abtastrate": 48000,
+   "frequenzen": [
+    660,
+    670
+   ]
+  }
+ ],
+ "untertitel": [
+  {
+   "codec": "srt",
+   "sprache_datei": "ger",
+   "sprache": "ger",
+   "erzwungen": false,
+   "eintraege": [
+    {
+     "start": 1.0,
+     "ende": 2.5,
+     "text": "U01 00:00:01.000"
+    },
+    {
+     "start": 4.0,
+     "ende": 5.5,
+     "text": "U02 00:00:04.000"
+    },
+    {
+     "start": 7.0,
+     "ende": 8.5,
+     "text": "U03 00:00:07.000"
+    }
+   ]
+  },
+  {
+   "codec": "srt",
+   "sprache_datei": "ger",
+   "sprache": "ger",
+   "erzwungen": true,
+   "eintraege": [
+    {
+     "start": 5.0,
+     "ende": 6.0,
+     "text": "F01 00:00:05.000"
+    }
+   ]
+  }
+ ],
+ "kapitel": [
+  {
+   "nummer": 1,
+   "start": 0.0,
+   "titel": "Kapitel 1"
+  },
+  {
+   "nummer": 2,
+   "start": 2.5,
+   "titel": "Kapitel 2"
+  },
+  {
+   "nummer": 3,
+   "start": 5.0,
+   "titel": "Kapitel 3"
+  },
+  {
+   "nummer": 4,
+   "start": 7.5,
+   "titel": "Kapitel 4"
+  }
+ ],
+ "klick": {
+  "frequenz": 3000,
+  "dauer": 0.01,
+  "zeiten": "jede volle Sekunde"
+ }
+}

@@ -1,0 +1,14 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Questions / Fragen
+    url: https://github.com/cinevia-app/cinevia/discussions
+    about: Ask in the Discussions of the server repository. / Fragen in den Discussions.
+  - name: Server problems / Probleme mit dem Server
+    url: https://github.com/cinevia-app/cinevia/issues/new/choose
+    about: Installation, catalogue, matching and discs belong to the server.
+  - name: Security vulnerability / Sicherheitslücke
+    url: https://github.com/cinevia-app/cinevia-apple/security/advisories/new
+    about: Report privately. / Vertraulich melden.
+  - name: App Store purchase / Kauf im App Store
+    url: https://juergenkoller.software/en/cinevia/support/
+    about: Purchases and refunds are handled by Apple; contact and help on the support page.

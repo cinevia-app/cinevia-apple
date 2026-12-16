@@ -1,0 +1,139 @@
+{
+ "name": "hevc10-2160p23976-hdr10",
+ "datei": "hevc10-2160p23976-hdr10.mkv",
+ "container": "mkv",
+ "dauer": 10.01,
+ "video": {
+  "codec": "hevc",
+  "breite": 3840,
+  "hoehe": 2160,
+  "bildrate": "24000/1001",
+  "bildrate_wert": 23.976,
+  "bilder": 240,
+  "abtastung": "progressiv",
+  "hdr": "hdr10",
+  "farbraum": "bt2020",
+  "uebertragung": "smpte2084",
+  "bittiefe": 10,
+  "zaehler": {
+   "hoehe": 160,
+   "feld": 48,
+   "bit_x": 16,
+   "bit_y": 16,
+   "marke": [
+    "weiss",
+    "schwarz"
+   ],
+   "bits": 24,
+   "reihenfolge": "hoechstes_zuerst",
+   "blitz": [
+    1312,
+    16,
+    48,
+    48
+   ],
+   "weiss": 235,
+   "schwarz": 16,
+   "zaehlt": "bilder",
+   "zeitcode_rate": 24
+  },
+  "mastering": "G(13250,34500)B(7500,3000)R(34000,16000)WP(15635,16450)L(10000000,1)",
+  "max_cll": 1000,
+  "max_fall": 400
+ },
+ "audio": [
+  {
+   "spur": 1,
+   "codec": "eac3",
+   "sprache_datei": "ger",
+   "sprache": "ger",
+   "kanaele": 6,
+   "abtastrate": 48000,
+   "frequenzen": [
+    440,
+    450,
+    460,
+    470,
+    480,
+    490
+   ]
+  },
+  {
+   "spur": 2,
+   "codec": "ac3",
+   "sprache_datei": "eng",
+   "sprache": "eng",
+   "kanaele": 2,
+   "abtastrate": 48000,
+   "frequenzen": [
+    660,
+    670
+   ]
+  }
+ ],
+ "untertitel": [
+  {
+   "codec": "srt",
+   "sprache_datei": "ger",
+   "sprache": "ger",
+   "erzwungen": false,
+   "eintraege": [
+    {
+     "start": 1.0,
+     "ende": 2.5,
+     "text": "U01 00:00:01.000"
+    },
+    {
+     "start": 4.0,
+     "ende": 5.5,
+     "text": "U02 00:00:04.000"
+    },
+    {
+     "start": 7.0,
+     "ende": 8.5,
+     "text": "U03 00:00:07.000"
+    }
+   ]
+  },
+  {
+   "codec": "srt",
+   "sprache_datei": "ger",
+   "sprache": "ger",
+   "erzwungen": true,
+   "eintraege": [
+    {
+     "start": 5.0,
+     "ende": 6.0,
+     "text": "F01 00:00:05.000"
+    }
+   ]
+  }
+ ],
+ "kapitel": [
+  {
+   "nummer": 1,
+   "start": 0.0,
+   "titel": "Kapitel 1"
+  },
+  {
+   "nummer": 2,
+   "start": 2.5,
+   "titel": "Kapitel 2"
+  },
+  {
+   "nummer": 3,
+   "start": 5.0,
+   "titel": "Kapitel 3"
+  },
+  {
+   "nummer": 4,
+   "start": 7.5,
+   "titel": "Kapitel 4"
+  }
+ ],
+ "klick": {
+  "frequenz": 3000,
+  "dauer": 0.01,
+  "zeiten": "jede volle Sekunde"
+ }
+}

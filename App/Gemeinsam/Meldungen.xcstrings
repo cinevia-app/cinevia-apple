@@ -1,0 +1,5429 @@
+{
+  "sourceLanguage" : "de",
+  "strings" : {
+    "aktualisierung_kanal_aus" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Am Server ist kein Aktualisierungskanal eingestellt."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No update channel is configured on the server."
+          }
+        }
+      }
+    },
+    "aktualisierung_laeuft" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eine Aktualisierung läuft schon ({schritt})."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "An update is already running ({schritt})."
+          }
+        }
+      }
+    },
+    "aktualisierung_neustart_noetig" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fassung {version} ist eingesetzt und läuft nach einem Neustart des Servers."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Version {version} is installed and runs after the server restarts."
+          }
+        }
+      }
+    },
+    "aktualisierung_stream_laeuft" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nicht eingespielt: nach {minuten} Minuten Warten lief noch eine Wiedergabe. Später erneut versuchen oder trotz laufender Wiedergabe einspielen (der Neustart wird den Zuschauern angekündigt)."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not installed: after waiting {minuten} minutes something was still playing. Try again later or install despite the running playback (viewers are told about the restart)."
+          }
+        }
+      }
+    },
+    "aktualisierung_von_hand" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Archiv geprüft unter {pfad}; einspielen mit: {befehl}"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Archive verified at {pfad}; install with: {befehl}"
+          }
+        }
+      }
+    },
+    "altersfreigabe" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Für das Profil {profil} gesperrt (Altersfreigabe)."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Blocked for the profile {profil} (age rating)."
+          }
+        }
+      }
+    },
+    "altersfreigabe_titel" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Titel {titel_id} ist für dieses Profil gesperrt (Altersfreigabe)."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Title {titel_id} is blocked for this profile (age rating)."
+          }
+        }
+      }
+    },
+    "anfrage_zu_gross" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Anfrage größer als {bytes} Bytes"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Request larger than {bytes} bytes"
+          }
+        }
+      }
+    },
+    "anfragegrenze" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zu viele Anfragen (höchstens {je_sekunde} je Sekunde); in {sekunden} Sekunden wieder versuchen."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Too many requests (at most {je_sekunde} per second); try again in {sekunden} seconds."
+          }
+        }
+      }
+    },
+    "aufloesung_zu_hoch" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{breite}×{hoehe} über {max_breite}×{max_hoehe}"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{breite}×{hoehe} above {max_breite}×{max_hoehe}"
+          }
+        }
+      }
+    },
+    "aufraeumen" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{verschoben} verwaiste Sidecars nach {ziel} verschoben, {titel} Titel entfernt, {bleibt} bleiben"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{verschoben} orphaned sidecars moved to {ziel}, {titel} titles removed, {bleibt} kept"
+          }
+        }
+      }
+    },
+    "aufraeumen_haengt" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bleibt: an {titel_ids} hängt {haengt}"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kept: {titel_ids} still have {haengt}"
+          }
+        }
+      }
+    },
+    "aufraeumen_probe" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{verschoben} verwaiste Sidecars kämen nach {ziel}, {titel} Titel fielen weg, {bleibt} blieben"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{verschoben} orphaned sidecars would move to {ziel}, {titel} titles would be removed, {bleibt} would stay"
+          }
+        }
+      }
+    },
+    "auftraege_uebersicht" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{wartet} warten ({stunden} h Film), {laeuft} laufen, {fertig} fertig"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{wartet} waiting ({stunden} h of video), {laeuft} running, {fertig} done"
+          }
+        }
+      }
+    },
+    "auftraege_uebersicht_andere" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{wartet} warten ({stunden} h Film), {laeuft} laufen, {fertig} fertig; andere Arten: {andere_wartet} warten, {andere_laeuft} laufen ({arten})"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{wartet} waiting ({stunden} h of video), {laeuft} running, {fertig} done; other kinds: {andere_wartet} waiting, {andere_laeuft} running ({arten})"
+          }
+        }
+      }
+    },
+    "auftraege_uebersicht_zeit" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{wartet} warten ({stunden} h Film), {laeuft} laufen, {fertig} fertig; bei {geschwindigkeit}-facher Echtzeit {rechenstunden} h Rechenzeit"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{wartet} waiting ({stunden} h of video), {laeuft} running, {fertig} done; at {geschwindigkeit}× real time {rechenstunden} h of processing"
+          }
+        }
+      }
+    },
+    "auftraege_uebersicht_zeit_andere" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{wartet} warten ({stunden} h Film), {laeuft} laufen, {fertig} fertig; bei {geschwindigkeit}-facher Echtzeit {rechenstunden} h Rechenzeit; andere Arten: {andere_wartet} warten, {andere_laeuft} laufen ({arten})"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{wartet} waiting ({stunden} h of video), {laeuft} running, {fertig} done; at {geschwindigkeit}× real time {rechenstunden} h of processing; other kinds: {andere_wartet} waiting, {andere_laeuft} running ({arten})"
+          }
+        }
+      }
+    },
+    "auftrag_art_server" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "der Server nimmt {arten} an"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "the server accepts {arten}"
+          }
+        }
+      }
+    },
+    "auftrag_neu_vergeben" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{auftrag_id}: Empfang nicht rechtzeitig bestätigt, der Auftrag wird neu vergeben; nicht weiterarbeiten"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{auftrag_id}: receipt not confirmed in time, the job is being reassigned; do not continue"
+          }
+        }
+      }
+    },
+    "auftrag_nicht_wiederholbar" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{auftrag_id} ist {status}; wiederholen geht nur nach Fehler oder Abbruch."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{auftrag_id} is {status}; only failed or cancelled jobs can be retried."
+          }
+        }
+      }
+    },
+    "auftrag_nicht_zugeteilt" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{auftrag_id} ist {status} oder bei einem anderen Umwandler; neu abholen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{auftrag_id} is {status} or with another converter; fetch again"
+          }
+        }
+      }
+    },
+    "auftrag_schon_beendet" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{auftrag_id} ist schon {status}."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{auftrag_id} is already {status}."
+          }
+        }
+      }
+    },
+    "auftrag_unbekannt" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Auftrag {auftrag_id} gibt es nicht."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Job {auftrag_id} does not exist."
+          }
+        }
+      }
+    },
+    "befund_begleitton_verwaist" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tondatei passt nicht mehr zu {datei_id} ({grund}); sie bleibt liegen, bitte von Hand löschen."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Audio file no longer matches {datei_id} ({grund}); it is kept, please delete it manually."
+          }
+        }
+      }
+    },
+    "befund_behalten" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keine passende Datei in den Quellen; an {titel_ids} hängt {haengt}: Datei zurückbringen oder bewusst aufgeben"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No matching file in the sources; {titel_ids} still has {haengt}: bring the file back or give it up on purpose"
+          }
+        }
+      }
+    },
+    "befund_neu_rechnen" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{kandidat} passt nur nach {passt}: Prüfsumme vergleichen, dann verschieben oder aufräumen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{kandidat} only matches by {passt}: compare checksums, then move or clean up"
+          }
+        }
+      }
+    },
+    "befund_sidecar_verwaisen" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keine Datei gleichen Namens oder gleicher Größe in den Quellen: Sidecar nach {ziel} (aufräumen)"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No file with the same name or size in the sources: move the sidecar to {ziel} (clean up)"
+          }
+        }
+      }
+    },
+    "befund_verschieben" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{kandidat} hat Namen und Größe der fehlenden Datei: an {pfad} zurückverschieben"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{kandidat} has the name and size of the missing file: move it back to {pfad}"
+          }
+        }
+      }
+    },
+    "begleitton_ergebnis" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tondatei passt nicht zum Auftrag: {ist} statt {soll} E-AC-3-Spuren ohne Bild."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Audio file does not match the job: {ist} instead of {soll} E-AC-3 tracks without video."
+          }
+        }
+      }
+    },
+    "begleitton_geprueft" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Begleitton fertig, Selbstprüfung bestanden."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Companion audio ready, self-check passed."
+          }
+        }
+      }
+    },
+    "begleitton_nicht_moeglich" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kein Begleitton möglich: {grund}"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Companion audio not possible: {grund}"
+          }
+        }
+      }
+    },
+    "begleitton_nur_eac3" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Begleitton gibt es nur als E-AC-3."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Companion audio is only available as E-AC-3."
+          }
+        }
+      }
+    },
+    "begleitton_pruefung" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Selbstprüfung des Begleittons nicht bestanden ({anzahl} Befunde): {grund}"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Companion audio self-check failed ({anzahl} findings): {grund}"
+          }
+        }
+      }
+    },
+    "begleitton_schon_da" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Begleitton gibt es schon ({datei_id})."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Companion audio already exists ({datei_id})."
+          }
+        }
+      }
+    },
+    "begleitton_von_begleitton" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eine Tondatei bekommt keinen Begleitton."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "An audio file cannot get companion audio."
+          }
+        }
+      }
+    },
+    "bereich" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{von} bis {bis}"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{von} to {bis}"
+          }
+        }
+      }
+    },
+    "bereich_sekunden" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{von} bis {bis} Sekunden"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{von} to {bis} seconds"
+          }
+        }
+      }
+    },
+    "bild_nicht_quer" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ein Hintergrund muss quer sein ({breite}×{hoehe})."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A backdrop must be landscape ({breite}×{hoehe})."
+          }
+        }
+      }
+    },
+    "bild_nur_vorschaubild" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ein Bild als Ergebnis nimmt nur ein Auftrag „Vorschaubild“ an ({auftrag_id})"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Only a preview image job accepts an image as its result ({auftrag_id})"
+          }
+        }
+      }
+    },
+    "bild_ungueltig" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kein JPEG oder zu groß (höchstens {bytes} Bytes, {breite} Pixel)"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not a JPEG or too large (at most {bytes} bytes, {breite} pixels)"
+          }
+        }
+      }
+    },
+    "bildrate_schon" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fassung hat schon {bildrate} Bilder/s"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "version already has {bildrate} fps"
+          }
+        }
+      }
+    },
+    "bildrate_zu_hoch" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{bildrate} Bilder/s über {max}"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{bildrate} fps above {max}"
+          }
+        }
+      }
+    },
+    "bitrate_zu_hoch" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{mbit} Mbit/s über {max_mbit} Mbit/s"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{mbit} Mbit/s above {max_mbit} Mbit/s"
+          }
+        }
+      }
+    },
+    "braucht" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{befehl} braucht {feld}"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{befehl} needs {feld}"
+          }
+        }
+      }
+    },
+    "code_falsch" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Code falsch, noch {versuche} Versuche."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wrong code, {versuche} attempts left."
+          }
+        }
+      }
+    },
+    "container_nicht_lesbar" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Container {container} kann das Gerät nicht lesen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The device cannot read the {container} container"
+          }
+        }
+      }
+    },
+    "cursor" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cursor aus weiter"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "cursor from weiter"
+          }
+        }
+      }
+    },
+    "cursor_heisst_nach" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "die Fortsetzung heisst nach (Wert aus weiter der vorigen Seite)"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The continuation is called nach (value from weiter of the previous page)"
+          }
+        }
+      }
+    },
+    "datei_fehlt" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Datei {datei_id} fehlt (verschoben oder gelöscht); ihre Sidecar ist noch da."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "File {datei_id} is missing (moved or deleted); its sidecar is still there."
+          }
+        }
+      }
+    },
+    "datei_in_bewegung" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Datei {datei_id} liegt nicht mehr an ihrem Platz; in {sekunden} s ist geklärt, ob sie nur verschoben wurde."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "File {datei_id} is no longer in its place; in {sekunden} s it will be clear whether it was only moved."
+          }
+        }
+      }
+    },
+    "datei_nicht_lesbar" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Datei {datei_id} ist nicht lesbar."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "File {datei_id} cannot be read."
+          }
+        }
+      }
+    },
+    "datei_nicht_lesbar_grund" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Datei {datei_id} ist nicht lesbar: {grund}"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "File {datei_id} cannot be read: {grund}"
+          }
+        }
+      }
+    },
+    "datei_nicht_vom_titel" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Datei {datei_id} gehört nicht zu {titel_id}."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "File {datei_id} does not belong to {titel_id}."
+          }
+        }
+      }
+    },
+    "datei_oder_titel" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "datei_id oder titel_id angeben"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "give datei_id or titel_id"
+          }
+        }
+      }
+    },
+    "datei_unbekannt" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Datei {datei_id} gibt es nicht."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "File {datei_id} does not exist."
+          }
+        }
+      }
+    },
+    "disc_stueck" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stück {nummer}, {playlist}"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Piece {nummer}, {playlist}"
+          }
+        }
+      }
+    },
+    "dv_nur_im_original" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dolby Vision nur im Original"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dolby Vision only in the original"
+          }
+        }
+      }
+    },
+    "dvd_titel_fehlt" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "DVD-Titel {titel} gibt es im Abbild nicht"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "DVD title {titel} does not exist in the image"
+          }
+        }
+      }
+    },
+    "dvd_titel_unbekannt" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Titel {titel} gibt es im Abbild nicht."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Title {titel} does not exist in the disc image."
+          }
+        }
+      }
+    },
+    "dvd_titelstrom" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Titelstrom nicht möglich: {grund}"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Title stream not possible: {grund}"
+          }
+        }
+      }
+    },
+    "dvd_unlesbar" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "DVD nicht lesbar: {grund}"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "DVD not readable: {grund}"
+          }
+        }
+      }
+    },
+    "einreihung" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{neu} Aufträge zum Umwandeln angelegt ({filme} Filme, {folgen} Folgen, {stunden} h Film), {uebrig} DVD-Titel bleiben."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{neu} conversion jobs created ({filme} movies, {folgen} episodes, {stunden} h of video), {uebrig} DVD titles remain."
+          }
+        }
+      }
+    },
+    "einreihung_probe" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{neu} Aufträge zum Umwandeln würden angelegt ({filme} Filme, {folgen} Folgen, {stunden} h Film), {uebrig} DVD-Titel blieben."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{neu} conversion jobs would be created ({filme} movies, {folgen} episodes, {stunden} h of video), {uebrig} DVD titles would remain."
+          }
+        }
+      }
+    },
+    "eins_von" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "eins von {werte}"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "one of {werte}"
+          }
+        }
+      }
+    },
+    "eins_von_nicht" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{werte}, nicht {wert}"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{werte}, not {wert}"
+          }
+        }
+      }
+    },
+    "einspielen_fehlgeschlagen" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Einspielen fehlgeschlagen, die vorige Fassung bleibt: {grund}"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Installing failed, the previous version stays: {grund}"
+          }
+        }
+      }
+    },
+    "einspielen_nicht_moeglich" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Server kann sich hier nicht selbst aktualisieren: {grund}"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The server cannot update itself here: {grund}"
+          }
+        }
+      }
+    },
+    "ergebnis_bildrate" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ergebnis hat {ist} statt {soll} Bilder/s"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "result has {ist} instead of {soll} fps"
+          }
+        }
+      }
+    },
+    "ergebnis_fehlt" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ergebnis fehlt; erst PUT /auftraege/{auftrag_id}/ergebnis"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "result missing; first PUT /auftraege/{auftrag_id}/ergebnis"
+          }
+        }
+      }
+    },
+    "ergebnis_ist" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ergebnis ist {ergebnis}"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "result is {ergebnis}"
+          }
+        }
+      }
+    },
+    "ergebnis_nicht_geschrieben" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ergebnis nicht geschrieben: {grund}"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "result not written: {grund}"
+          }
+        }
+      }
+    },
+    "ergebnis_ohne_bildrate" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ergebnis hat kein Video mit Bildrate"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "result has no video with a frame rate"
+          }
+        }
+      }
+    },
+    "ergebnis_ohne_codec" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ergebnis hat keine {codec}-Spur"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "result has no {codec} track"
+          }
+        }
+      }
+    },
+    "ergebnis_schon_da" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ergebnis ist schon da ({datei_id})"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "result already exists ({datei_id})"
+          }
+        }
+      }
+    },
+    "ergebnis_unstimmig" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Selbstprüfung des Ergebnisses fand {anzahl} Befunde: {befunde}"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The self-check of the result found {anzahl} problems: {befunde}"
+          }
+        }
+      }
+    },
+    "etag_veraltet" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Titel {titel_id} wurde zwischenzeitlich geändert (jetzt {etag}). Neu lesen und erneut senden."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Title {titel_id} was changed in the meantime (now {etag}). Reload and send again."
+          }
+        }
+      }
+    },
+    "feld_ungueltig" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Feld {feld}: {meldung}"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Field {feld}: {meldung}"
+          }
+        }
+      }
+    },
+    "fingerabdruck_format" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "SHA-256 des Schlüssels (SPKI) als Base64, 44 Zeichen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "SHA-256 of the key (SPKI) as Base64, 44 characters"
+          }
+        }
+      }
+    },
+    "folgen_nicht_eindeutig" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{anzahl} Folgen in einer Datei, Aufteilung nach Disc-Stücken nicht eindeutig"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{anzahl} episodes in one file, split by disc pieces not clear"
+          }
+        }
+      }
+    },
+    "format_nicht_verfuegbar" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Format für diese Spur nicht verfügbar (angeboten: {angeboten})."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Format not available for this track (offered: {angeboten})."
+          }
+        }
+      }
+    },
+    "freigabe_ungueltig" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Freigabeliste ungültig: {grund}"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Release list invalid: {grund}"
+          }
+        }
+      }
+    },
+    "fsk_stufe" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "eine der Stufen {stufen}"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "one of the ratings {stufen}"
+          }
+        }
+      }
+    },
+    "ganze_staffel" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ganze Staffel in einer Datei, Folgen offen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "whole season in one file, episodes open"
+          }
+        }
+      }
+    },
+    "ganzzahl" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ganze Zahl erwartet"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "whole number expected"
+          }
+        }
+      }
+    },
+    "ganzzahl_ab" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ganze Zahl ab {von} erwartet"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "whole number from {von} expected"
+          }
+        }
+      }
+    },
+    "geraet_unbekannt" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gerät {geraet_id} gibt es nicht."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Device {geraet_id} does not exist."
+          }
+        }
+      }
+    },
+    "gibt_es_nicht" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{id} gibt es nicht"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{id} does not exist"
+          }
+        }
+      }
+    },
+    "gleiche_id_anderer_name" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gleiche {ids}, anderer Dateiname"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Same {ids}, different file name"
+          }
+        }
+      }
+    },
+    "hdr_nicht_darstellbar" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "HDR-Format {hdr} nicht darstellbar"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "HDR format {hdr} cannot be shown"
+          }
+        }
+      }
+    },
+    "hdr_rueckfall" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{hdr} wird als {als} gezeigt"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{hdr} is shown as {als}"
+          }
+        }
+      }
+    },
+    "hintergrundbild_nicht_moeglich" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kein Standbild aus dieser Fassung möglich: {grund}"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No still image possible from this version: {grund}"
+          }
+        }
+      }
+    },
+    "hls_container_video" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "HLS nicht möglich: {container} mit {video}"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "HLS not possible: {container} with {video}"
+          }
+        }
+      }
+    },
+    "hls_kein_anfang" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "HLS nicht möglich: keine Parametersätze oder kein Schlüsselbild am Anfang"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "HLS not possible: no parameter sets or no keyframe at the start"
+          }
+        }
+      }
+    },
+    "hls_kein_bluray" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "HLS nicht möglich: kein Blu-ray-Abbild"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "HLS not possible: not a Blu-ray image"
+          }
+        }
+      }
+    },
+    "hls_kein_ton" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "HLS nicht möglich: keine Tonspur, die HLS trägt ({codecs}); Ton umwandeln lassen."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "HLS not possible: no audio track HLS can carry ({codecs}); have the audio converted."
+          }
+        }
+      }
+    },
+    "hls_kein_ts" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "HLS nicht möglich: kein Transportstrom"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "HLS not possible: not a transport stream"
+          }
+        }
+      }
+    },
+    "hls_keine_cues" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "HLS nicht möglich: Datei ohne Cues (Schlüsselbild-Index); mit mkvmerge neu schreiben"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "HLS not possible: file without cues (keyframe index); rewrite with mkvmerge"
+          }
+        }
+      }
+    },
+    "hls_keine_einstiege" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "HLS nicht möglich: keine Einstiege in der EP-Map"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "HLS not possible: no entry points in the EP map"
+          }
+        }
+      }
+    },
+    "hls_keine_schluesselbilder" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "HLS nicht möglich: keine Schlüsselbilder"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "HLS not possible: no keyframes"
+          }
+        }
+      }
+    },
+    "hls_ohne_ep_map" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "HLS nicht möglich: {clip}.clpi ohne EP-Map der Videospur"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "HLS not possible: {clip}.clpi without an EP map for the video track"
+          }
+        }
+      }
+    },
+    "hls_playlist_leer" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "HLS nicht möglich: Playlist ohne PlayItems"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "HLS not possible: playlist without PlayItems"
+          }
+        }
+      }
+    },
+    "hls_teil_unbekannt" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{name} gibt es unter /hls nicht."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{name} does not exist under /hls."
+          }
+        }
+      }
+    },
+    "hls_video_codec" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "HLS nicht möglich: keine H.264- oder HEVC-Videospur"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "HLS not possible: no H.264 or HEVC video track"
+          }
+        }
+      }
+    },
+    "hls_winkel" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "HLS nicht möglich: Playlist mit Winkeln"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "HLS not possible: playlist with angles"
+          }
+        }
+      }
+    },
+    "im_abbild_unbekannt" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{pfad} gibt es im Abbild nicht."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{pfad} does not exist in the disc image."
+          }
+        }
+      }
+    },
+    "intern" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Interner Fehler"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Internal error"
+          }
+        }
+      }
+    },
+    "intern_kodieren" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{was} nicht kodierbar"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{was} cannot be encoded"
+          }
+        }
+      }
+    },
+    "jahr_reihenfolge" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "jahr_von nicht nach jahr_bis"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "jahr_von must not be after jahr_bis"
+          }
+        }
+      }
+    },
+    "jahr_zahl" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jahreszahl (vierstellig)"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Year (four digits)"
+          }
+        }
+      }
+    },
+    "json_falscher_typ" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Feld {feld}: falscher Typ"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Field {feld}: wrong type"
+          }
+        }
+      }
+    },
+    "json_fehlt" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "JSON-Körper fehlt"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "JSON body missing"
+          }
+        }
+      }
+    },
+    "json_feld_fehlt" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Feld {feld} fehlt"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Field {feld} missing"
+          }
+        }
+      }
+    },
+    "json_ungueltig" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "kein gültiges JSON"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "invalid JSON"
+          }
+        }
+      }
+    },
+    "json_wert_ungueltig" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Feld {feld}: ungültiger Wert"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Field {feld}: invalid value"
+          }
+        }
+      }
+    },
+    "kanal_ca_datei_fehlt" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "CA-Datei des Kanals nicht lesbar: {pfad}. Pfad in aktualisierungKanalCA prüfen (der Server liest sie mit seinem eigenen Benutzer)."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The channel's CA file cannot be read: {pfad}. Check the path in aktualisierungKanalCA (the server reads it as its own user)."
+          }
+        }
+      }
+    },
+    "kanal_ca_passt_nicht" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das Zertifikat des Kanals {rechner} besteht nicht gegen die CA-Datei {pfad} (Fingerabdruck {fingerabdruck}). CA-Datei und Namen in der Adresse des Kanals prüfen oder stattdessen aktualisierungKanalFingerabdruck setzen."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The certificate of the channel {rechner} does not validate against the CA file {pfad} (fingerprint {fingerabdruck}). Check the CA file and the name in the channel address, or set aktualisierungKanalFingerabdruck instead."
+          }
+        }
+      }
+    },
+    "kanal_fingerabdruck_passt_nicht" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Kanal zeigt jetzt den Fingerabdruck {jetzt}, nicht {fingerabdruck}. Nichts gespeichert; das Zertifikat neu ansehen."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The channel now shows the fingerprint {jetzt}, not {fingerabdruck}. Nothing saved; review the certificate again."
+          }
+        }
+      }
+    },
+    "kanal_nicht_erreichbar" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Freigabeliste nicht lesbar: {grund}"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Release list not readable: {grund}"
+          }
+        }
+      }
+    },
+    "kanal_ohne_tls" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Kanal ist ohne TLS (http://); dort gibt es kein Zertifikat zu bestätigen."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The channel uses no TLS (http://); there is no certificate to confirm."
+          }
+        }
+      }
+    },
+    "kanal_tls_fehlgeschlagen" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verschlüsselte Verbindung zum Kanal gescheitert: {fehler}. Adresse in aktualisierungKanal prüfen."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Encrypted connection to the channel failed: {fehler}. Check the address in aktualisierungKanal."
+          }
+        }
+      }
+    },
+    "kanal_vertrauen_konfiguration" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das Vertrauen in den Kanal steht in der Konfiguration (aktualisierungKanalFingerabdruck bzw. aktualisierungKanalCA) und lässt sich nur dort ändern."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trust in the channel is set in the configuration (aktualisierungKanalFingerabdruck or aktualisierungKanalCA) and can only be changed there."
+          }
+        }
+      }
+    },
+    "kanal_zertifikat_gewechselt" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Kanal {rechner} zeigt einen anderen Schlüssel als bestätigt (jetzt {fingerabdruck}, bestätigt {erwartet}). Hat sein Betreiber das Zertifikat erneuert, den neuen Fingerabdruck prüfen und bestätigen; sonst nichts tun, jemand könnte sich als Kanal ausgeben."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The channel {rechner} presents a different key than confirmed (now {fingerabdruck}, confirmed {erwartet}). If its operator renewed the certificate, check and confirm the new fingerprint; otherwise do nothing, someone could be impersonating the channel."
+          }
+        }
+      }
+    },
+    "kanal_zertifikat_unbekannt" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Kanal {rechner} zeigt ein Zertifikat, dem dieser Server nicht traut (Fingerabdruck {fingerabdruck}). Den Fingerabdruck beim Betreiber des Kanals erfragen und im Web-Client unter Server, Aktualisierung, Zertifikat des Kanals bestätigen, oder in der Konfiguration aktualisierungKanalFingerabdruck bzw. aktualisierungKanalCA setzen."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The channel {rechner} presents a certificate this server does not trust (fingerprint {fingerabdruck}). Ask the channel's operator for the fingerprint and confirm it in the web client under Server, Updates, Channel certificate, or set aktualisierungKanalFingerabdruck or aktualisierungKanalCA in the configuration."
+          }
+        }
+      }
+    },
+    "kandidat_einziger_gleicher" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Als einziger gleich benannt; {anzahl} weitere heißen nur ähnlich"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The only one with the same name; {anzahl} more only have similar names"
+          }
+        }
+      }
+    },
+    "kandidat_ist_film" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ein Film, gesucht ist eine Serie"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A film, a series is wanted"
+          }
+        }
+      }
+    },
+    "kandidat_ist_serie" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eine Serie, gesucht ist ein Film"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A series, a film is wanted"
+          }
+        }
+      }
+    },
+    "kandidat_jahr_anders" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jahr {jahr} statt {erwartet}"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Year {jahr} instead of {erwartet}"
+          }
+        }
+      }
+    },
+    "kandidat_jahr_gleich" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jahr {jahr} wie erwartet"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Year {jahr} as expected"
+          }
+        }
+      }
+    },
+    "kandidat_jahr_nah" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jahr {jahr} statt {erwartet}, ein Jahr daneben"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Year {jahr} instead of {erwartet}, one year off"
+          }
+        }
+      }
+    },
+    "kandidat_laufzeit_anders" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Laufzeit {minuten} min, die Datei hat {datei_minuten} min"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Running time {minuten} min, the file has {datei_minuten} min"
+          }
+        }
+      }
+    },
+    "kandidat_laufzeit_passt" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Laufzeit {minuten} min passt zur Datei"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Running time {minuten} min matches the file"
+          }
+        }
+      }
+    },
+    "kandidat_suchtext" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gefunden über den kürzeren Suchtext {suchtext}"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Found via the shorter search text {suchtext}"
+          }
+        }
+      }
+    },
+    "kandidat_titel_aehnlich" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Titel ähnlich"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Similar title"
+          }
+        }
+      }
+    },
+    "kandidat_titel_gleich" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Titel gleich"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Same title"
+          }
+        }
+      }
+    },
+    "kandidat_tmdb_kennung" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mit TMDB-Kennung"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "With TMDB ID"
+          }
+        }
+      }
+    },
+    "kandidat_ueber_kennung" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Über die bekannte Kennung gefunden"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Found via the known ID"
+          }
+        }
+      }
+    },
+    "kandidat_unbekannt" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Titel {titel_id} hat keinen Kandidaten {kandidat}."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Title {titel_id} has no candidate {kandidat}."
+          }
+        }
+      }
+    },
+    "kein_abbild" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Datei {datei_id} ist kein Abbild."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "File {datei_id} is not a disc image."
+          }
+        }
+      }
+    },
+    "kein_abbild_format" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Datei {datei_id} ist kein Abbild (weder UDF noch ISO 9660)."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "File {datei_id} is not a disc image (neither UDF nor ISO 9660)."
+          }
+        }
+      }
+    },
+    "kein_bild" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kein Bild {art} für {titel_id}."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No {art} image for {titel_id}."
+          }
+        }
+      }
+    },
+    "kein_film_ohne_serie" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{titel_id} ist kein Film ohne Serie."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{titel_id} is not a film without a series."
+          }
+        }
+      }
+    },
+    "kein_ordner" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{pfad} ist kein Ordner."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{pfad} is not a folder."
+          }
+        }
+      }
+    },
+    "kein_ordner_im_abbild" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{pfad} ist kein Ordner im Abbild."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{pfad} is not a folder in the disc image."
+          }
+        }
+      }
+    },
+    "kein_poster" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kein Poster für {titel_id}."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No poster for {titel_id}."
+          }
+        }
+      }
+    },
+    "kein_speicherort" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kein Speicherort erreichbar"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No location reachable"
+          }
+        }
+      }
+    },
+    "kein_ton_abspielbar" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keine Tonspur abspielbar ({codecs})"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No playable audio track ({codecs})"
+          }
+        }
+      }
+    },
+    "kein_video" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fassung hat kein Video"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "version has no video"
+          }
+        }
+      }
+    },
+    "kein_web_client" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kein Web-Client eingerichtet."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No web client set up."
+          }
+        }
+      }
+    },
+    "kein_ziel" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{codec} ist kein Ziel"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{codec} is not a target"
+          }
+        }
+      }
+    },
+    "kein_zufall" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kein Zufall verfügbar"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No randomness available"
+          }
+        }
+      }
+    },
+    "keine_abbild_fassung" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Datei {datei_id} ist keine Fassung in einem Abbild."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "File {datei_id} is not a version inside a disc image."
+          }
+        }
+      }
+    },
+    "keine_aktualisierung" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fassung {version} wird im Aktualisierungskanal nicht angeboten."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Version {version} is not offered in the update channel."
+          }
+        }
+      }
+    },
+    "keine_identitaet" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keine belastbare Identität"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No reliable identity"
+          }
+        }
+      }
+    },
+    "keine_spur_umwandeln" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "keine Spur zum Umwandeln (DTS, DTS-HD, TrueHD)"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "no track to convert (DTS, DTS-HD, TrueHD)"
+          }
+        }
+      }
+    },
+    "keine_wunschsprache" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keine abspielbare Tonspur in {sprachen}"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No playable audio track in {sprachen}"
+          }
+        }
+      }
+    },
+    "kopf_nicht_lesbar" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kopf nicht lesbar ({grund})"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "header not readable ({grund})"
+          }
+        }
+      }
+    },
+    "kopplung_abgelaufen" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kopplung {kopplung_id} ist abgelaufen. Bitte neu anfragen."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pairing {kopplung_id} has expired. Please request again."
+          }
+        }
+      }
+    },
+    "kopplung_abgeschlossen" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kopplung {kopplung_id} ist schon abgeschlossen. Bitte neu anfragen."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pairing {kopplung_id} is already complete. Please request again."
+          }
+        }
+      }
+    },
+    "kopplung_aus" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kopplung ist an diesem Server abgeschaltet."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pairing is turned off on this server."
+          }
+        }
+      }
+    },
+    "kopplung_unbekannt" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kopplung {kopplung_id} gibt es nicht."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pairing {kopplung_id} does not exist."
+          }
+        }
+      }
+    },
+    "kopplung_verworfen" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kopplung {kopplung_id} wurde nach zu vielen falschen Codes verworfen. Bitte neu anfragen."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pairing {kopplung_id} was discarded after too many wrong codes. Please request again."
+          }
+        }
+      }
+    },
+    "laden_abgebrochen" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Laden des Archivs abgebrochen: {grund}"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Download of the archive aborted: {grund}"
+          }
+        }
+      }
+    },
+    "laenge" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{von} bis {bis} Zeichen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{von} to {bis} characters"
+          }
+        }
+      }
+    },
+    "laufzeit_andere_fassung" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Andere Fassung möglich: Die Datei läuft {minuten} min ({prozent} %) länger."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Possibly a different cut: the file runs {minuten} min ({prozent} %) longer."
+          }
+        }
+      }
+    },
+    "laufzeit_teile" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Teil einer Fassung: {teile} Teile laufen zusammen {minuten} min."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Part of a version: {teile} parts run {minuten} min together."
+          }
+        }
+      }
+    },
+    "liste_unbekannt" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Liste {liste} gibt es nicht (bekannt: merkliste)."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "List {liste} does not exist (known: merkliste)."
+          }
+        }
+      }
+    },
+    "mcp_aus" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "MCP ist an diesem Server aus."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "MCP is turned off on this server."
+          }
+        }
+      }
+    },
+    "mehr_als_laenge" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mehr Daten als Content-Length"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "more data than Content-Length"
+          }
+        }
+      }
+    },
+    "methode_nicht_erlaubt" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{methode} ist hier nicht erlaubt"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{methode} is not allowed here"
+          }
+        }
+      }
+    },
+    "mindestens_ein_recht" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "mindestens ein Recht"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "at least one permission"
+          }
+        }
+      }
+    },
+    "mindestens_zwei_titel" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "mindestens zwei verschiedene Titel"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "at least two different titles"
+          }
+        }
+      }
+    },
+    "nachtfenster_format" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Uhrzeit von–bis, etwa 23:00-06:30"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Time from–to, for example 23:00-06:30"
+          }
+        }
+      }
+    },
+    "name_oder_faehigkeiten" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "name oder faehigkeiten nötig"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "name or faehigkeiten needed"
+          }
+        }
+      }
+    },
+    "neue_fassung_startet_nicht" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die neue Fassung {version} startet nicht; zurück auf die vorige."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The new version {version} does not start; back to the previous one."
+          }
+        }
+      }
+    },
+    "nicht_auf_liste" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Titel {titel_id} steht nicht auf der Liste {liste}."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Title {titel_id} is not on the list {liste}."
+          }
+        }
+      }
+    },
+    "nicht_lesbar" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{pfad} ist für den Server nicht lesbar."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{pfad} is not readable for the server."
+          }
+        }
+      }
+    },
+    "nicht_negativ" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "nicht negativ"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "not negative"
+          }
+        }
+      }
+    },
+    "nie_abgespielt" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Titel {titel_id} wurde noch nie abgespielt."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Title {titel_id} has never been played."
+          }
+        }
+      }
+    },
+    "nur_dateiname" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nur Dateiname bekannt"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Only the file name is known"
+          }
+        }
+      }
+    },
+    "nur_dateiname_ohne_jahr" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nur Dateiname bekannt, ohne Jahr"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Only the file name is known, without a year"
+          }
+        }
+      }
+    },
+    "nur_geraet_oder_verwalten" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nur das Gerät selbst oder ein Zugang mit dem Recht „verwalten“ darf das."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Only the device itself or an access with the “manage” permission may do this."
+          }
+        }
+      }
+    },
+    "nur_geraet_selbst" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Den Zustand meldet nur das Gerät selbst (mit seinem Geräte-Token)."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Only the device itself reports its state (with its device token)."
+          }
+        }
+      }
+    },
+    "nur_idx" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "nur idx (VobSub)"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "only idx (VobSub)"
+          }
+        }
+      }
+    },
+    "nur_lokales_netz" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Einrichten geht nur aus dem eigenen Netz (Anfrage von {adresse})."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Setup only works from the local network (request from {adresse})."
+          }
+        }
+      }
+    },
+    "nur_methode" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "nur {methode}"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "only {methode}"
+          }
+        }
+      }
+    },
+    "nur_mit_status" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "nur mit Status {status}"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "only with status {status}"
+          }
+        }
+      }
+    },
+    "ordner_unbekannt" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ordner {pfad} gibt es in Quelle {quelle_id} nicht."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Folder {pfad} does not exist in source {quelle_id}."
+          }
+        }
+      }
+    },
+    "original_weg" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Original ist nicht mehr im Katalog"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "original is no longer in the catalog"
+          }
+        }
+      }
+    },
+    "pfad_absolut" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Absoluter Pfad erwartet."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Absolute path expected."
+          }
+        }
+      }
+    },
+    "pfad_endung" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Endung .{endung} wie ziel.container"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "extension .{endung} like ziel.container"
+          }
+        }
+      }
+    },
+    "pfad_ordner" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "im Ordner des Originals ({ordner}) oder in {umwandlungen}"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "in the folder of the original ({ordner}) or in {umwandlungen}"
+          }
+        }
+      }
+    },
+    "pfad_relativ" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "relativ zur Quelle, ohne . und .."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "relative to the source, without . and .."
+          }
+        }
+      }
+    },
+    "pfad_unbekannt" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unbekannter Pfad {pfad}"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unknown path {pfad}"
+          }
+        }
+      }
+    },
+    "pfad_vorhanden" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{pfad} gibt es schon"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{pfad} already exists"
+          }
+        }
+      }
+    },
+    "pin_falsch" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "PIN für das Profil {profil} ist falsch."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wrong PIN for the profile {profil}."
+          }
+        }
+      }
+    },
+    "pin_gesperrt" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zu viele falsche PINs; in {sekunden} Sekunden wieder versuchen."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Too many wrong PINs; try again in {sekunden} seconds."
+          }
+        }
+      }
+    },
+    "platz_knapp" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Platz knapp in {ordner}: {frei_gb} GB frei, mindestens {mindestens_gb} GB nötig"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Low on space in {ordner}: {frei_gb} GB free, at least {mindestens_gb} GB needed"
+          }
+        }
+      }
+    },
+    "playlist_unbekannt" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Playlist {playlist} gibt es nicht."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Playlist {playlist} does not exist."
+          }
+        }
+      }
+    },
+    "positive_zahl" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "positive Zahl"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "positive number"
+          }
+        }
+      }
+    },
+    "poster_nicht_abrufbar" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Poster gerade nicht abrufbar: {grund}"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Poster currently unavailable: {grund}"
+          }
+        }
+      }
+    },
+    "profil_farbe" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Farbe als #RRGGBB."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Colour as #RRGGBB."
+          }
+        }
+      }
+    },
+    "profil_name" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Name: 1 bis 40 Zeichen."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Name: 1 to 40 characters."
+          }
+        }
+      }
+    },
+    "profil_pin" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "PIN: 4 bis 8 Ziffern."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "PIN: 4 to 8 digits."
+          }
+        }
+      }
+    },
+    "profil_standard" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das Standardprofil lässt sich nicht löschen; erst ein anderes zum Standard machen."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The default profile cannot be deleted; make another profile the default first."
+          }
+        }
+      }
+    },
+    "profil_standard_wechseln" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Standard gibt man ab, indem man ein anderes Profil zum Standard macht."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "To change the default, make another profile the default."
+          }
+        }
+      }
+    },
+    "profil_symbol" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Symbol: 1 bis 32 Zeichen aus a-z, 0-9, _ und -."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Symbol: 1 to 32 characters from a-z, 0-9, _ and -."
+          }
+        }
+      }
+    },
+    "profil_unbekannt" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Profil {profil_id} gibt es nicht."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Profile {profil_id} does not exist."
+          }
+        }
+      }
+    },
+    "pruefbericht_bestanden_mit_abweichungen" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ergebnis bestanden, aber {anzahl} Abweichung(en)."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ergebnis bestanden, but {anzahl} deviation(s)."
+          }
+        }
+      }
+    },
+    "pruefbericht_menues" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "menues muss nicht_geprueft sein: Disc-Menüs spielt der Server nicht ab."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "menues must be nicht_geprueft: the server does not play disc menus."
+          }
+        }
+      }
+    },
+    "pruefbericht_ohne_abweichung" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ergebnis abweichungen, aber keine Abweichung angegeben."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ergebnis abweichungen, but no deviation given."
+          }
+        }
+      }
+    },
+    "pruefsumme_falsch" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Prüfsumme des Archivs stimmt nicht (erwartet {erwartet}, erhalten {erhalten})."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The archive checksum does not match (expected {erwartet}, got {erhalten})."
+          }
+        }
+      }
+    },
+    "quelle_fest" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Quelle {quelle_id} steht in der Konfiguration und bleibt."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Source {quelle_id} is set in the configuration and stays."
+          }
+        }
+      }
+    },
+    "quelle_gesperrt" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{pfad} kann keine Quelle sein (Wurzel, Systemordner oder Datenverzeichnis des Servers)."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{pfad} can't be a source (root, a system folder or the server's data folder)."
+          }
+        }
+      }
+    },
+    "quelle_nicht_erreichbar" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Quelle {quelle_id} ist nicht erreichbar."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Source {quelle_id} is not reachable."
+          }
+        }
+      }
+    },
+    "quelle_ueberschneidung" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{pfad} überschneidet sich mit der Quelle {quelle_id}."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{pfad} overlaps the source {quelle_id}."
+          }
+        }
+      }
+    },
+    "quelle_unbekannt" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Quelle {quelle_id} gibt es nicht."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Source {quelle_id} does not exist."
+          }
+        }
+      }
+    },
+    "recht_noetig" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Für diese Aktion ist das Recht „{recht}“ nötig."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This action needs the permission “{recht}”."
+          }
+        }
+      }
+    },
+    "recht_unbekannt" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "unbekanntes Recht {recht}"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "unknown permission {recht}"
+          }
+        }
+      }
+    },
+    "scan_fehler" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Einlesen fehlgeschlagen: {fehler}"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scan failed: {fehler}"
+          }
+        }
+      }
+    },
+    "scan_fertig" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{gesamt} Dateien gelesen, {neu} neu, {geaendert} geändert, {entfernt} entfernt; {titel_neu} Titel neu, {titel_entfernt} entfernt"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{gesamt} files read, {neu} new, {geaendert} changed, {entfernt} removed; {titel_neu} titles new, {titel_entfernt} removed"
+          }
+        }
+      }
+    },
+    "scan_fertig_mit_pruefsummen" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{gesamt} Dateien gelesen, {neu} neu, {geaendert} geändert, {entfernt} entfernt; {titel_neu} Titel neu, {titel_entfernt} entfernt. SHA-256 für {pruefsummen} Dateien, {uebersprungen} übersprungen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{gesamt} files read, {neu} new, {geaendert} changed, {entfernt} removed; {titel_neu} titles new, {titel_entfernt} removed. SHA-256 for {pruefsummen} files, {uebersprungen} skipped"
+          }
+        }
+      }
+    },
+    "scan_laeuft_schon" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Für Quelle {quelle_id} läuft schon ein Scan ({auftrag_id})."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A scan is already running for source {quelle_id} ({auftrag_id})."
+          }
+        }
+      }
+    },
+    "scan_liest" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Liest {quelle_id} ein{unterordner}"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scanning {quelle_id}{unterordner}"
+          }
+        }
+      }
+    },
+    "scan_neustart" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Server wurde während des Einlesens beendet"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The server was stopped during the scan"
+          }
+        }
+      }
+    },
+    "scan_pruefsummen" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "SHA-256: {fertig} von {gesamt} Dateien ({gb_fertig} von {gb_gesamt} GB)"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "SHA-256: {fertig} of {gesamt} files ({gb_fertig} of {gb_gesamt} GB)"
+          }
+        }
+      }
+    },
+    "scan_pruefsummen_wartet" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "SHA-256 wartet auf das Nachtfenster {nachtfenster} ({fertig} von {gesamt} Dateien fertig)"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "SHA-256 waits for the night window {nachtfenster} ({fertig} of {gesamt} files done)"
+          }
+        }
+      }
+    },
+    "scan_wartet" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wartet auf das laufende Einlesen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Waiting for the running scan"
+          }
+        }
+      }
+    },
+    "schluesselbild_fehlt" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kein Schlüsselbild für Segment {nummer}."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No keyframe for segment {nummer}."
+          }
+        }
+      }
+    },
+    "schluesselbilder_zu_weit" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Segment {nummer}: Schlüsselbilder zu weit auseinander."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Segment {nummer}: keyframes too far apart."
+          }
+        }
+      }
+    },
+    "schon_eingerichtet" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Server ist schon eingerichtet; weitere Zugänge über Kopplung oder in der Web-Verwaltung."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The server is already set up; add more access by pairing or in the web administration."
+          }
+        }
+      }
+    },
+    "schon_umgewandelt" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Titel {titel_id} hat schon eine umgewandelte Fassung."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Title {titel_id} already has a converted version."
+          }
+        }
+      }
+    },
+    "sechs_ziffern" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "sechs Ziffern"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "six digits"
+          }
+        }
+      }
+    },
+    "segment_unbekannt" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Segment {nummer} gibt es nicht."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Segment {nummer} does not exist."
+          }
+        }
+      }
+    },
+    "sekunden_ab_null" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sekunden ab 0"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "seconds from 0"
+          }
+        }
+      }
+    },
+    "serie_kennung" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "TMDB-ID der Serie oder id aus GET /serien (ser-...)"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "TMDB ID of the series or id from GET /serien (ser-...)"
+          }
+        }
+      }
+    },
+    "serie_unbekannt" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Serie {serie_id} gibt es nicht."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Series {serie_id} does not exist."
+          }
+        }
+      }
+    },
+    "sicherung_ordner_fehlt" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{pfad} fehlt (Platte eingehängt?)."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{pfad} is missing (is the drive mounted?)."
+          }
+        }
+      }
+    },
+    "sicherung_ordner_nur_lesbar" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{pfad} ist für den Dienst nur lesbar (systemd: ReadWritePaths im Drop-in, docs/betrieb.md)."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{pfad} is read-only for the service (systemd: ReadWritePaths in the drop-in, docs/betrieb.md)."
+          }
+        }
+      }
+    },
+    "sicherung_ordner_ort" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{pfad}: Sicherungen nur auf einem Laufwerk unter /srv, /mnt, /media, /run/media (macOS /Volumes) oder im Datenverzeichnis."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{pfad}: backups only on a drive under /srv, /mnt, /media, /run/media (macOS /Volumes) or in the data folder."
+          }
+        }
+      }
+    },
+    "sicherung_ordner_schreiben" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{pfad}: kein Schreibrecht für den Server ({grund})."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{pfad}: the server has no write permission ({grund})."
+          }
+        }
+      }
+    },
+    "signatur_falsch" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Signatur des Archivs passt zu keinem Schlüssel dieses Servers."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The archive signature matches none of this server's keys."
+          }
+        }
+      }
+    },
+    "sortierung_wert" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "eine von {werte}, mit - davor absteigend"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "one of {werte}, with a leading - for descending"
+          }
+        }
+      }
+    },
+    "speicherort_unbekannt" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Datei {datei_id} hat keinen Speicherort {speicherort_id}."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "File {datei_id} has no location {speicherort_id}."
+          }
+        }
+      }
+    },
+    "sprachcode" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sprachcode wie ger, de oder de-DE erwartet"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "language code such as ger, de or de-DE expected"
+          }
+        }
+      }
+    },
+    "spur_kein_bild" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Spur {spur} ist {format}, kein Bilduntertitel (PGS, VobSub)"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Track {spur} is {format}, not an image subtitle (PGS, VobSub)"
+          }
+        }
+      }
+    },
+    "spur_unbekannt" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Spur {spur} gibt es nicht"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "track {spur} does not exist"
+          }
+        }
+      }
+    },
+    "spurliste" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Liste von Spurnummern"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "list of track numbers"
+          }
+        }
+      }
+    },
+    "staffel_nummer" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nummer der Staffel"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "season number"
+          }
+        }
+      }
+    },
+    "staffel_ohne_serie" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "staffel nur mit serie_id"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "staffel only together with serie_id"
+          }
+        }
+      }
+    },
+    "standbild_unbekannt" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zu {titel_id} gibt es kein Standbild."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "There is no still image for {titel_id}."
+          }
+        }
+      }
+    },
+    "stapel_titel_oder_serie" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "titel_ids oder serie_id angeben, nicht beides"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Give titel_ids or serie_id, not both"
+          }
+        }
+      }
+    },
+    "stream_laeuft" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Es läuft noch eine Wiedergabe, und der Server hat schon {minuten} Minuten gewartet. Später erneut versuchen oder trotz laufender Wiedergabe einspielen (der Neustart wird den Zuschauern angekündigt)."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Something is still playing, and the server has already waited {minuten} minutes. Try again later or install despite the running playback (viewers are told about the restart)."
+          }
+        }
+      }
+    },
+    "teil_nicht_in_quelle" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{pfad}.teil liegt nicht in der Quelle"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{pfad}.teil is not in the source"
+          }
+        }
+      }
+    },
+    "textsprache" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "de oder en (auch ger, eng, deu, de-DE …)"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "de or en (also ger, eng, deu, de-DE …)"
+          }
+        }
+      }
+    },
+    "titel_gesperrt" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bestätigt und gesperrt."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Confirmed and locked."
+          }
+        }
+      }
+    },
+    "titel_gesperrt_am" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bestätigt und gesperrt am {am}."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Confirmed and locked on {am}."
+          }
+        }
+      }
+    },
+    "titel_gesperrt_am_von" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bestätigt und gesperrt am {am} von {von}."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Confirmed and locked on {am} by {von}."
+          }
+        }
+      }
+    },
+    "titel_gesperrt_von" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bestätigt und gesperrt von {von}."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Confirmed and locked by {von}."
+          }
+        }
+      }
+    },
+    "titel_unbekannt" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Titel {titel_id} gibt es nicht."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Title {titel_id} does not exist."
+          }
+        }
+      }
+    },
+    "titelstrom_ohne_zellen" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kein Titelstrom: Titel ohne Zellen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No title stream: title without cells"
+          }
+        }
+      }
+    },
+    "titelstrom_playlist_leer" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kein Titelstrom: Playlist ohne PlayItems"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No title stream: playlist without PlayItems"
+          }
+        }
+      }
+    },
+    "titelstrom_verschachtelt" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kein Titelstrom: verschachtelte Zellen (Winkel oder nahtlose Verzweigung)"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No title stream: interleaved cells (angles or seamless branching)"
+          }
+        }
+      }
+    },
+    "titelstrom_winkel" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kein Titelstrom: Playlist mit Winkeln"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No title stream: playlist with angles"
+          }
+        }
+      }
+    },
+    "tmdb_schluessel_format" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "TMDB-Schlüssel: 16 bis 1024 Zeichen ohne Leerzeichen (API-Schlüssel oder Lese-Token)."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "TMDB key: 16 to 1024 characters without spaces (API key or read access token)."
+          }
+        }
+      }
+    },
+    "token_erneuert" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dieses Token wurde schon erneuert; es gilt nur noch bis zu seinem Ablauf."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This token has already been renewed; it is only valid until it expires."
+          }
+        }
+      }
+    },
+    "token_fehlt" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Token fehlt (Authorization: Bearer ...)"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Token missing (Authorization: Bearer ...)"
+          }
+        }
+      }
+    },
+    "token_unbekannt" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Token {token_id} gibt es nicht."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Token {token_id} does not exist."
+          }
+        }
+      }
+    },
+    "token_ungueltig" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Token unbekannt, widerrufen oder abgelaufen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Token unknown, revoked or expired"
+          }
+        }
+      }
+    },
+    "ton_eingeschraenkt" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Spur {spur} ({codec}, {sprache}) nur eingeschränkt abspielbar (kein Begleitton)."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Track {spur} ({codec}, {sprache}) plays only with limitations (no companion audio)."
+          }
+        }
+      }
+    },
+    "ton_fehlt_hls" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sprache {sprache} fehlt im HLS (nur {codecs})."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Language {sprache} is missing in HLS (only {codecs})."
+          }
+        }
+      }
+    },
+    "ton_nicht_abspielbar" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Spur {spur} ({codec}, {sprache}) nicht abspielbar"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Track {spur} ({codec}, {sprache}) cannot be played"
+          }
+        }
+      }
+    },
+    "ton_nur_kern" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Spur {spur} ({codec}, {sprache}) nur als {kern}-Kern"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Track {spur} ({codec}, {sprache}) only as {kern} core"
+          }
+        }
+      }
+    },
+    "uebersprungen_abbild_fehlt" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abbild fehlt, nur die Sidecar ist da (verschoben oder gelöscht)"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Disc image missing, only its sidecar file is there (moved or deleted)"
+          }
+        }
+      }
+    },
+    "uebersprungen_auftrag_offen" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Auftrag {auftrag_id} ist offen ({status})"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Job {auftrag_id} is open ({status})"
+          }
+        }
+      }
+    },
+    "uebersprungen_gleiche_datei" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gleiche Datei wie {pfad} ({titel_id}), dort gezählt"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Same file as {pfad} ({titel_id}), counted there"
+          }
+        }
+      }
+    },
+    "uebersprungen_nicht_gelesen" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abbild ohne Fassung im Katalog (Kopf oder Technik nicht gelesen, oder wird noch geschrieben)"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Disc image without a version in the catalog (header or details not read, or still being written)"
+          }
+        }
+      }
+    },
+    "uebersprungen_technik_fehlt" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Technik des Abbilds nicht gelesen, Video unbekannt"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Details of the disc image not read, video unknown"
+          }
+        }
+      }
+    },
+    "uhrzeit_format" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Uhrzeit HH:MM, etwa 03:30"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Time as HH:MM, for example 03:30"
+          }
+        }
+      }
+    },
+    "unterordner" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ein Ordner der Quelle, relativ, ohne . und .. und ohne Links"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A folder of the source, relative, without . and .. and without links"
+          }
+        }
+      }
+    },
+    "untertitel_ablegen" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Untertiteldatei nicht abgelegt: {grund}"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Subtitle file not stored: {grund}"
+          }
+        }
+      }
+    },
+    "untertitel_erkannt" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Untertitel erkannt: {datei}"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Subtitles recognized: {datei}"
+          }
+        }
+      }
+    },
+    "untertitel_erkennen_nur_datei" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Untertitel erkennen gibt es nur für Dateien, nicht für Fassungen in einem Abbild"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Subtitle recognition is only available for files, not for versions inside a disc image"
+          }
+        }
+      }
+    },
+    "untertitel_nicht_darstellbar" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{anzahl} Untertitelspur(en) nicht darstellbar ({formate})"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{anzahl} subtitle track(s) cannot be shown ({formate})"
+          }
+        }
+      }
+    },
+    "untertitel_nicht_im_remux" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{anzahl} Untertitelspur(en) nicht im HLS-Remux"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{anzahl} subtitle track(s) not in the HLS remux"
+          }
+        }
+      }
+    },
+    "untertitel_nur_erkennen" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eine Untertiteldatei als Ergebnis nimmt nur ein Auftrag „Untertitel erkennen“ an ({auftrag_id})"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Only a subtitle recognition job accepts a subtitle file as its result ({auftrag_id})"
+          }
+        }
+      }
+    },
+    "untertitel_ungueltig" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kein gültiges WebVTT: {grund}"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not valid WebVTT: {grund}"
+          }
+        }
+      }
+    },
+    "untertitel_wird_gelesen" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Bilduntertitel von {datei_id} werden gerade gelesen ({prozent} %, {vor} davor); bitte nach Retry-After noch einmal fragen."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The image subtitles of {datei_id} are being read ({prozent} %, {vor} ahead); please ask again after Retry-After."
+          }
+        }
+      }
+    },
+    "untertitelbild_unbekannt" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bild {nummer} gibt es in Untertitelspur {spur} von {datei_id} nicht."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Image {nummer} does not exist in subtitle track {spur} of {datei_id}."
+          }
+        }
+      }
+    },
+    "untertitelspur_unbekannt" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Untertitelspur {spur} gibt es in {datei_id} nicht."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Subtitle track {spur} does not exist in {datei_id}."
+          }
+        }
+      }
+    },
+    "vergangen" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "liegt in der Vergangenheit"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "is in the past"
+          }
+        }
+      }
+    },
+    "verschiedene_jahre" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{titel_a} und {titel_b} haben verschiedene Jahre ({wert_a} und {wert_b})."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{titel_a} and {titel_b} have different years ({wert_a} and {wert_b})."
+          }
+        }
+      }
+    },
+    "verschiedene_tmdb" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{titel_a} und {titel_b} haben verschiedene TMDB-IDs ({wert_a} und {wert_b})."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{titel_a} and {titel_b} have different TMDB IDs ({wert_a} and {wert_b})."
+          }
+        }
+      }
+    },
+    "verschiedene_wikidata" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{titel_a} und {titel_b} haben verschiedene Wikidata-IDs ({wert_a} und {wert_b})."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{titel_a} and {titel_b} have different Wikidata IDs ({wert_a} and {wert_b})."
+          }
+        }
+      }
+    },
+    "video_nicht_dekodierbar" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{codec} kann das Gerät nicht dekodieren"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The device cannot decode {codec}"
+          }
+        }
+      }
+    },
+    "video_schon" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das Video ist schon {codec}"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The video is already {codec}"
+          }
+        }
+      }
+    },
+    "video_umwandeln_nur_dvd" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "video_umwandeln gibt es nur für DVD-Titel in einem Abbild"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "video_umwandeln is only available for DVD titles in a disc image"
+          }
+        }
+      }
+    },
+    "vorschaubild_nur_dvd" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vorschaubilder gibt es nur für DVD-Titel in einem Abbild"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Preview images are only available for DVD titles in an image"
+          }
+        }
+      }
+    },
+    "vorschlag_glaetten" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fassung mit {bildrate} Bildern/s von {datei_id} rechnen lassen (Auftrag glaetten)."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Have a version with {bildrate} fps computed from {datei_id} (job glaetten)."
+          }
+        }
+      }
+    },
+    "vorschlag_quelle_pruefen" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keine Fassung erreichbar; ist die Quelle eingehängt?"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No version reachable; is the source mounted?"
+          }
+        }
+      }
+    },
+    "vorschlag_ton_umwandeln" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ton von {datei_id} nach {codec} umwandeln lassen (Auftrag ton_umwandeln)."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Have the audio of {datei_id} converted to {codec} (job ton_umwandeln)."
+          }
+        }
+      }
+    },
+    "vorschlag_unbestaetigt" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vorschlag (Herkunft {herkunft}), Bestätigung fehlt"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Suggestion (source {herkunft}), not yet confirmed"
+          }
+        }
+      }
+    },
+    "vorschlag_unpassend" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vorschlag mit {anzahl} unpassenden Belegen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Suggestion with {anzahl} mismatching pieces of evidence"
+          }
+        }
+      }
+    },
+    "vorschlag_video_umwandeln" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Video von {datei_id} nach {codec} umwandeln lassen (das Gerät kann MPEG-2 nicht)"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Have the video of {datei_id} converted to {codec} (the device cannot play MPEG-2)"
+          }
+        }
+      }
+    },
+    "wahrheitswert" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "true oder false"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "true or false"
+          }
+        }
+      }
+    },
+    "wartet_auf_datei" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wartet: Die Datei {datei_id} fehlt, wird verschoben oder ihre Quelle ist nicht erreichbar; beginnt, sobald sie wieder da ist"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Waiting: file {datei_id} is missing, being moved, or its source is unreachable; starts as soon as it is back"
+          }
+        }
+      }
+    },
+    "wartet_auf_gleichzeitig" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wartet, bis ein Umwandler frei ist (höchstens {gleichzeitig} gleichzeitig)"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Waiting for a free converter (at most {gleichzeitig} at a time)"
+          }
+        }
+      }
+    },
+    "wartet_auf_nachtfenster" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wartet auf das Nachtfenster ({von} bis {bis})"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Waiting for the night window ({von} to {bis})"
+          }
+        }
+      }
+    },
+    "wartet_auf_tagesgrenze" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wartet auf den nächsten Tag (höchstens {je_tag} je Tag)"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Waiting for the next day (at most {je_tag} per day)"
+          }
+        }
+      }
+    },
+    "wartet_auf_umwandler" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wartet auf einen Umwandler"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Waiting for a converter"
+          }
+        }
+      }
+    },
+    "web_datei_fehlt" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Datei nicht gefunden"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "File not found"
+          }
+        }
+      }
+    },
+    "weniger_als_laenge" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{ist} statt {soll} Bytes"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{ist} instead of {soll} bytes"
+          }
+        }
+      }
+    },
+    "wert_unbekannt" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{wert} unbekannt"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{wert} unknown"
+          }
+        }
+      }
+    },
+    "wert_unbekannt_bekannt" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{wert} unbekannt ({bekannt})"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{wert} unknown ({bekannt})"
+          }
+        }
+      }
+    },
+    "wikidata_kennung" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Q gefolgt von Ziffern"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Q followed by digits"
+          }
+        }
+      }
+    },
+    "zeitpunkt" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zeitpunkt nach RFC 3339"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "time according to RFC 3339"
+          }
+        }
+      }
+    },
+    "ziel_codec_fehlt" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ziel-Codec fehlt, z. B. eac3, flac, pcm"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "target codec missing, e.g. eac3, flac, pcm"
+          }
+        }
+      }
+    },
+    "zugang_ungueltig" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zugang ungültig, abgelaufen oder für eine andere Datei"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Access invalid, expired or for another file"
+          }
+        }
+      }
+    },
+    "zugang_widerrufen" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zugang widerrufen (Token gilt nicht mehr)"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Access revoked (token no longer valid)"
+          }
+        }
+      }
+    },
+    "zusatz.vertrauen" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : ", Vertrauen {vertrauen} %"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : ", confidence {vertrauen} %"
+          }
+        }
+      }
+    }
+  },
+  "version" : "1.0"
+}

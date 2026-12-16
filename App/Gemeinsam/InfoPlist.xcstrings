@@ -1,0 +1,24 @@
+{
+  "sourceLanguage" : "de",
+  "strings" : {
+    "NSLocalNetworkUsageDescription" : {
+      "comment" : "Erklaerung fuer den Zugriff aufs lokale Netz (Server finden per Bonjour, Filme laden, Steuerung per API und MCP)",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die App findet den Mediathek-Server im Heimnetz, spielt Filme von dort ab und lässt sich auf Wunsch per API und MCP steuern."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The app finds the library server on your home network, plays movies from it and, if enabled, can be controlled via API and MCP."
+          }
+        }
+      }
+    }
+  },
+  "version" : "1.0"
+}

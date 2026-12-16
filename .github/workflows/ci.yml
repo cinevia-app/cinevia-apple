@@ -1,0 +1,71 @@
+# CI der Apps: Bau fuer tvOS, iOS und macOS ohne Signatur, Paket-Tests auf macOS.
+# Keine Simulatoren, keine Geheimnisse. Das Server-Submodul kommt oeffentlich von cinevia-app/cinevia.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  pakete:
+    name: Package tests (engine, control)
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: latest-stable
+      - name: CineviaEngine
+        run: cd CineviaEngine && swift test --parallel
+      - name: Control (REST/MCP)
+        run: |
+          for p in */Package.swift; do
+            d=$(dirname "$p"); [ "$d" = CineviaEngine ] && continue
+            echo "::group::$d"; (cd "$d" && swift test --parallel); echo "::endgroup::"
+          done
+
+  bauen:
+    name: Build ${{ matrix.scheme }}
+    runs-on: macos-15
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - scheme: Cinevia-tvOS
+            destination: generic/platform=tvOS
+          - scheme: Cinevia-iOS
+            destination: generic/platform=iOS
+          - scheme: Cinevia-macOS
+            destination: generic/platform=macOS
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: latest-stable
+      - name: Project up to date with project.yml
+        run: |
+          brew install xcodegen
+          xcodegen generate --spec project.yml --quiet
+          # Warnung statt Fehler: andere XcodeGen-Versionen schreiben das Projekt leicht anders
+          git diff --quiet -- Cinevia.xcodeproj || echo "::warning::Cinevia.xcodeproj differs from project.yml (run xcodegen generate)"
+      - name: Build without signing
+        run: |
+          xcodebuild -project Cinevia.xcodeproj -scheme "${{ matrix.scheme }}" \
+            -destination "${{ matrix.destination }}" -configuration Release \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build | tail -n 40
+          exit ${PIPESTATUS[0]}

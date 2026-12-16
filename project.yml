@@ -1,0 +1,308 @@
+# Xcode-Projekt wird aus dieser Datei erzeugt: `xcodegen generate` (Homebrew).
+# Der Produktname (Cinevia, seit 13.12.2026; vorher Arbeitstitel Filmhort) steht nur hier (PRODUKT_NAME, Projekt- und Zielnamen), in der Bundle-ID und in App/Gemeinsam/Produkt.swift.
+#
+# Cinevia 1.0 (Owner 14.12.2026): Kauf vorab im App Store, kein In-App-Kauf, keine private Abhaengigkeit.
+# Alle Ziele sind App-Store-Ziele (Build-Schalter APP_STORE) und bauen ohne private Pakete:
+#   Cinevia-iOS, Cinevia-tvOS (+ TopShelf-tvOS), Cinevia-macOS (Mac App Store, Sandbox)
+# Der fruehere Direktvertrieb (eigener Updater, Lizenzschluessel) ist entfallen
+# (docs/auftrag-engine-55.md Punkt 3, Vorschlag in docs/offen.md 2c); Stand davor: Commit 53343d5.
+name: Cinevia
+# Release-Test: optimiert wie Release (auch die Engine-Pakete), aber mit dem Testbetrieb der Startargumente
+# (-steuerung-port/-token, -server/-server-token; Bedingung TESTBETRIEB), damit Geraetelaeufe am echten Mass laufen
+# (Befund 36bca63: Debug-Build ohne -O). Archive fuer den App Store und den Direktvertrieb bauen weiter "Release".
+configs:
+  Debug: debug
+  Release: release
+  Release-Test: release
+options:
+  bundleIdPrefix: software.juergenkoller
+  createIntermediateGroups: true
+  # Basis Deutsch, Englisch im String Catalog (App/Gemeinsam/Localizable.xcstrings)
+  developmentLanguage: de
+  deploymentTarget:
+    tvOS: "18.0"
+    iOS: "18.0"
+    macOS: "15.0"
+packages:
+  CineviaEngine:
+    path: CineviaEngine
+  FilmhortSteuerung:
+    path: FilmhortSteuerung
+  # Demo-Modus (App Review): Beispielserver im Prozess (Beispielkatalog + SocketHTTP), Katalog in App/Demo
+  FilmhortMCP:
+    path: Abhaengigkeiten/filmhort/FilmhortMCP
+configFiles:
+  Debug: Konfiguration/Cinevia.xcconfig
+  Release: Konfiguration/Cinevia.xcconfig
+  Release-Test: Konfiguration/Cinevia.xcconfig
+settings:
+  base:
+    MARKETING_VERSION: "1.0"
+    CURRENT_PROJECT_VERSION: "18"
+    # Commit des Baus fuer den Kopf des Diagnose-Protokolls (Engine 53): beim Bauen fuer Messlaeufe
+    # `FILMHORT_COMMIT=$(git rev-parse --short HEAD)` an xcodebuild haengen; sonst leer
+    FILMHORT_COMMIT: ""
+    SWIFT_VERSION: "6.0"
+    CODE_SIGN_STYLE: Automatic
+    # Produktname einmal; Produkt-, Anzeigename und URL-Schema leiten sich daraus ab
+    PRODUKT_NAME: Cinevia
+    PRODUCT_NAME: $(PRODUKT_NAME)
+    # Schema der Deep Links (Top Shelf, Steuerung): Produktname klein; Info.plist CFBundleURLTypes, Produkt.urlSchema liest es
+    PRODUKT_URL_SCHEMA: $(PRODUKT_NAME:lower)
+    # Bundle-ID einmal; die Top-Shelf-Erweiterung und die App-Gruppe leiten sich daraus ab
+    PRODUCT_BUNDLE_IDENTIFIER: $(PRODUKT_BUNDLE_ID)
+    # App-Gruppe fuer App und Top-Shelf-Erweiterung (tvOS): Schnappschuss "Weiterschauen" mit Postern
+    APP_GRUPPE: group.$(PRODUKT_BUNDLE_ID)
+    # Manuelle Signatur beim Hochladen (werkzeuge/app-store-hochladen.sh): Profil je Ziel ueber diese Variablen,
+    # sonst leer (automatische Signatur beim Entwickeln). Die Kommandozeile setzt sie, nicht den Specifier selbst,
+    # damit App und Top-Shelf-Erweiterung verschiedene Profile bekommen.
+    PROFIL_APP: ""
+    PROFIL_TOPSHELF: ""
+    GENERATE_INFOPLIST_FILE: YES
+    INFOPLIST_KEY_CFBundleDisplayName: $(PRODUKT_NAME)
+    # Text in App/Gemeinsam/InfoPlist.xcstrings (Deutsch, Englisch); hier nur der Rueckfall
+    INFOPLIST_KEY_NSLocalNetworkUsageDescription: "Die App findet den Mediathek-Server im Heimnetz, spielt Filme von dort ab und lässt sich auf Wunsch per API und MCP steuern."
+    ENABLE_USER_SCRIPT_SANDBOXING: YES
+    # Texte aus SwiftUI und String(localized:) landen beim Bauen in .stringsdata (werkzeuge/lokalisierung.py)
+    SWIFT_EMIT_LOC_STRINGS: YES
+    # Laufzeit-Rueckfall Englisch (CFBundleDevelopmentRegion aus dieser Einstellung, die Info.plist allein reicht nicht);
+    # Quelle des Katalogs bleibt Deutsch (developmentLanguage oben, sourceLanguage in Localizable.xcstrings)
+    DEVELOPMENT_LANGUAGE: en
+    LOCALIZATION_PREFERS_STRING_CATALOGS: YES
+    ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS: NO
+    # App-Icon-Platzhalter, einfarbig ohne Namen/Logo: werkzeuge/app-icon.py schreibt App/Gemeinsam/Assets.xcassets
+    APP_ICON_FARBE: "#2E4A62"
+    ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+  configs:
+    Release-Test:
+      SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) TESTBETRIEB"
+targetTemplates:
+  App:
+    type: application
+    settings:
+      base:
+        PROVISIONING_PROFILE_SPECIFIER: $(PROFIL_APP)
+    sources:
+      - path: App/Gemeinsam
+      # Demo-Paket (werkzeuge/demo-paket.py) als Ordner im Bundle: Demo/katalog.json, poster/, testmedien/ …
+      - path: App/Demo
+        type: folder
+        buildPhase: resources
+    dependencies:
+      - package: CineviaEngine
+        product: CineviaEngine
+      - package: FilmhortSteuerung
+        product: FilmhortSteuerung
+      - package: FilmhortMCP
+        product: Beispielkatalog
+      - package: FilmhortMCP
+        product: SocketHTTP
+    info:
+      properties:
+        # Version und Build aus MARKETING_VERSION / CURRENT_PROJECT_VERSION (oben); release/hooks/pre-package.sh
+        # prueft die Release-Notes dagegen, das Release-Werkzeug taggt v<version>-<build>
+        # Rueckfall fuer Sprachen ohne Uebersetzung (Franzoesisch, Spanisch …): Englisch, nicht die Basis Deutsch.
+        # Der Katalog bleibt deutsch als Quelle (developmentLanguage), de.lproj und en.lproj liegen beide im Bundle.
+        CFBundleDevelopmentRegion: $(DEVELOPMENT_LANGUAGE)
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        FilmhortCommit: $(FILMHORT_COMMIT)
+        # Export-Compliance: nur Verschluesselung des Systems (TLS ueber URLSession/Network.framework, SHA-256 fuer
+        # Fingerabdruecke), keine eigene Kryptografie -> ausgenommen (docs/rollout-analyse.md, Store-Reife)
+        ITSAppUsesNonExemptEncryption: false
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true
+        UISupportsDocumentBrowser: false
+        LSSupportsOpeningDocumentsInPlace: true
+        UIFileSharingEnabled: true
+        # Steuerung (App, mit TLS) und Mediathek-Server; Namen wie in App/Gemeinsam/Produkt.swift.
+        NSBonjourServices:
+          - _cinevia-app._tcp
+          - _cinevia._tcp
+          - _filmhort._tcp
+        # App-Gruppe (Top Shelf); TopShelfSchnappschuss.swift liest sie hier
+        AppGruppe: $(APP_GRUPPE)
+        # Deep Links (Top Shelf, Steuerung: ansicht_bild, link_oeffnen); Schema aus PRODUKT_URL_SCHEMA (oben)
+        CFBundleURLTypes:
+          - CFBundleURLName: $(PRODUCT_BUNDLE_IDENTIFIER)
+            CFBundleURLSchemes: [$(PRODUKT_URL_SCHEMA)]
+  # Alle Ziele: App Store (Kauf vorab, kein In-App-Kauf)
+  AppStore:
+    settings:
+      base:
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) APP_STORE"
+  # macOS-Ziele: Sandbox (neue App, kein Altbestand ohne Container), Hardened Runtime.
+  # CODE_SIGN_IDENTITY "-" nur im Debug (lokal ohne Zertifikat); Release signiert
+  # automatisch mit dem Team, das Release-Werkzeug exportiert mit Developer ID bzw.
+  # Apple Distribution (release/release.env).
+  MacApp:
+    platform: macOS
+    settings:
+      base:
+        ENABLE_HARDENED_RUNTIME: YES
+      configs:
+        Debug:
+          CODE_SIGN_IDENTITY: "-"
+targets:
+  Cinevia-tvOS:
+    templates: [App, AppStore]
+    platform: tvOS
+    info:
+      path: App/Info-tvOS.plist
+      properties:
+        # App Store verlangt arm64 bei 64-Bit-Binaries (Ablehnung Build 14 an der Top-Shelf-Erweiterung)
+        UIRequiredDeviceCapabilities: [arm64]
+    sources:
+      - path: App/TopShelfGemeinsam
+    entitlements:
+      path: App/tvOS/App.entitlements
+      properties:
+        com.apple.security.application-groups: [$(APP_GRUPPE)]
+    settings:
+      base:
+        ASSETCATALOG_COMPILER_APPICON_NAME: "App Icon & Top Shelf Image"
+    dependencies:
+      # UIWindow.avDisplayManager ist eine AVKit-Kategorie; ohne explizites Linken fehlt sie zur Laufzeit.
+      - sdk: AVKit.framework
+      - target: TopShelf-tvOS
+        embed: true
+  # Top Shelf: "Weiterschauen" aus dem Schnappschuss der App (App-Gruppe), Tipp startet per Deep Link
+  TopShelf-tvOS:
+    type: app-extension
+    platform: tvOS
+    sources:
+      - path: App/TopShelf
+      - path: App/TopShelfGemeinsam
+    info:
+      path: App/TopShelf/Info.plist
+      properties:
+        CFBundleDisplayName: $(PRODUKT_NAME)
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        AppGruppe: $(APP_GRUPPE)
+        # Pflicht fuer 64-Bit-Binaries im App Store (Ablehnung Build 14: "must include the arm64 value")
+        UIRequiredDeviceCapabilities: [arm64]
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.tv-top-shelf
+          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).ContentProvider
+    entitlements:
+      path: App/TopShelf/TopShelf.entitlements
+      properties:
+        com.apple.security.application-groups: [$(APP_GRUPPE)]
+    settings:
+      base:
+        PRODUCT_NAME: TopShelf
+        PRODUCT_BUNDLE_IDENTIFIER: $(PRODUKT_BUNDLE_ID).topshelf
+        PROVISIONING_PROFILE_SPECIFIER: $(PROFIL_TOPSHELF)
+        GENERATE_INFOPLIST_FILE: NO
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) APP_STORE"
+    dependencies:
+      - sdk: TVServices.framework
+  # Fokusfuehrung mit der Siri Remote (XCUIRemote) gegen einen echten Server, siehe App/UITests-tvOS/
+  Cinevia-tvOS-UITests:
+    type: bundle.ui-testing
+    platform: tvOS
+    sources: [App/UITests-tvOS, App/UITests-Gemeinsam]
+    dependencies:
+      - target: Cinevia-tvOS
+    settings:
+      base:
+        PRODUCT_NAME: CineviaUITests
+        PRODUCT_BUNDLE_IDENTIFIER: software.juergenkoller.cinevia.uitests
+        TEST_TARGET_NAME: Cinevia-tvOS
+        GENERATE_INFOPLIST_FILE: YES
+  # Erststart, Serien, Zuordnung mit Touch gegen einen echten Server, siehe App/UITests-iOS/
+  Cinevia-iOS-UITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [App/UITests-iOS, App/UITests-Gemeinsam]
+    dependencies:
+      - target: Cinevia-iOS
+    settings:
+      base:
+        PRODUCT_NAME: CineviaUITestsIOS
+        PRODUCT_BUNDLE_IDENTIFIER: software.juergenkoller.cinevia.uitests-ios
+        TEST_TARGET_NAME: Cinevia-iOS
+        GENERATE_INFOPLIST_FILE: YES
+        TARGETED_DEVICE_FAMILY: "1,2"
+  # Tastatur (Pfeile, Return, Esc), Seitenleiste, Erststart auf dem Mac gegen einen echten Server, siehe App/UITests-macOS/
+  Cinevia-macOS-UITests:
+    type: bundle.ui-testing
+    platform: macOS
+    sources: [App/UITests-macOS, App/UITests-Gemeinsam]
+    dependencies:
+      - target: Cinevia-macOS
+    settings:
+      base:
+        PRODUCT_NAME: CineviaUITestsMac
+        PRODUCT_BUNDLE_IDENTIFIER: software.juergenkoller.cinevia.uitests-mac
+        TEST_TARGET_NAME: Cinevia-macOS
+        GENERATE_INFOPLIST_FILE: YES
+        CODE_SIGN_IDENTITY: "-"
+  Cinevia-iOS:
+    templates: [App, AppStore]
+    platform: iOS
+    info:
+      path: App/Info-iOS.plist
+      properties:
+        # Bild-in-Bild laeuft im Hintergrund weiter (AVPictureInPictureController); ohne Bild-in-Bild haelt die App an
+        UIBackgroundModes: [audio]
+    settings:
+      base:
+        TARGETED_DEVICE_FAMILY: "1,2"
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        INFOPLIST_KEY_UISupportedInterfaceOrientations: "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight"
+        # Alle vier Lagen auf dem iPad: Voraussetzung fuer Split View und Slide Over (der Schluessel heisst _iPad, nicht ~ipad)
+        INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad: "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight"
+  # Mac App Store (Sandbox, Hardened Runtime); gleiche Bundle-ID wie iOS/tvOS (Universal Purchase)
+  Cinevia-macOS:
+    templates: [App, MacApp, AppStore]
+    info:
+      path: App/Info-macOS.plist
+      properties:
+        # Mac App Store verlangt die Kategorie; wie in App Store Connect: Unterhaltung
+        LSApplicationCategoryType: public.app-category.entertainment
+    entitlements:
+      path: App/macOS/Cinevia.entitlements
+      properties:
+        com.apple.security.app-sandbox: true
+        com.apple.security.network.client: true
+        com.apple.security.network.server: true
+        # Sicherungsdialog und Download-Ordner fuer "Diagnose exportieren …" (Engine-Sitzung 19)
+        com.apple.security.files.user-selected.read-write: true
+        com.apple.security.files.downloads.read-write: true
+schemes:
+  Cinevia-tvOS:
+    build: { targets: { Cinevia-tvOS: all } }
+    run: { config: Debug }
+    test: { config: Debug, targets: [Cinevia-tvOS-UITests] }
+  Cinevia-iOS:
+    build: { targets: { Cinevia-iOS: all } }
+    run: { config: Debug }
+    test: { config: Debug, targets: [Cinevia-iOS-UITests] }
+  Cinevia-macOS:
+    build: { targets: { Cinevia-macOS: all } }
+    run: { config: Debug }
+    test: { config: Debug, targets: [Cinevia-macOS-UITests] }
+  # Optimiert mit Testbetrieb (Steuerung per Startargument) fuer Geraetelaeufe; nicht zum Verteilen.
+  # Archivieren baut auch aus diesen Schemata "Release" (ohne TESTBETRIEB), damit kein Testbetrieb in ein Archiv geraet.
+  Cinevia-macOS-Release-Test:
+    build: { targets: { Cinevia-macOS: all } }
+    run: { config: Release-Test }
+    profile: { config: Release-Test }
+    archive: { config: Release }
+  Cinevia-iOS-Release-Test:
+    build: { targets: { Cinevia-iOS: all } }
+    run: { config: Release-Test }
+    profile: { config: Release-Test }
+    archive: { config: Release }
+  Cinevia-tvOS-Release-Test:
+    build: { targets: { Cinevia-tvOS: all } }
+    run: { config: Release-Test }
+    profile: { config: Release-Test }
+    archive: { config: Release }
+  # Archiv fuer den Mac App Store (Name bleibt fuer release.env)
+  Cinevia-macOS-AppStore:
+    build: { targets: { Cinevia-macOS: all } }
+    run: { config: Debug }
+    archive: { config: Release }

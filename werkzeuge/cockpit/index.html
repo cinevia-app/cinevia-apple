@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Cinevia Cockpit</title>
+<link rel="stylesheet" href="cockpit.css">
+</head>
+<body>
+<header>
+  <strong>Cockpit</strong>
+  <span id="geraet">verbinde …</span>
+  <span id="pfad"></span>
+  <span id="verbindung" role="status" hidden></span>
+  <span id="meldung" role="status"></span>
+</header>
+
+<section id="anmeldung" hidden>
+  <h2>Zugang</h2>
+  <p>Diese Seite kommt aus der App (Testbetrieb). Das Token bleibt nur in diesem Tab (sessionStorage).</p>
+  <p><label>Token <input id="token" type="password" autocomplete="off" spellcheck="false"></label>
+     <button id="token_nehmen">Verbinden</button></p>
+  <p>Oder koppeln: <button id="koppeln">Kopplung anfragen</button>
+     <label>PIN vom Bildschirm <input id="pin" inputmode="numeric" maxlength="6" size="6" autocomplete="off"></label>
+     <button id="pin_senden" disabled>Bestaetigen</button></p>
+  <p id="anmeldung_meldung"></p>
+</section>
+
+<main id="haupt" hidden>
+  <section id="links">
+    <div id="bildleiste">
+      <label>Takt <select id="takt">
+        <option value="auto" selected>automatisch (Menue 2/s, Film 1/s)</option>
+        <option value="0">nur nach Befehlen</option>
+        <option value="0.5">alle 2 s</option><option value="1">1/s</option><option value="2">2/s</option>
+        <option value="5">5/s</option><option value="99">so schnell es geht</option></select></label>
+      <label>Breite <select id="breite"><option>480</option><option selected>960</option><option>1280</option><option value="0">voll</option></select></label>
+      <label>Format <select id="format"><option value="auto" selected>automatisch</option><option value="png">PNG</option><option value="jpeg">JPEG</option></select></label>
+      <button id="anhalten" aria-pressed="false">Bild anhalten</button>
+      <button id="einbild">Ein Bild</button>
+      <button id="systembild" hidden>Systembild</button>
+      <span id="bildzahlen"></span>
+    </div>
+    <div id="buehne" tabindex="0" aria-label="Bild der App; Pfeile bewegen den Fokus, Enter aktiviert">
+      <img id="bild" alt="Bild der App">
+      <div id="fokusrahmen" hidden></div>
+      <div id="zeiger" hidden></div>
+    </div>
+    <p id="bildhinweis"></p>
+    <div id="tasten">
+      <button data-ansicht='{"bildschirm":"zurueck"}' title="Esc">Zurück</button>
+      <button data-fokus="links" title="Pfeil links">←</button>
+      <button data-fokus="hoch" title="Pfeil hoch">↑</button>
+      <button data-fokus="runter" title="Pfeil runter">↓</button>
+      <button data-fokus="rechts" title="Pfeil rechts">→</button>
+      <button id="ok" title="Enter">OK</button>
+      <span class="trenner"></span>
+      <button id="pause" title="Leertaste">Pause/Weiter</button>
+      <button data-relativ="-60">−60 s</button>
+      <button data-relativ="-10" title="J">−10 s</button>
+      <button data-relativ="10" title="L">+10 s</button>
+      <button data-relativ="60">+60 s</button>
+      <span class="trenner"></span>
+      <button data-ansicht='{"bildschirm":"mediathek"}'>Mediathek</button>
+      <button data-ansicht='{"bildschirm":"einstellungen"}'>Einstellungen</button>
+      <button id="hud">HUD</button>
+      <button id="export">Diagnose exportieren</button>
+    </div>
+    <div id="fernbedienung" hidden>
+      <span>Fernbedienung (pyatv):</span>
+      <button data-pyatv="left">◀</button><button data-pyatv="up">▲</button><button data-pyatv="down">▼</button>
+      <button data-pyatv="right">▶</button><button data-pyatv="select">Auswahl</button><button data-pyatv="menu">Menü</button>
+      <button data-pyatv="home">Home</button><button data-pyatv="play_pause">Play/Pause</button>
+      <label><input type="checkbox" id="pyatv_tasten"> Pfeile, Enter und Esc der Tastatur als echte Tasten senden</label>
+    </div>
+    <div id="unten">
+      <div><h2>Zustand</h2><dl id="zustand"></dl></div>
+      <div><h2>HUD-Zahlen</h2><dl id="hudzahlen"></dl></div>
+      <div id="protokollkasten"><h2>Protokoll <label><input type="checkbox" id="protokoll_alles"> auch Abfragen des Cockpits</label></h2>
+        <ol id="protokoll"></ol></div>
+    </div>
+  </section>
+  <aside id="rechts">
+    <h2><span id="bildschirm"></span> <span id="titel"></span></h2>
+    <p id="ansichthinweis"></p>
+    <p><input id="filter" type="search" placeholder="Elemente filtern" aria-label="Elemente filtern">
+       <span class="klein">Klick = aktivieren, Alt-Klick = Fokus</span></p>
+    <ul id="elemente"></ul>
+  </aside>
+</main>
+<script src="cockpit.js"></script>
+</body>
+</html>

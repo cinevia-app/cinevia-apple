@@ -1,0 +1,11 @@
+Cinevia for Apple platforms
+Copyright 2026 Jürgen Koller Software GmbH
+
+This product is licensed under the Apache License, Version 2.0 (LICENSE).
+
+It includes the Cinevia core, protocol and MCP packages from the Cinevia server repository
+(https://github.com/cinevia-app/cinevia), also under the Apache License, Version 2.0, linked as a Git
+submodule. The apps use no other third-party packages; they build on Apple's system frameworks.
+
+"Cinevia" and the Cinevia icon are not licensed under the Apache License (section 6). Please use a
+different name and icon for your own builds that you distribute.
