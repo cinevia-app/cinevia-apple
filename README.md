@@ -1,23 +1,30 @@
+<div align="center">
+
+<a href="https://cinevia-app.github.io"><img src="docs/bilder/logo.png" width="112" height="112" alt="Cinevia app icon"></a>
+
 # Cinevia for Apple TV, iPhone, iPad and Mac
 
-**Your films, in full quality, on every Apple screen.** The Cinevia app plays the films, Blu-ray and DVD
-backups on your [Cinevia server](https://github.com/cinevia-app/cinevia), with its own playback engine:
-4K HDR and Dolby Vision, lossless audio passed through where your system allows it, disc menus' playlists,
-chapters, every audio and subtitle track. No account, no subscription, no tracking.
+**Your films, in full quality, on every Apple screen.**<br>
+Plays the films, Blu-ray and DVD backups on your own [Cinevia server](https://github.com/cinevia-app/cinevia)
+with its own playback engine. No account, no subscription, no tracking.
 
-<!-- BILD: Hero 1280×640, Apple TV + iPad + iPhone + Mac mit erfundenen Titeln -->
-![Cinevia on Apple devices (placeholder)](docs/bilder/hero.svg)
+[![Licence: Apache-2.0](https://img.shields.io/github/license/cinevia-app/cinevia-apple?color=7d3cc8)](LICENSE)
+[![Release](https://img.shields.io/github/v/release/cinevia-app/cinevia-apple?sort=semver&color=7d3cc8)](https://github.com/cinevia-app/cinevia-apple/releases)
+[![CI](https://github.com/cinevia-app/cinevia-apple/actions/workflows/ci.yml/badge.svg)](https://github.com/cinevia-app/cinevia-apple/actions/workflows/ci.yml)
+[![Platforms: tvOS 18, iOS 18, iPadOS 18, macOS 15](https://img.shields.io/badge/platforms-tvOS%2018%20%C2%B7%20iOS%2018%20%C2%B7%20macOS%2015-555)](#requirements)
+[![MCP: remote control](https://img.shields.io/badge/MCP-remote%20control-7d3cc8)](docs/mcp-app.md)
 
 [Website](https://cinevia-app.github.io) ·
 [App Store](#app-store) ·
 [Build it yourself](#build-it-yourself) ·
+[MCP](#help-from-your-assistant) ·
 [Server](https://github.com/cinevia-app/cinevia) ·
-[Contributing](CONTRIBUTING.md) ·
+[Support](https://juergenkoller.software/en/cinevia/support/) ·
 [Deutsch](#deutsch)
 
-| Apple TV | iPhone | Mac |
-|---|---|---|
-| ![Apple TV (placeholder)](docs/bilder/tvos.svg) | ![iPhone (placeholder)](docs/bilder/ios.svg) | ![Mac (placeholder)](docs/bilder/macos.svg) |
+<img src="docs/bilder/geraete.jpg" width="880" alt="Cinevia on Apple TV, Mac, iPad and iPhone (demo mode, invented titles)">
+
+</div>
 
 ## Features
 
@@ -34,9 +41,20 @@ chapters, every audio and subtitle track. No account, no subscription, no tracki
   network ([docs/mcp-app.md](docs/mcp-app.md)). Off by default on the Mac, LAN-only, with pairing.
 - **Private:** the app collects no data. No analytics, no ads, no third-party SDKs.
 
-Requirements: tvOS 18, iOS/iPadOS 18, macOS 15 or later. Recommended: Apple TV 4K (2nd generation or
+### Requirements
+
+tvOS 18, iOS/iPadOS 18, macOS 15 or later. Recommended: Apple TV 4K (2nd generation or
 newer). A [Cinevia server](https://github.com/cinevia-app/cinevia) in your network (a Raspberry Pi is
 enough). Without a server, the app shows a demo with invented titles.
+
+## Screenshots
+
+| Apple TV | Mac |
+|---|---|
+| <img src="docs/bilder/tvos-film.jpg" width="440" alt="Film details on Apple TV: version, audio tracks, subtitles"> | <img src="docs/bilder/macos-bibliothek.jpg" width="440" alt="Library on the Mac"> |
+| <img src="docs/bilder/tvos-start.jpg" width="440" alt="Home screen on Apple TV"> | <img src="docs/bilder/ipad-bibliothek.jpg" width="200" alt="Library on iPad"> <img src="docs/bilder/iphone-start.jpg" width="110" alt="Home screen on iPhone"> <img src="docs/bilder/iphone-film.jpg" width="110" alt="Film details on iPhone"> |
+
+All screenshots come from the app's demo mode: every title, poster and person is invented.
 
 ## App Store
 
@@ -81,6 +99,17 @@ xcodebuild -project Cinevia.xcodeproj -scheme Cinevia-macOS -destination 'generi
 Read [AGENTS.md](AGENTS.md) (for Claude Code, Codex, Copilot and others): building, testing, connecting the
 app's MCP endpoint, writing good bug reports. Bug reports are best with the output of the server's
 `bericht_erstellen` tool and the app's diagnosis from its settings.
+
+## Documentation
+
+| Topic | Where |
+|---|---|
+| Remote control via MCP and REST | [docs/mcp-app.md](docs/mcp-app.md) · [docs/steuerung.md](docs/steuerung.md) · [docs/steuerung-openapi.json](docs/steuerung-openapi.json) |
+| Accessibility | [docs/barrierefreiheit.md](docs/barrierefreiheit.md) |
+| Playback engine: design notes (HEVC, Dolby Vision, DTS, disc images …) | [docs/](docs/) (`spike-*.md`) |
+| For assistants | [AGENTS.md](AGENTS.md) |
+| Server, protocol, installation | [cinevia-app/cinevia](https://github.com/cinevia-app/cinevia) |
+| Changes per version | [CHANGELOG.md](CHANGELOG.md) |
 
 ## Contributing
 
