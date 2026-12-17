@@ -9,7 +9,7 @@ Plays the films, Blu-ray and DVD backups on your own [Cinevia server](https://gi
 with its own playback engine. No account, no subscription, no tracking.
 
 [![Licence: Apache-2.0](https://img.shields.io/github/license/cinevia-app/cinevia-apple?color=7d3cc8)](LICENSE)
-[![Release](https://img.shields.io/github/v/release/cinevia-app/cinevia-apple?sort=semver&color=7d3cc8)](https://github.com/cinevia-app/cinevia-apple/releases)
+[![App Store: coming soon](https://img.shields.io/badge/App%20Store-coming%20soon-555?logo=apple)](#app-store)
 [![CI](https://github.com/cinevia-app/cinevia-apple/actions/workflows/ci.yml/badge.svg)](https://github.com/cinevia-app/cinevia-apple/actions/workflows/ci.yml)
 [![Platforms: tvOS 18, iOS 18, iPadOS 18, macOS 15](https://img.shields.io/badge/platforms-tvOS%2018%20%C2%B7%20iOS%2018%20%C2%B7%20macOS%2015-555)](#requirements)
 [![MCP: remote control](https://img.shields.io/badge/MCP-remote%20control-7d3cc8)](docs/mcp-app.md)
@@ -50,9 +50,12 @@ enough). Without a server, the app shows a demo with invented titles.
 ## Screenshots
 
 | Apple TV | Mac |
-|---|---|
-| <img src="docs/bilder/tvos-film.jpg" width="440" alt="Film details on Apple TV: version, audio tracks, subtitles"> | <img src="docs/bilder/macos-bibliothek.jpg" width="440" alt="Library on the Mac"> |
-| <img src="docs/bilder/tvos-start.jpg" width="440" alt="Home screen on Apple TV"> | <img src="docs/bilder/ipad-bibliothek.jpg" width="200" alt="Library on iPad"> <img src="docs/bilder/iphone-start.jpg" width="110" alt="Home screen on iPhone"> <img src="docs/bilder/iphone-film.jpg" width="110" alt="Film details on iPhone"> |
+|:---:|:---:|
+| <img src="docs/bilder/tvos-film.jpg" width="420" alt="Film details on Apple TV: version, audio tracks, subtitles"> | <img src="docs/bilder/macos-bibliothek.jpg" width="420" alt="Library on the Mac"> |
+
+| iPad | iPhone | iPhone |
+|:---:|:---:|:---:|
+| <img src="docs/bilder/ipad-bibliothek.jpg" width="270" alt="Library on iPad"> | <img src="docs/bilder/iphone-start.jpg" width="166" alt="Home screen on iPhone"> | <img src="docs/bilder/iphone-film.jpg" width="166" alt="Film details on iPhone"> |
 
 All screenshots come from the app's demo mode: every title, poster and person is invented.
 
