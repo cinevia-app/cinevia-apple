@@ -32,12 +32,14 @@ jobs:
         # internen Runner: im Gesamtlauf verfaelschen parallele Suiten die Deltas (Tests/CineviaEngineTests/Messung.swift)
         env:
           FILMHORT_MESSTESTS: protokollieren
-        run: cd CineviaEngine && swift test --parallel
+        # Parallelitaet je Kern wie in der Server-CI: ungebremst lag die Last bei 38 auf 3 Kernen, und Zeit-Tests
+        # (TaktSteuerungTests: Hauptthread 3,4 s ohne Kern) schlugen an der Last statt am Code fehl
+        run: cd CineviaEngine && swift test --experimental-maximum-parallelization-width "$(sysctl -n hw.ncpu)"
       - name: Control (REST/MCP)
         run: |
           for p in */Package.swift; do
             d=$(dirname "$p"); [ "$d" = CineviaEngine ] && continue
-            echo "::group::$d"; (cd "$d" && swift test --parallel); echo "::endgroup::"
+            echo "::group::$d"; (cd "$d" && swift test --experimental-maximum-parallelization-width "$(sysctl -n hw.ncpu)"); echo "::endgroup::"
           done
 
   bauen:
