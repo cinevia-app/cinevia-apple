@@ -46,13 +46,20 @@ struct AnfragegrenzeTests {
         m.grenze(1, retryAfter: "0.3")
         let c = MediathekClient(adresse: m.adresse, fingerabdruck: m.fingerabdruck)
         _ = try await c.sende("GET", "/server")                  // ein 429, dann durch
+        let start = Date()
         async let a = c.sende("GET", "/server")
         async let b = c.sende("GET", "/server")
         async let d = c.sende("GET", "/server")
         _ = try await (a, b, d)
         let z = m.anfragen.suffix(3).sorted()
         #expect(z.count == 3)
-        if z.count == 3 { #expect(z[1].timeIntervalSince(z[0]) >= 0.35 && z[2].timeIntervalSince(z[1]) >= 0.35) }
+        // Gegen den Start gemessen, nicht untereinander: der Mock stempelt beim Empfang, und eine unter Last verzoegerte
+        // erste Anfrage rueckte an die zweite heran (GitHub-Runner: Abstand unter 0,35 s, obwohl im Takt gesendet).
+        // Verzoegerung schiebt nur nach hinten; im Buendel kaemen alle drei gleich nach dem Start
+        if z.count == 3 {
+            #expect(z[1].timeIntervalSince(start) >= 0.35 && z[2].timeIntervalSince(start) >= 0.75,
+                    "Empfang nach \(z.map { ($0.timeIntervalSince(start) * 1000).rounded() }) ms")
+        }
         await Anfragegrenze.geteilt.zuruecksetzen()
         // ohne 429 kein Takt
         let t0 = Date()
