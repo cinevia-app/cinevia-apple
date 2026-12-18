@@ -5423,6 +5423,23 @@
           }
         }
       }
+    },
+    "ziel_nicht_beschreibbar" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Server darf in {pfad} nicht schreiben, dort soll das Ergebnis hin. Rechte der Quelle prüfen (cinevia-server diagnose)."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The server may not write to {pfad}, where the result should go. Check the permissions of the source (cinevia-server diagnose)."
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

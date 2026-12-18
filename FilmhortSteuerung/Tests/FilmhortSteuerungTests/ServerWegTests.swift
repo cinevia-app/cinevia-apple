@@ -142,13 +142,19 @@ struct ServerWegTests {
         #expect(await warte { weg.status == .verbunden && !m.zustaende.isEmpty })
         try await Task.sleep(for: .milliseconds(1100))
         let vorher = m.zustaende.count
-        // 2 s lang alle 50 ms eine neue Position: hoechstens 2 bis 3 Meldungen
+        // 2 s lang alle 50 ms eine neue Position: hoechstens 2 bis 3 Meldungen. Unter Last dauern die 40 Schlafpausen
+        // laenger (GitHub-Runner: Test 7,7 s statt 3,4 s, 6 Meldungen); die Drossel erlaubt je angefangene Sekunde eine,
+        // also gilt die gemessene Dauer
+        let beginn = ContinuousClock.now
         for i in 0..<40 {
             app.position = Double(i)
             try await Task.sleep(for: .milliseconds(50))
         }
+        let dauer = ContinuousClock.now - beginn
         let positionsMeldungen = m.zustaende.count - vorher
-        #expect(positionsMeldungen >= 1 && positionsMeldungen <= 3, "\(positionsMeldungen) Meldungen")
+        let hoechstens = max(3, Int((dauer / .seconds(1)).rounded(.up)) + 1)
+        #expect(positionsMeldungen >= 1 && positionsMeldungen <= hoechstens,
+                "\(positionsMeldungen) Meldungen in \(dauer) (hoechstens \(hoechstens))")
         // Statuswechsel kurz nach einer Meldung: kommt trotzdem sofort
         let n = m.zustaende.count
         app.status = .pausiert
