@@ -1,6 +1,6 @@
 import Foundation
 
-/// Liest Bits MSB zuerst aus einem Zeiger; hinter dem Ende Nullen (dann `overrun`).
+/// Reads bits MSB first from a pointer; zeros past the end (then `overrun`).
 struct DTSBits {
     let base: UnsafePointer<UInt8>
     let count: Int
@@ -36,7 +36,7 @@ struct DTSBits {
         return b
     }
 
-    /// Zweierkomplement mit n Bit
+    /// Two's complement with n bits
     @inline(__always) mutating func signed(_ n: Int) -> Int {
         let v = read(n)
         return v >= 1 << (n - 1) ? v - (1 << n) : v
@@ -45,18 +45,18 @@ struct DTSBits {
     mutating func alignToByte() { pos = (pos + 7) & ~7 }
 }
 
-/// Kopf eines DTS-Core-Rahmens (ETSI TS 102 114, 5.4.2), nur 16-Bit-Form mit Sync 0x7FFE8001.
+/// Header of a DTS core frame (ETSI TS 102 114, 5.4.2), only the 16-bit form with sync 0x7FFE8001.
 public struct DTSFrameHeader: Sendable, Equatable {
     public static let coreSync: UInt32 = 0x7FFE_8001
-    /// Erweiterungs-Teilstrom (DTS-HD), wird uebersprungen
+    /// Extension substream (DTS-HD), skipped
     public static let substreamSync: UInt32 = 0x6458_2025
 
     public var isNormalFrame: Bool
     public var deficitSamples: Int
     public var crcPresent: Bool
-    /// Bloecke zu 32 Abtastwerten (NBLKS + 1)
+    /// Blocks of 32 samples (NBLKS + 1)
     public var blocks: Int
-    /// Rahmengroesse in Byte (FSIZE + 1), nur der Core
+    /// Frame size in bytes (FSIZE + 1), core only
     public var frameSize: Int
     public var amode: Int
     public var sampleRate: Int
@@ -68,7 +68,7 @@ public struct DTSFrameHeader: Sendable, Equatable {
     public var extAudioID: Int
     public var extAudio: Bool
     public var syncEverySubsubframe: Bool
-    /// 0 keine LFE, 1 Interpolation 128-fach, 2 64-fach
+    /// 0 no LFE, 1 interpolation 128x, 2 64x
     public var lff: Int
     public var predictorHistory: Bool
     public var perfectReconstruction: Bool
@@ -76,16 +76,16 @@ public struct DTSFrameHeader: Sendable, Equatable {
     public var pcmResolution: Int
     public var frontSumDifference: Bool
     public var surroundSumDifference: Bool
-    /// Bit-Position hinter dem Kopf (Beginn des Primary Audio Coding Header)
+    /// Bit position after the header (start of the Primary Audio Coding Header)
     var headerBits: Int
 
     public var samplesPerFrame: Int { blocks * 32 }
     public var hasLFE: Bool { lff == 1 || lff == 2 }
-    /// Hauptkanaele nach AMODE (5.4.2 Tabelle 5-4), nil fuer Belegungen, die der Core-Decoder nicht kann
+    /// Main channels per AMODE (5.4.2 table 5-4), nil for layouts the core decoder cannot handle
     public var primaryChannels: Int? { amode < Self.layouts.count ? Self.layouts[amode].count : nil }
     public var channels: Int { (primaryChannels ?? 0) + (hasLFE ? 1 : 0) }
 
-    /// Kanalnamen in Stromreihenfolge je AMODE; "S" ist Mitte hinten
+    /// Channel names in stream order per AMODE; "S" is center rear
     static let layouts: [[DTSChannel]] = [
         [.c], [.l, .r], [.l, .r], [.l, .r], [.l, .r], [.c, .l, .r], [.l, .r, .s], [.c, .l, .r, .s],
         [.l, .r, .ls, .rs], [.c, .l, .r, .ls, .rs],
@@ -129,7 +129,7 @@ public struct DTSFrameHeader: Sendable, Equatable {
             frontSumDifference: sumf == 1, surroundSumDifference: sums == 1, headerBits: r.pos)
     }
 
-    /// Sucht den ersten Core-Rahmen in einem Paket (DTS-HD: Core vor dem Erweiterungs-Teilstrom).
+    /// Finds the first core frame in a packet (DTS-HD: core before the extension substream).
     public static func findCore(in data: Data) -> DTSFrameHeader? {
         data.withUnsafeBytes { raw in
             guard let p = raw.bindMemory(to: UInt8.self).baseAddress else { return nil }
@@ -142,7 +142,7 @@ public struct DTSFrameHeader: Sendable, Equatable {
         }
     }
 
-    /// Groesse eines DTS-HD-Erweiterungs-Teilstroms (8.4 Extension Substream Header) ab `p`, sonst nil.
+    /// Size of a DTS-HD extension substream (8.4 Extension Substream Header) at `p`, otherwise nil.
     static func substreamSize(_ p: UnsafePointer<UInt8>, count: Int) -> Int? {
         guard count >= 12 else { return nil }
         var r = DTSBits(p, count: count)
@@ -156,6 +156,6 @@ public struct DTSFrameHeader: Sendable, Equatable {
 }
 
 enum DTSChannel: Int, Sendable {
-    // Reihenfolge = CoreAudio-Kanalbitmap (L R C LFE Ls Rs ... Cs), so werden die Kanaele ausgegeben
+    // Order = CoreAudio channel bitmap (L R C LFE Ls Rs ... Cs), the channels are output in this order
     case l = 0, r = 1, c = 2, lfe = 3, ls = 4, rs = 5, s = 8
 }

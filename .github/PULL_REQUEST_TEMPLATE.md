@@ -6,7 +6,7 @@
 
 ## Tests
 
-<!-- Paste the summary of `swift test` (CineviaEngine, FilmhortSteuerung) and say which platforms you built. -->
+<!-- Paste the summary of `swift test` (CineviaEngine, CineviaControl) and say which platforms you built. -->
 
 ```
 ```

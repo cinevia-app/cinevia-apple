@@ -2,14 +2,14 @@ import Foundation
 import Testing
 @testable import DTSCore
 
-/// DTS-Testdaten liegen ausserhalb des Repos in ~/Testdaten/dts (mit ffmpeg erzeugt, Referenzen von ffmpeg dekodiert;
-/// `*.kern.wav` mit `ffmpeg -core_only 1`).
-enum DTSTestdaten {
-    static let ordner = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Testdaten/dts")
-    static func url(_ name: String) -> URL { ordner.appendingPathComponent(name) }
-    static var vorhanden: Bool { FileManager.default.fileExists(atPath: url("dts_51_1536k.dts").path) }
+/// DTS test data lives outside the repo (ExternalTestData.dtsFolder; generated with ffmpeg, references decoded by
+/// ffmpeg; the core-only references with `ffmpeg -core_only 1`).
+enum DTSTestData {
+    static let folder = ExternalTestData.dtsFolder
+    static func url(_ name: String) -> URL { folder.appendingPathComponent(name) }
+    static var present: Bool { FileManager.default.fileExists(atPath: url("dts_51_1536k.dts").path) }
 
-    /// WAV Float32 (auch WAVE_FORMAT_EXTENSIBLE), verschraenkt
+    /// WAV Float32 (also WAVE_FORMAT_EXTENSIBLE), interleaved
     static func wav(_ name: String) throws -> (channels: Int, samples: [Float]) {
         let d = try Data(contentsOf: url(name))
         let b = [UInt8](d)
@@ -28,7 +28,7 @@ enum DTSTestdaten {
         throw CocoaError(.fileReadCorruptFile)
     }
 
-    /// SNR je Kanal in dB ohne Verschiebung
+    /// SNR per channel in dB without shift
     static func snr(_ a: [Float], _ ref: [Float], channels: Int) -> [Double] {
         let n = min(a.count, ref.count) / channels
         return (0..<channels).map { c in
@@ -42,10 +42,10 @@ enum DTSTestdaten {
     }
 }
 
-@Suite("DTS-Core")
-struct DTSTabellenTests {
-    /// Jeder Code jeder Huffman-Tabelle aus D.5 ergibt seinen Wert, und der Leser steht danach genau dahinter.
-    @Test func huffmanRundlauf() {
+@Suite("DTS core")
+struct DTSTablesTests {
+    /// Every code of every Huffman table from D.5 yields its value, and the reader is positioned exactly after it.
+    @Test func huffmanRoundTrip() {
         for (name, triples) in zip(DTSTables.huffmanNames, DTSTables.huffman) {
             let tree = DTSHuffman(triples)
             for k in stride(from: 0, to: triples.count, by: 3) {
@@ -53,7 +53,7 @@ struct DTSTabellenTests {
                 let word = (code << (32 - UInt32(length))).bigEndian
                 withUnsafeBytes(of: word) { raw in
                     var r = DTSBits(raw.bindMemory(to: UInt8.self).baseAddress!, count: 4)
-                    #expect(tree.decode(&r) == value, "\(name): Code \(code)/\(length)")
+                    #expect(tree.decode(&r) == value, "\(name): code \(code)/\(length)")
                     #expect(r.pos == length, "\(name)")
                 }
             }
@@ -63,15 +63,15 @@ struct DTSTabellenTests {
         #expect(DTSTables.qmfLossy.count == 512 && DTSTables.lfe64.count == 512)
     }
 
-    /// Beispiel aus C.3.2: Code 64, 3 Stufen -> (0, -1, 0, +1)
-    @Test func blockcodeBeispiel() {
+    /// Example from C.3.2: code 64, 3 levels -> (0, -1, 0, +1)
+    @Test func blockCodeExample() {
         var code = 64
         var v: [Int] = []
         for _ in 0..<4 { v.append(code % 3 - 1); code /= 3 }
         #expect(v == [0, -1, 0, 1] && code == 0)
     }
 
-    @Test func kopfSynthetisch() {
+    @Test func syntheticHeader() {
         // Sync, FTYPE 1, SHORT 31, CPF 0, NBLKS 15, FSIZE 2047, AMODE 9, SFREQ 13, RATE 24, ... LFF 2
         var w = BitWriter()
         w.put(0x7FFE_8001, 32); w.put(1, 1); w.put(31, 5); w.put(0, 1); w.put(15, 7); w.put(2047, 14)
@@ -98,12 +98,12 @@ struct BitWriter {
     }
 }
 
-@Suite("DTS-Testdaten", .enabled(if: DTSTestdaten.vorhanden, "~/Testdaten/dts fehlt"))
-struct DTSTestdatenTests {
-    /// ffmpeg-kodierte Stroeme ohne ADPCM/HF-VQ: der Decoder muss die Referenz praktisch exakt treffen.
+@Suite("DTS test data", .enabled(if: DTSTestData.present, "external DTS test data missing (ExternalTestData)"))
+struct DTSTestDataTests {
+    /// ffmpeg-encoded streams without ADPCM/HF-VQ: the decoder has to match the reference practically exactly.
     @Test(arguments: [("dts_51_1536k", 6), ("dts_51_768k", 6), ("dts_20_768k", 2)])
-    func gegenReferenz(name: String, channels: Int) throws {
-        let data = try Data(contentsOf: DTSTestdaten.url(name + ".dts"))
+    func againstReference(name: String, channels: Int) throws {
+        let data = try Data(contentsOf: DTSTestData.url(name + ".dts"))
         let h = try #require(DTSFrameHeader.findCore(in: data))
         #expect(h.channels == channels && h.sampleRate == 48000 && h.samplesPerFrame == 512)
         let dec = DTSCoreDecoder()
@@ -111,50 +111,50 @@ struct DTSTestdatenTests {
         let n = dec.decode(data, into: &out)
         let s = dec.statistics
         #expect(s.frames == 750 && s.dsyncErrors == 0 && s.invalidFrames == 0 && s.blockCodeErrors == 0)
-        #expect(n == 384_000)                      // 8,000 s
+        #expect(n == 384_000)                      // 8.000 s
         #expect(out.count == n * channels)
-        let ref = try DTSTestdaten.wav(name + ".referenz.wav")
+        let ref = try DTSTestData.wav(name + ExternalTestData.referenceSuffix)
         #expect(ref.channels == channels && ref.samples.count == out.count)
-        let snr = DTSTestdaten.snr(out, ref.samples, channels: channels)
+        let snr = DTSTestData.snr(out, ref.samples, channels: channels)
         for (c, v) in snr.enumerated() {
-            // Hauptkanaele ~114 dB, LFE ~99 dB (Float-Rechnung gegen Festkomma-Referenz)
-            #expect(v > (channels == 6 && c == 3 ? 90 : 100), "\(name) Kanal \(c): \(v) dB")
+            // Main channels ~114 dB, LFE ~99 dB (float computation against fixed-point reference)
+            #expect(v > (channels == 6 && c == 3 ? 90 : 100), "\(name) channel \(c): \(v) dB")
         }
     }
 
-    /// Echter DTS-HD-MA-Core: Teilstroeme werden uebersprungen, Laenge stimmt; Qualitaet ohne VQ-Tabellen begrenzt.
-    @Test func dtshdKern() throws {
-        let data = try Data(contentsOf: DTSTestdaten.url("dtshd_ma_51_real_30s.dts"))
+    /// Real DTS-HD MA core: substreams are skipped, length is right; quality limited without VQ tables.
+    @Test func dtshdCore() throws {
+        let data = try Data(contentsOf: DTSTestData.url(ExternalTestData.dtsHDReal30s + ".dts"))
         let dec = DTSCoreDecoder()
         var out: [Float] = []
         let n = dec.decode(data, into: &out)
         let s = dec.statistics
         #expect(s.frames == 2835 && s.dsyncErrors == 0 && s.invalidFrames == 0)
-        #expect(n == 2835 * 512)                   // 30,24 s
+        #expect(n == 2835 * 512)                   // 30.24 s
         #expect(s.adpcmSubbands > 0 && s.hfvqSubbands > 0 && !dec.hasAllTables)
-        if FileManager.default.fileExists(atPath: DTSTestdaten.url("dtshd_ma_51_real_30s.kern.wav").path) {
-            let ref = try DTSTestdaten.wav("dtshd_ma_51_real_30s.kern.wav")
-            let snr = DTSTestdaten.snr(out, ref.samples, channels: 6)
-            // Stand ohne D.10.1/D.10.2: 5-10 dB in den Hauptkanaelen (docs/spike-8-dts.md); nur Grobpruefung
-            #expect(snr[2] > 3, "Mitte \(snr[2]) dB")
+        if FileManager.default.fileExists(atPath: DTSTestData.url(ExternalTestData.dtsHDReal30s + ExternalTestData.coreSuffix).path) {
+            let ref = try DTSTestData.wav(ExternalTestData.dtsHDReal30s + ExternalTestData.coreSuffix)
+            let snr = DTSTestData.snr(out, ref.samples, channels: 6)
+            // State without D.10.1/D.10.2: 5-10 dB in the main channels (docs/spike-8-dts.md); rough check only
+            #expect(snr[2] > 3, "Center \(snr[2]) dB")
         }
     }
 
-    /// Laute Szene (Blade Runner 2049 ab 1:40:00, deutsch, 60 s; ffmpeg -ss 6000 -map 0:3 -c copy -t 60 -f dts):
-    /// der geschaetzte Praediktor schaukelte sich auf (Spitze 3,8, hoerbar als Knacken). Jetzt nie ueber Vollaussteuerung.
-    @Test func lauteSzeneOhneUebersteuerung() throws {
-        let url = DTSTestdaten.url("dtshd_ma_51_laut_60s.dts")
+    /// Loud scene (Blade Runner 2049 from 1:40:00, German, 60 s; ffmpeg -ss 6000 -map 0:3 -c copy -t 60 -f dts):
+    /// the estimated predictor built up (peak 3.8, audible as clicks). Now never above full scale.
+    @Test func loudSceneWithoutClipping() throws {
+        let url = DTSTestData.url(ExternalTestData.dtsHDLoud60s + ".dts")
         guard FileManager.default.fileExists(atPath: url.path) else { return }
         let dec = DTSCoreDecoder()
         var out: [Float] = []
         _ = dec.decode(try Data(contentsOf: url), into: &out)
         let peak = out.reduce(Float(0)) { max($0, abs($1)) }
-        #expect(peak <= 1, "Spitze \(peak)")
+        #expect(peak <= 1, "Peak \(peak)")
         #expect(out.filter { abs($0) >= 0.999 }.count == 0)
-        if FileManager.default.fileExists(atPath: DTSTestdaten.url("dtshd_ma_51_laut_60s.kern.wav").path) {
-            let ref = try DTSTestdaten.wav("dtshd_ma_51_laut_60s.kern.wav")
-            let snr = DTSTestdaten.snr(out, ref.samples, channels: 6)
-            // ungedaempft 0,6 1,0 1,5 dB, gedaempft und begrenzt 4,0 3,8 3,2
+        if FileManager.default.fileExists(atPath: DTSTestData.url(ExternalTestData.dtsHDLoud60s + ExternalTestData.coreSuffix).path) {
+            let ref = try DTSTestData.wav(ExternalTestData.dtsHDLoud60s + ExternalTestData.coreSuffix)
+            let snr = DTSTestData.snr(out, ref.samples, channels: 6)
+            // undamped 0.6 1.0 1.5 dB, damped and limited 4.0 3.8 3.2
             #expect(snr[0] > 3 && snr[1] > 3 && snr[2] > 2.5, "SNR \(snr)")
         }
     }

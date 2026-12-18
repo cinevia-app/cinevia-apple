@@ -1,0 +1,877 @@
+import CineviaProtocol
+import CineviaControl
+import Foundation
+import CineviaEngine
+import Network
+
+/// Connection to the library server per protocol/openapi.yaml: discovery (Bonjour `_cinevia._tcp` and the old service name),
+/// self-description, pairing by code, search, negotiation. TLS: fingerprint from Bonjour or pinned on first contact
+/// (trust on first use), afterwards only this certificate.
+@Observable @MainActor
+final class ServerConnection {
+    struct Registered: Codable, Equatable {
+        var address: String
+        var name: String
+        /// Key fingerprint (SHA-256 of the SPKI, Base64), as the protocol pins; older entries: certificate (hex)
+        var fingerprint: String?
+        var deviceID: String?
+        /// Permissions of the token: from `GET /me` (at launch and after pairing), otherwise per pairing or
+        /// `-server-permissions`; nil as long as nothing is known
+        var permissions: [String]?
+        /// Name of the token on the server (`GET /me`)
+        var tokenName: String?
+        /// Server ID (`GET /server` `server_id`), stable across restarts and address changes; key for caches and settings
+        /// per server (stage A, docs/spike-12-multiple-servers.md). Older entries do not have it yet: then the address
+        /// applies until the app learns it (`rememberServerInfo`, key migration).
+        var serverID: String?
+
+        /// Key for everything stored per server: `server_id`, otherwise the address
+        var key: String { serverID ?? address }
+    }
+
+    /// Where `entered.permissions` come from
+    enum PermissionsSource: String, Sendable {
+        /// not asked yet or answer pending
+        case unknown
+        /// `GET /me`
+        case server
+        /// Server does not know `/me` (or is unreachable): pairing result, `-server-permissions` or nothing
+        case fallback
+    }
+
+    /// State of the permissions; the UI shows maintenance buttons only once it is no longer `unknown`
+    private(set) var permissionsSource: PermissionsSource = .unknown
+
+    private(set) var found: [ServerEntry] = []
+    private(set) var entered: Registered? { didSet { ServerKey.active = entered?.key } }
+    private(set) var paired = false
+    /// Further paired servers (spike 12, prototype of server choice): parked, each with its token in the keychain
+    /// (account "token.<adresse>"). `switchOver` makes one of them the registered one; the library always shows only one.
+    private(set) var further: [Registered] = []
+    /// Offset per version on the server (Offset.swift): nil unknown, false = route missing; per server address
+    var isOffsetOnServer: Bool?
+    @ObservationIgnored var offsetChecked: String?
+    /// ID of the open pairing request at the server (the UI then shows the code field).
+    private(set) var pendingPairing: String?
+    /// Expiry of the open pairing request (`valid_until`), for the remaining time below the code field.
+    private(set) var pairingValidUntil: Date?
+    @ObservationIgnored private var browser: [NWBrowser] = []
+    /// Latest results per Bonjour service (`Product.serverBonjourServices`)
+    @ObservationIgnored private var resultsPerService: [String: Set<NWBrowser.Result>] = [:]
+    /// Bonjour search stalled (usually: local network not allowed); the UI then shows a notice.
+    private(set) var searchBlocked: String?
+    @ObservationIgnored private var isSearchRestartScheduled = false
+    @ObservationIgnored private let tokenStore: KeychainStore
+    @ObservationIgnored private let defaults: UserDefaults
+    /// Server route (commands from the server); set by the app after launch.
+    @ObservationIgnored var method: DevicePath?
+    /// Test mode (debug only, launch arguments): token in memory only, nothing is stored.
+    @ObservationIgnored private var testToken: String?
+    /// Connected to the built-in demo catalog (DemoMode.swift); notice in the UI
+    private(set) var isDemo = false
+    /// Test mode: tokens of the further servers, in memory only
+    @ObservationIgnored private var testTokens: [String: String] = [:]
+    @ObservationIgnored private let keychain: String
+
+    init(keychain: String, defaults: UserDefaults = .standard) {
+        self.defaults = defaults
+        self.keychain = keychain
+        tokenStore = KeychainStore(service: keychain + ".server", account: "token")
+        #if DEBUG || TESTMODE
+        // Test mode (-server): do not touch the keychain. A freshly built, ad hoc signed program would otherwise trigger
+        // a system prompt for the old token that nobody answers in a test run.
+        if ProcessInfo.processInfo.arguments.contains("-server") { return }
+        // Simulate first launch (UI test): do not load the stored pairing
+        if ProcessInfo.processInfo.arguments.contains("-without-server") { return }
+        #endif
+        if let d = defaults.data(forKey: "server.registered") { entered = try? JSONDecoder().decode(Registered.self, from: d) }
+        if case .found = tokenStore.read() { paired = entered != nil }
+        if let d = defaults.data(forKey: "server.more") { further = (try? JSONDecoder().decode([Registered].self, from: d)) ?? [] }
+        ServerKey.active = entered?.key
+    }
+
+    // MARK: Multiple servers (stage A of server choice, docs/spike-12-multiple-servers.md)
+
+    /// Key of the registered server (`server_id`, otherwise address) for caches and settings
+    var key: String? { entered?.key }
+
+    /// All paired servers: the registered one first, then the parked ones
+    var pairedEntries: [Registered] {
+        (paired ? entered.map { [$0] } ?? [] : []) + further
+    }
+
+    /// Parked token: account "token.<server_id>" (or "token.<adresse>" for entries without an ID)
+    private func store(_ key: String) -> KeychainStore {
+        KeychainStore(service: keychain + ".server", account: "token." + key)
+    }
+
+    /// Read a parked token: under the key, otherwise under the address (prototype from session 12)
+    private func parkedToken(_ w: Registered) -> String? {
+        if testToken != nil { return testTokens[w.key] ?? testTokens[w.address] }
+        for k in [w.key, w.address] {
+            if case .found(let d) = store(k).read() { return String(decoding: d, as: UTF8.self) }
+        }
+        return nil
+    }
+
+    private func deleteParkedToken(_ w: Registered) {
+        if testToken != nil { testTokens[w.key] = nil; testTokens[w.address] = nil; return }
+        store(w.key).delete()
+        if w.address != w.key { store(w.address).delete() }
+    }
+
+    /// Find a paired server by address or `server_id` (control, elements `server_umschalten:<key>`)
+    func pairedEntry(_ identifier: String) -> Registered? {
+        let k = identifier.hasSuffix("/") ? String(identifier.dropLast()) : identifier
+        return pairedEntries.first { $0.key == k || $0.serverID == k || $0.address == k }
+    }
+
+    /// Move the registered, paired server with its token to the further ones (before switching to another one)
+    private func park() {
+        guard let e = entered, paired, let t = token else { return }
+        if testToken != nil {
+            testTokens[e.key] = t
+        } else {
+            guard store(e.key).write(Data(t.utf8)) else { return }
+        }
+        further.removeAll { $0.key == e.key || $0.address == e.address }
+        further.append(e)
+        rememberOthers()
+        Audit.app("Server parked: \(e.name) \(e.address)")
+    }
+
+    private func rememberOthers() {
+        guard testToken == nil else { return }
+        defaults.set(try? JSONEncoder().encode(further), forKey: "server.more")
+    }
+
+    /// Switch to a further paired server (address or `server_id`): the previous one is parked (stays paired), the chosen
+    /// one registered. Also works if the chosen one is unreachable right now (then the bar shows it); the app clears and
+    /// reloads the library (`AppUI.serverChanged`).
+    func switchOver(address raw: String) throws -> Registered {
+        let identifier = raw.hasSuffix("/") ? String(raw.dropLast()) : raw
+        if let e = entered, paired, e.address == identifier || e.serverID == identifier { return e }
+        guard let target = further.first(where: { $0.address == identifier || $0.serverID == identifier }) else {
+            throw ControlError("not_found", "No further paired server with this address or ID.", status: 404)
+        }
+        guard let newToken = parkedToken(target) else {
+            throw ControlError("storage_error", "No token for this server in the keychain; pair again.", status: 409)
+        }
+        method?.stop()
+        park()
+        further.removeAll { $0.key == target.key }
+        if testToken != nil {
+            testTokens[target.key] = nil
+            testTokens[target.address] = nil
+            testToken = newToken
+        } else {
+            guard tokenStore.write(Data(newToken.utf8)) else { throw ControlError("storage_error", "Token could not be stored in the keychain.", status: 500) }
+            deleteParkedToken(target)
+        }
+        entered = target
+        paired = true
+        meLast = nil
+        permissionsSource = .unknown
+        isOffsetOnServer = nil
+        offsetChecked = nil
+        pendingPairing = nil
+        pairingValidUntil = nil
+        remember()
+        rememberOthers()
+        Audit.app("Server switched: \(target.name) \(target.address)")
+        startRoute()
+        Task { await loadPermissions() }
+        return target
+    }
+
+    /// Forget a further (parked) server
+    func forget(address: String) {
+        guard let w = further.first(where: { $0.address == address || $0.serverID == address }) else { return }
+        further.removeAll { $0.key == w.key }
+        deleteParkedToken(w)
+        rememberOthers()
+    }
+
+    /// Remember `server_id` and name from the self-description (registered or parked server with this address). When the
+    /// app learns the ID for the first time, caches, profile, pending progress and parked token move from the address to
+    /// the ID (server key migration); a new IP loses nothing afterwards.
+    func rememberServerInfo(_ a: ServerDetails, address: String) {
+        let id = a.serverId
+        guard !id.isEmpty else { return }
+        if var e = entered, e.address == address {
+            guard e.serverID != id else { return }
+            let old = e.key
+            e.serverID = id
+            entered = e
+            remember()
+            if old != id, paired { ServerKey.migrate(from: old, after: id) }
+            Audit.app("Server ID remembered: \(e.name) \(id)")
+        } else if let i = further.firstIndex(where: { $0.address == address }), further[i].serverID != id {
+            let old = further[i]
+            further[i].serverID = id
+            if testToken != nil {
+                if let t = testTokens[old.key] { testTokens[id] = t; testTokens[old.key] = nil }
+            } else if let t = parkedToken(old), store(id).write(Data(t.utf8)) {
+                store(old.key).delete()
+            }
+            rememberOthers()
+            ServerKey.migrate(from: old.key, after: id)
+        }
+    }
+
+    /// Backfill the ID of the registered server (older entries): one `GET /server` without token
+    func backfillID() async {
+        guard let e = entered, e.serverID == nil else { return }
+        let c = LibraryClient(address: e.address, fingerprint: e.fingerprint, check: true)
+        guard let a = try? await c.sendMessage("GET", "/server", deadline: 10),
+              let info = try? JSONDecoder().decode(ServerDetails.self, from: a.data) else { return }
+        rememberServerInfo(info, address: e.address)
+        if let k = key { ConnectionWatchdog.rememberCapability(info, key: k) }
+    }
+
+    /// What `removeItem` would do (preview for screen and control `preview_server_removal`): name, whether it is the registered
+    /// one, pending progress, where the library switches to afterwards
+    struct RemovalPreview {
+        var server: Registered
+        var active: Bool
+        var following: Registered?
+        var pending: Int
+    }
+
+    func removalPreview(_ identifier: String, pending: Int) throws -> RemovalPreview {
+        guard let e = pairedEntry(identifier) else {
+            throw ControlError("not_found", "No paired server with this address or ID.", status: 404)
+        }
+        let active = e.key == entered?.key
+        return RemovalPreview(server: e, active: active, following: active ? further.first : nil, pending: pending)
+    }
+
+    /// Remove a paired server (only after confirmation on the screen): token gone, caches and settings of this server
+    /// gone. If it was the registered one, the first further one becomes registered (result); otherwise the app stays
+    /// without a server. On the server itself the device stays registered (signing out happens there).
+    @discardableResult
+    func removeItem(_ identifier: String) throws -> Registered? {
+        guard let e = pairedEntry(identifier) else {
+            throw ControlError("not_found", "No paired server with this address or ID.", status: 404)
+        }
+        var new: Registered?
+        if e.key == entered?.key {
+            if let w = further.first, parkedToken(w) != nil {
+                // Switch first (parks the one to remove), then forget the parked one
+                new = try switchOver(address: w.serverID ?? w.address)
+                forget(address: e.address)
+            } else {
+                disconnect()
+            }
+        } else {
+            forget(address: e.address)
+        }
+        ServerKey.delete(e.key, address: e.address)
+        Audit.app("Server removed: \(e.name) \(e.address)")
+        return new
+    }
+
+    #if DEBUG || TESTMODE
+    /// Test mode: add a second paired server with its token in memory (`-server2`, `-server2-token`)
+    func addTestModeServer(address raw: String, token t: String) async {
+        let address = raw.hasSuffix("/") ? String(raw.dropLast()) : raw
+        var name = defaults.string(forKey: "test_mode.name." + address) ?? address
+        var id = defaults.string(forKey: "test_mode.id." + address)
+        if let a = try? await LibraryClient(address: address, fingerprint: nil, check: true).sendMessage("GET", "/server"),
+           let info = try? JSONDecoder().decode(ServerDetails.self, from: a.data) {
+            name = info.name
+            id = info.serverId
+            defaults.set(name, forKey: "test_mode.name." + address)
+            defaults.set(id, forKey: "test_mode.id." + address)
+        }
+        var w = Registered(address: address, name: name, fingerprint: nil, deviceID: nil)
+        w.serverID = id
+        testTokens[w.key] = t
+        further.removeAll { $0.address == address }
+        further.append(w)
+    }
+    #endif
+
+    // MARK: Discovery
+
+    func startSearch() {
+        guard browser.isEmpty else { return }
+        for service in Product.serverBonjourServices {
+            let b = NWBrowser(for: .bonjourWithTXTRecord(type: service, domain: nil), using: .tcp)
+            b.browseResultsChangedHandler = { [weak self] results, _ in
+                Task { @MainActor in
+                    guard let self else { return }
+                    self.resultsPerService[service] = results
+                    await self.adopt(self.resultsPerService.values.flatMap { $0 })
+                }
+            }
+            // Before the "Local Network" permission (macOS 15+, iOS 14+) the browser gets stuck in .waiting(PolicyDenied)
+            // and does not always recover by itself after allowing it: then restart (finding Mac 15.12.).
+            b.stateUpdateHandler = { [weak self] state in
+                Task { @MainActor in self?.browserState(state, service: service) }
+            }
+            b.start(queue: .main)
+            browser.append(b)
+        }
+    }
+
+    private func browserState(_ state: NWBrowser.State, service: String) {
+        switch state {
+        case .ready:
+            searchBlocked = nil
+        case .waiting(let failure), .failed(let failure):
+            searchBlocked = "\(service): \(failure)"
+            restartSearch(after: .seconds(3))
+        default:
+            break
+        }
+    }
+
+    /// Discard and recreate all browsers, e.g. when the app is in front again (permission possibly granted meanwhile).
+    func restartSearch(after pause: Duration = .zero) {
+        guard !isSearchRestartScheduled else { return }
+        isSearchRestartScheduled = true
+        Task { @MainActor in
+            if pause > .zero { try? await Task.sleep(for: pause) }
+            isSearchRestartScheduled = false
+            let old = browser
+            browser = []
+            old.forEach { $0.cancel() }
+            startSearch()
+        }
+    }
+
+    /// Results of all services; a server answering under both services appears once (server_id, otherwise address).
+    private func adopt(_ results: [NWBrowser.Result]) async {
+        var list: [ServerEntry] = []
+        for e in results {
+            guard case .service(let name, _, _, _) = e.endpoint else { continue }
+            var fp: String?, id: String?
+            if case .bonjour(let txt) = e.metadata {
+                fp = txt["key_fingerprint"] ?? txt["fingerprint"]
+                // Server from 753438e: server_id in the TXT record (stable across address changes); recognizes paired servers without a connection
+                id = txt["server_id"].flatMap { $0.isEmpty ? nil : $0 }
+            }
+            guard let hostPort = await Self.resolve(e.endpoint) else { continue }
+            let address = "https://\(hostPort)"
+            let isRegistered = entered.map { $0.address == address || (id != nil && $0.serverID == id) } ?? false
+            list.append(ServerEntry(name: name, address: address, origin: "bonjour", fingerprint: fp,
+                                       connected: isRegistered, paired: paired && isRegistered, serverId: id,
+                                       key: id ?? address))
+        }
+        var ids = Set<String>(), addresses = Set<String>()
+        list = list.filter { e in
+            let s = e.key ?? e.address
+            let new = !ids.contains(s) && !addresses.contains(e.address)
+            ids.insert(s); addresses.insert(e.address)
+            return new
+        }
+        found = list.sorted { $0.name < $1.name }
+    }
+
+    /// Bonjour service to host:port (connect briefly, read the remote endpoint).
+    nonisolated static func resolve(_ e: NWEndpoint) async -> String? {
+        let c = NWConnection(to: e, using: .tcp)
+        let once = OnceFlag()
+        return await withCheckedContinuation { k in
+            c.stateUpdateHandler = { z in
+                switch z {
+                case .ready:
+                    var s: String?
+                    // IPv4 without "%en0" (otherwise the URL is invalid), IPv6 with zone as %25
+                    if case .hostPort(let h, let p) = c.currentPath?.remoteEndpoint { s = BonjourAddress.hostPort(h, p) }
+                    if once.once() { k.resume(returning: s) }
+                    c.cancel()
+                case .failed, .cancelled:
+                    if once.once() { k.resume(returning: nil) }
+                default: break
+                }
+            }
+            c.start(queue: .global())
+            DispatchQueue.global().asyncAfter(deadline: .now() + 5) {
+                if once.once() { k.resume(returning: nil) }
+                c.cancel()
+            }
+        }
+    }
+
+    var list: [ServerEntry] {
+        // Same server_id as a paired server: its address (otherwise two entries, finding run AQ, offen.md 2a);
+        // connected/paired recomputed here, because `found` may date from before pairing
+        let known = ([entered].compactMap { $0 } + further).map { (serverId: $0.serverID, address: $0.address) }
+        var l = BonjourAddress.match(found, known: known).map { e -> ServerEntry in
+            var x = e
+            if x.address == entered?.address {
+                x.deviceId = entered?.deviceID; x.serverRoute = method?.status.text
+                x.connected = true; x.paired = paired
+            }
+            return x
+        }
+        if let e = entered, !l.contains(where: { $0.address == e.address }) {
+            l.insert(ServerEntry(name: e.name, address: e.address, origin: "registered", fingerprint: e.fingerprint,
+                                   connected: true, paired: paired, deviceId: e.deviceID, serverRoute: method?.status.text), at: 0)
+        }
+        for w in further {
+            if let i = l.firstIndex(where: { $0.address == w.address }) {
+                l[i].paired = true
+                l[i].origin = "another"
+                l[i].deviceId = w.deviceID
+            } else {
+                l.append(ServerEntry(name: w.name, address: w.address, origin: "another", fingerprint: w.fingerprint,
+                                       connected: false, paired: true, deviceId: w.deviceID))
+            }
+        }
+        // ID and key of the paired ones (registered and parked)
+        for e in ([entered].compactMap { $0 } + further) {
+            if let i = l.firstIndex(where: { $0.address == e.address }) {
+                l[i].serverId = e.serverID
+                if l[i].paired { l[i].key = e.key }
+            }
+        }
+        return l
+    }
+
+    // MARK: Server route
+
+    /// Device access for the server route, if paired.
+    var account: DevicePath.Account? {
+        guard let e = entered, paired, let id = e.deviceID, let token else { return nil }
+        return DevicePath.Account(address: e.address, fingerprint: e.fingerprint, token: token, deviceID: id)
+    }
+
+    /// Connects the server route if an account exists (launch, after pairing, foreground).
+    func startRoute() {
+        guard let method, let k = account else { return }
+        method.start(k)
+    }
+
+    var client: LibraryClient? {
+        entered.map { LibraryClient(address: $0.address, fingerprint: $0.fingerprint, token: paired ? token : nil) }
+    }
+
+    // MARK: Connect, pair
+
+    func connectTo(address raw: String, fingerprint: String?) async throws -> ServerEntry {
+        let address = raw.hasSuffix("/") ? String(raw.dropLast()) : raw
+        let fp = fingerprint ?? found.first { $0.address == address }?.fingerprint
+            ?? (entered?.address == address ? entered?.fingerprint : nil)
+            ?? further.first { $0.address == address }?.fingerprint
+        let response = try await LibraryClient(address: address, fingerprint: fp, check: true).sendMessage("GET", "/server")
+        let info = try JSONDecoder().decode(ServerDetails.self, from: response.data)
+        // Already paired (parked, same ID or address): switch instead of pairing again; the entry takes over a new
+        // address of the same server (same `server_id`, same key)
+        if let i = further.firstIndex(where: { $0.serverID == info.serverId || $0.address == address }) {
+            let w = further[i]
+            if let pin = w.fingerprint, let watched = response.seenKey ?? response.watched,
+               !KeyFingerprint.equal(pin, watched) {
+                throw ControlError("fingerprint", "The server uses a different key than when pairing.", status: 409)
+            }
+            further[i].address = address
+            further[i].name = info.name
+            further[i].serverID = info.serverId
+            rememberOthers()
+            _ = try switchOver(address: info.serverId)
+            Audit.app("Server chosen (already paired): \(info.name) \(address)")
+            return list.first { $0.address == address }!
+        }
+        // The key is pinned (survives certificate renewal). If the server reports a different one than the one it
+        // speaks with, something is wrong.
+        if let reported = info.keyFingerprint, let watched = response.seenKey,
+           !KeyFingerprint.equal(reported, watched) {
+            throw ControlError("fingerprint", "The server reports a different key than it uses.", status: 409)
+        }
+        let pin = fp.flatMap { KeyFingerprint.isKey($0) ? $0 : nil } ?? response.seenKey ?? fp ?? response.watched
+        var new = Registered(address: address, name: info.name, fingerprint: pin, deviceID: nil)
+        new.serverID = info.serverId
+        if entered?.serverID == info.serverId, entered?.address != address, paired {
+            // The same paired server under a new address: update the address, pairing stays
+            entered?.address = address
+            entered?.name = info.name
+            remember()
+            Audit.app("Server address updated: \(info.name) \(address)")
+            startRoute()
+            return list.first { $0.address == address }!
+        }
+        if new.address != entered?.address {
+            method?.stop()
+            // The previous one stays as a further paired server (switch), instead of deleting its token
+            park()
+            further.removeAll { $0.address == address }
+            rememberOthers()
+            tokenStore.delete()
+            paired = false
+            entered = new
+        } else {
+            entered?.name = new.name
+            entered?.fingerprint = new.fingerprint
+            remember()
+            rememberServerInfo(info, address: address)
+        }
+        remember()
+        Audit.app("Server registered: \(info.name) \(address)")
+        return list.first { $0.address == address }!
+    }
+
+    /// The open request no longer applies (expired, discarded, server restarted): UI shows "Request New Code"
+    func forgetPairing() {
+        pendingPairing = nil
+        pairingValidUntil = nil
+    }
+
+    func pair(code: String?, device: Device) async throws -> JSONValue {
+        guard let e = entered else { throw ControlError("no_server", "Call server_connect first.") }
+        let c = LibraryClient(address: e.address, fingerprint: e.fingerprint)
+        if let code {
+            guard let id = pendingPairing else { throw ControlError("invalid_request", "Request without code first.", status: 409) }
+            let r = try await c.confirmPairing(id, code: code)
+            guard tokenStore.write(Data(r.token.utf8)) else { throw ControlError("storage_error", "Token could not be stored in the keychain.", status: 500) }
+            entered?.deviceID = r.deviceId
+            entered?.permissions = r.permissions.map(\.rawValue)
+            paired = true
+            pendingPairing = nil
+            pairingValidUntil = nil
+            remember()
+            Audit.app("Paired with server: \(e.name) as \(r.deviceId), permissions \(r.permissions.map(\.rawValue).joined(separator: ","))")
+            startRoute()
+            permissionsSource = .unknown
+            Task { await loadPermissions() }
+            return ["status": "paired", "device_id": .text(r.deviceId), "permissions": .list(r.permissions.map { .text($0.rawValue) })]
+        }
+        // The request registers the device with its capabilities; the server creates it on confirmation.
+        let a = PairingRequest(deviceName: device.name, deviceKind: device.kind, platform: device.platform,
+                               client: Program(name: Product.name, version: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0"),
+                               capabilities: device.capabilities)
+        let (v, _) = try await c.requestPairing(a)
+        pendingPairing = v.id
+        pairingValidUntil = Self.timestamp(v.validUntil)
+        return ["status": .text(v.status.rawValue), "id": .text(v.id), "valid_until": .text(v.validUntil),
+                "hint": "The server now shows a code; call server_pair with code."]
+    }
+
+    /// `GET /me`, shared: a running query is awaited, an answer is valid for 5 s (permissions and profiles both ask at
+    /// launch)
+    func me() async throws -> Me {
+        if let t = meTask { return try await t.value }
+        if let (i, scheduled_at) = meLast, Date().timeIntervalSince(scheduled_at) < 5 { return i }
+        guard let c = client else { throw ControlError("no_server", "No paired server.") }
+        let t = Task { @MainActor in try await c.json(Me.self, "GET", "/me") }
+        meTask = t
+        defer { meTask = nil }
+        let i = try await t.value
+        meLast = (i, Date())
+        return i
+    }
+    @ObservationIgnored private var meTask: Task<Me, Error>?
+    @ObservationIgnored private var meLast: (Me, Date)?
+
+    /// `GET /me`: name and permissions of the own token. Replaces what pairing or `-server-permissions` said; if the server
+    /// does not know the endpoint (older version) or does not answer, those remain as fallback.
+    @discardableResult
+    func loadPermissions() async -> PermissionsSource {
+        guard paired, let c = client else { return permissionsSource }
+        do {
+            let me = try await me()
+            entered?.permissions = me.permissions.map(\.rawValue)
+            entered?.tokenName = me.name
+            if let g = me.deviceId, entered?.deviceID == nil { entered?.deviceID = g }
+            remember()
+            permissionsSource = .server
+        } catch {
+            permissionsSource = .fallback
+        }
+        return permissionsSource
+    }
+
+    /// Demo mode: connect to the in-process sample server (DemoMode.swift), in memory only like test mode.
+    /// Disconnecting ends the demo; after a restart the app is without a server again.
+    func demo(address: String, token: String) async throws {
+        _ = try await testMode(address: address, token: token, pin: nil)
+        isDemo = true
+    }
+
+    /// Server with a ready-made token (`-server`, `-server-token` in test mode; demo mode), in memory only; keychain and
+    /// stored entry stay untouched. Without `pin` the first key seen applies.
+    /// From test mode (launch arguments) only reachable in debug/release test (`token create` on the server).
+    func testMode(address raw: String, token t: String, pin: String?, permissions: [String]? = nil) async throws -> ServerDetails {
+        let address = raw.hasSuffix("/") ? String(raw.dropLast()) : raw
+        let response: LibraryClient.Response
+        do {
+            response = try await LibraryClient(address: address, fingerprint: pin, check: true).sendMessage("GET", "/server")
+        } catch let f as ControlError where f.isConnectionError {
+            // Server gone at launch (cold start without server, ConnectionTests): continue like a paired device with the
+            // last state; the ConnectionWatchdog probes
+            testToken = t
+            entered = Registered(address: address, name: defaults.string(forKey: "test_mode.name." + address) ?? address,
+                                      fingerprint: pin, deviceID: nil, permissions: permissions,
+                                      serverID: defaults.string(forKey: "test_mode.id." + address))
+            paired = true
+            permissionsSource = .unknown
+            ServerReachability.shared.reportAgain(address)
+            throw f
+        }
+        let info = try JSONDecoder().decode(ServerDetails.self, from: response.data)
+        ConnectionWatchdog.rememberCapability(info, key: info.serverId)
+        defaults.set(info.name, forKey: "test_mode.name." + address)
+        defaults.set(info.serverId, forKey: "test_mode.id." + address)
+        testToken = t
+        entered = Registered(address: address, name: info.name, fingerprint: pin ?? response.seenKey, deviceID: nil,
+                                  permissions: permissions, serverID: info.serverId)
+        paired = true
+        permissionsSource = .unknown
+        return info
+    }
+
+    func disconnect() {
+        meLast = nil
+        if testToken != nil {
+            testToken = nil
+            isDemo = false
+            entered = nil
+            paired = false
+            return
+        }
+        method?.stop()
+        tokenStore.delete()
+        entered = nil
+        paired = false
+        remember()
+    }
+
+    nonisolated static func timestamp(_ s: String) -> Date? {
+        let f = ISO8601DateFormatter()
+        if let d = f.date(from: s) { return d }
+        f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        return f.date(from: s)
+    }
+
+    /// The server denied a permission (403): remember it for the UI
+    func rememberPermissions(without permission: String) {
+        guard var e = entered else { return }
+        if permissionsSource == .unknown { permissionsSource = .fallback }
+        // Read first, then write: `entered?.permissions = (entered?.permissions …)` reads during the write access
+        // (exclusivity conflict, crash on 403 for PATCH /settings in the completeness run)
+        e.permissions = (e.permissions ?? ["read", "play", "control", "maintain"]).filter { $0 != permission }
+        entered = e
+        remember()
+    }
+
+    private func remember() {
+        guard testToken == nil else { return }
+        defaults.set(entered.flatMap { try? JSONEncoder().encode($0) }, forKey: "server.registered")
+    }
+
+    var token: String? {
+        if let testToken { return testToken }
+        if case .found(let d) = tokenStore.read() { return String(decoding: d, as: UTF8.self) }
+        return nil
+    }
+
+    // MARK: Catalog
+
+    func search(_ text: String, limit: Int) async throws -> [Hit] {
+        guard paired, let c = client else { return [] }
+        let query = [URLQueryItem(name: "limit", value: String(min(limit, 100)))] + (text.isEmpty ? [] : [URLQueryItem(name: "search", value: text)])
+        let s = try await c.json(SearchResult.self, "GET", "/titles", query: query)
+        // Server order (quality), plus what it matched on (`match_reason`) as on the tile
+        return s.items.map {
+            var t = Hit(kind: "title", name: $0.title, titleId: $0.id, year: $0.year)
+            t.matchReason = $0.matchReason?.rawValue
+            t.originalTitle = $0.originalTitle
+            t.series = $0.series.map { "\($0.title) \(Series.short($0))" }
+            t.hint = MatchHint.text($0)
+            return t
+        }
+    }
+
+    /// Target for the engine: URL, headers (token) and a URLSession with a pinned key.
+    struct PlaybackTarget {
+        var url: URL
+        var header: [String: String]
+        var session: URLSession?
+        var fileID: String?
+        /// How the version was chosen (negotiation or fallback), for log and diagnostics
+        var choice: String = ""
+        /// Blu-ray disc image: main playlist per catalog (`tech.playlist`), otherwise the engine chooses
+        var playlist: String?
+        /// Storage location the server delivers from (offer `location_id` or `?location=`); nil = server chooses
+        var location: String?
+        /// Display size per server (`tech.video.display_*`) if it differs from the pixel size: the engine uses it as
+        /// aspect ratio when the stream carries none (DVD disc image without PAR)
+        var display: (width: Int, height: Int)?
+        /// Subtitles of the chosen offer (`Offer.subtitles`); including the subtitle files (path `webvtt`/`file`)
+        var subtitles: [Offer.Subtitle]?
+        /// UHD disc image also as HLS from the server (`HLSDiscImage`): the engine then plays via AVPlayer, `url` is the fallback
+        var hls: URL?
+        /// Companion audio (task Engine 54): audio tracks of the version from an audio file of the server (`audio[].file_id`, `url`)
+        var companionAudio: [CompanionAudioTrack] = []
+    }
+
+    /// Display size of a version, only if it differs from the pixel size (otherwise there is nothing to add)
+    static func display(_ d: File?) -> (width: Int, height: Int)? {
+        guard let v = d?.tech.video, let fromPoint = v.displayWidth, let ah = v.displayHeight, fromPoint > 0, ah > 0,
+              fromPoint != v.width || ah != v.height else { return nil }
+        return (fromPoint, ah)
+    }
+
+    /// Asks the server for the matching version (`VersionSelection`: range, requested file, with smoothing a 60p version
+    /// first). If the server does not know `/playback/negotiate` (404 on the path), it goes directly via
+    /// `/files/{id}/stream` of the requested or first version.
+    func playbackAddress(title: String, file: String?, device: Device, languages: [String],
+                        smoothing: Bool = false) async throws -> PlaybackTarget {
+        guard let e = entered, paired, let c = client, let f = device.capabilities else {
+            throw ControlError("no_server", "No paired server; call server_connect and server_pair first.")
+        }
+        // Languages in ISO 639-2/B like the server's tracks (setting "deu" -> "ger", "fra" -> "fre", "de" -> "ger")
+        var b: [String] = []
+        for s in languages.compactMap(LanguageCode.normalize) where !b.contains(s) { b.append(s) }
+        let a = NegotiateRequest(titleId: title, deviceId: e.deviceID, capabilities: f, languages: b.isEmpty ? nil : b)
+        let response: NegotiateResponse
+        do {
+            // DTS only limited (own core decoder): `capabilities.audio_eingeschraenkt`, so that the server prefers the
+            // companion audio (task Engine 54, item 1; additive, older servers ignore the field)
+            response = try await c.json(NegotiateResponse.self, "POST", "/playback/negotiate", body: CompanionAudio.request(a))
+        } catch let failure as ControlError where failure.status == 404 && failure.code == "not_found"
+                                            && (failure.serverMessage?.code == "path_unknown" || failure.message.contains("Pfad")) {
+            let id: String
+            if let file { id = file } else {
+                let t = try await c.json(Title.self, "GET", "/titles/\(title)")
+                let row = DVDVersion.order(t.variants, supportsMPEG2: f.video.contains(.mpeg2))
+                guard let first = row.first(where: { $0.locations.contains(where: \.reachable) }) ?? row.first else {
+                    throw ControlError("format_not_available", "Title has no version.")
+                }
+                id = first.id
+            }
+            var z = try streamTarget(file: id)
+            z.choice = "without negotiation (server does not know /playback/negotiate)"
+            z.display = Self.display(try? await self.file(id))
+            return z
+        }
+        // Fetch the frame rates of the versions only if there is something to choose (without MPEG-2 also if the
+        // requested version is missing: then perhaps its conversion)
+        let supportsMPEG2 = f.video.contains(.mpeg2)
+        var variants: [File] = []
+        if file == nil ? response.offers.count > 1 : !supportsMPEG2 && !response.offers.contains(where: { $0.fileId == file }) {
+            variants = (try? await c.json(Title.self, "GET", "/titles/\(title)"))?.variants ?? []
+        }
+        let choice = VersionSelection.choose(response, variants: variants, file: file, smoothing: smoothing, supportsMPEG2: supportsMPEG2)
+        // DVD without MPEG-2 and not yet converted: the server suggests `convert_video`; the detail page shows the card
+        if choice == nil, let v = response.suggestion, v.job?.kind == .convertVideo {
+            throw ControlError("transcode_required", "This DVD must be converted once for this device: \(v.text) "
+                               + "(job_create with title_id \(title)).", status: 409,
+                               serverMessage: Message(v.textCode ?? "suggestion_convert_video",
+                                                      (v.textValues ?? [:]).merging(["file_id": .text(v.job?.fileId ?? "")]) { a, _ in a }),
+                               display: String(localized: "This DVD needs to be converted once for this device."))
+        }
+        // No storage location reachable (available_reason): clear message with the reason from the title list instead of
+        // "no version fits"; nothing is retried
+        if choice == nil, !response.rejected.isEmpty,
+           response.suggestion?.action == .checkSource || response.rejected.allSatisfy({ $0.reasons.contains { $0.code == .sourceOffline } }) {
+            throw Availability.notAvailable(title: title, reason: Availability.reason(title) ?? "")
+        }
+        guard let choice, let target = ServerProtocol.shared.url(choice.offer.url, address: e.address) else {
+            let list = response.rejected.flatMap { $0.reasons.map(\.text) }
+            let reasons = list.isEmpty ? "no version fits" : list.joined(separator: "; ")
+            // UI: the same reasons in the app's language (server message codes)
+            let translated = response.rejected.flatMap { $0.reasons.map(\.display) }
+            let display = translated.isEmpty ? String(localized: "Cannot be played: no version fits.")
+                                             : String(localized: "Cannot be played: \(translated.joined(separator: "; "))")
+            throw ControlError("format_not_available", "Cannot be played: \(reasons)", display: display)
+        }
+        var header: [String: String] = [:]
+        if let token { header["Authorization"] = "Bearer \(token)" }
+        let selected = choice.offer
+        if variants.isEmpty, selected.container == .img || selected.container == .iso || selected.container == nil {
+            variants = (try? await c.json(Title.self, "GET", "/titles/\(title)"))?.variants ?? []
+        }
+        let pl = variants.first { $0.id == selected.fileId }?.tech.playlist
+        let playlist = pl?.name
+        // Engine: Blu-ray playlist as file name ("00800.mpls"), DVD title as number (server: "title-3", number 3)
+        let enginePlaylist: String? = pl.flatMap { p in
+            p.name.lowercased().hasSuffix(".mpls") ? p.name : LegacyV1.dvdTitleName(p.name).lowercased().hasPrefix("title-") ? String(p.number) : nil
+        }
+        var text = "Negotiated: \(selected.fileId) \(selected.kind.rawValue) \(selected.suitability.rawValue) \(selected.hdrEffective?.rawValue ?? "-")"
+        if let r = choice.frameRate { text += String(format: " %.3f fps", r) }
+        text += ", \(choice.reason)"
+        if let one = selected.limitations, !one.isEmpty { text += " [\(one.map(\.text).joined(separator: "; "))]" }
+        if let playlist { text += ", playlist \(playlist)" }
+        // Companion audio: audio tracks from the audio file (different `file_id` than the version)
+        let companionAudio = CompanionAudio.tracks(selected, address: e.address)
+        if !companionAudio.isEmpty {
+            text += ", companion audio " + companionAudio.map { "\($0.language ?? "und") \($0.fileID ?? "?")#\($0.track)" }.joined(separator: " ")
+        }
+        let place = selected.locationId
+            ?? URLComponents(url: target, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "location" || $0.name == LegacyV1.wireName("location") }?.value
+        if let place { text += ", location \(place)" }
+        // Server aspect ratio as the engine's fallback; without loaded versions one request `GET /files/{id}`
+        let selectedFile: File? = if let d = variants.first(where: { $0.id == selected.fileId }) { d }
+                                     else { try? await self.file(selected.fileId) }
+        let display = Self.display(selectedFile)
+        if let display { text += ", display \(display.width)x\(display.height)" }
+        let files = (selected.subtitles ?? []).filter { $0.file != nil || $0.track >= ServerSubtitleFiles.firstTrack }
+        if !files.isEmpty { text += ", subtitle files " + files.map { "\($0.track) \($0.method.rawValue)" }.joined(separator: " ") }
+        // UHD disc image: second negotiation for the system player (server HLS remux, task Engine 52)
+        var hls: URL?
+        if HLSDiscImage.isEnabled, HLSDiscImage.comesInQuestion(selected, file: selectedFile) {
+            let a2 = NegotiateRequest(titleId: title, deviceId: e.deviceID, capabilities: HLSDiscImage.capabilities(f),
+                                       languages: b.isEmpty ? nil : b)
+            if let response2 = try? await c.json(NegotiateResponse.self, "POST", "/playback/negotiate", body: CompanionAudio.request(a2)),
+               let r = HLSDiscImage.offer(response2, file: selected.fileId),
+               let u = ServerProtocol.shared.url(r.url, address: e.address) {
+                hls = u
+                text += ", HLS remux \(r.hdrEffective?.rawValue ?? "-")"
+                let hlsAudio = (r.audio ?? []).filter { CompanionAudio.isCompanionAudio($0, in: r) }
+                if !hlsAudio.isEmpty { text += " with companion audio \(hlsAudio.compactMap(\.language).joined(separator: ","))" }
+                if let one = r.limitations, !one.isEmpty { text += " [\(one.map(\.text).joined(separator: "; "))]" }
+            } else {
+                text += ", no HLS offer (server without hls_disc_image?)"
+            }
+        }
+        return PlaybackTarget(url: target, header: header, session: playbackSession, fileID: selected.fileId, choice: text,
+                           playlist: enginePlaylist, location: place, display: display, subtitles: selected.subtitles, hls: hls,
+                           companionAudio: companionAudio)
+    }
+
+    /// Original of a version via HTTP range (`GET /files/{id}/stream`), token in the header; with `location` from
+    /// exactly this location (otherwise the server chooses the fastest reachable one).
+    func streamTarget(file: String, location: String? = nil) throws -> PlaybackTarget {
+        guard let e = entered, paired, let token else {
+            throw ControlError("no_server", "No paired server; call server_connect and server_pair first.")
+        }
+        let path = file.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed.subtracting(CharacterSet(charactersIn: "/"))) ?? file
+        var k = URLComponents(string: "/api/v2/files/\(path)/stream")
+        if let location { k?.queryItems = [URLQueryItem(name: "location", value: location)] }
+        guard let relative = k?.string, let url = ServerProtocol.shared.url(relative, address: e.address) else {
+            throw ControlError("invalid_request", "Server address unreadable.", status: 400)
+        }
+        return PlaybackTarget(url: url, header: ["Authorization": "Bearer \(token)"], session: playbackSession, fileID: file,
+                           location: location)
+    }
+
+    @ObservationIgnored private var _playbackSession: (key: String, session: URLSession)?
+
+    /// URLSession for the engine's range reader, with a pinned key; one per server and pin.
+    var playbackSession: URLSession? {
+        guard let e = entered, e.address.hasPrefix("https") else { return nil }
+        let key = e.address + "|" + (e.fingerprint ?? "")
+        if let a = _playbackSession, a.key == key { return a.session }
+        _playbackSession?.session.finishTasksAndInvalidate()
+        let k = URLSessionConfiguration.ephemeral
+        k.httpMaximumConnectionsPerHost = 4
+        k.timeoutIntervalForRequest = 30
+        let s = URLSession(configuration: k, delegate: CertificatePinner(e.fingerprint), delegateQueue: nil)
+        _playbackSession = (key, s)
+        return s
+    }
+
+    final class OnceFlag: @unchecked Sendable {
+        private let lock = NSLock()
+        private var done = false
+        func once() -> Bool {
+            lock.withLock {
+                if done { return false }
+                done = true
+                return true
+            }
+        }
+    }
+}

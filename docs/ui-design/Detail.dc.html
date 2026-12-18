@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Movie detail: The Odyssey</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#07080a}
+a{color:inherit;text-decoration:none}
+.backdrop{background-image:url(/_blob/5efc69942089d03963f9141e6763b3bc)}
+</style>
+</helmet>
+<div style="width: 1920px; height: 1080px; position: relative; overflow: hidden; background: #07080a; font-family: Inter, system-ui, sans-serif; color: #f4f5f7">
+  <div class="backdrop" style="position: absolute; inset: 0; background-size: cover; background-position: center 35%"></div>
+  <div style="position: absolute; inset: 0; background: linear-gradient(90deg, rgba(7,8,10,0.96) 0%, rgba(7,8,10,0.8) 42%, rgba(7,8,10,0.25) 75%, rgba(7,8,10,0.1) 100%)"></div>
+  <div style="position: absolute; left: 0; bottom: 0; width: 1920px; height: 420px; background: linear-gradient(180deg, rgba(7,8,10,0) 0%, rgba(7,8,10,0.95) 70%)"></div>
+
+  <a href="Main.dc.html" style="position: absolute; left: 90px; top: 50px; display: flex; align-items: center; gap: 10px; font-size: 22px; color: rgba(244,245,247,0.7)">
+    <svg width="14" height="22" viewBox="0 0 14 22" aria-hidden="true"><path d="M12 2 L3 11 L12 20" stroke="currentColor" stroke-width="3" fill="none" stroke-linecap="round"></path></svg>Home</a>
+
+  <div style="position: absolute; left: 90px; top: 120px; display: flex; gap: 56px">
+    <img src="/_blob/a672f29270470f4fd9eca3f0e2debc89" alt="Poster The Odyssey" style="width: 300px; height: 444px; object-fit: cover; border-radius: 14px; box-shadow: 0 24px 60px rgba(0,0,0,0.6)">
+    <div style="width: 920px; display: flex; flex-direction: column; gap: 18px">
+      <h1 style="margin: 0; font-size: 88px; line-height: 1; font-weight: 800; letter-spacing: -0.02em">The Odyssey</h1>
+      <div style="display: flex; gap: 14px; font-size: 25px; color: rgba(244,245,247,0.82)">
+        <span>2026</span><span>·</span><span>2 hr 53 min</span><span>·</span><span>Adventure, Fantasy</span><span>·</span><span>FSK [?]</span>
+      </div>
+      <div style="display: flex; gap: 10px">
+        <span style="padding: 5px 12px; border: 2px solid rgba(244,245,247,0.55); border-radius: 6px; font-size: 19px; font-weight: 700">4K</span>
+        <span style="padding: 5px 12px; border: 2px solid rgba(244,245,247,0.55); border-radius: 6px; font-size: 19px; font-weight: 700">HDR10</span>
+        <span style="padding: 5px 12px; border: 2px solid rgba(244,245,247,0.55); border-radius: 6px; font-size: 19px; font-weight: 700">HEVC</span>
+        <span style="padding: 5px 12px; border: 2px solid rgba(244,245,247,0.55); border-radius: 6px; font-size: 19px; font-weight: 700">DTS-HD MA 5.1</span>
+      </div>
+      <p style="margin: 0; font-size: 25px; line-height: 1.45; color: rgba(244,245,247,0.85)">Christopher Nolan's adaptation of Homer's epic. After the fall of Troy, Odysseus, King of Ithaca, seeks the way home – for ten years, across a sea full of gods and monsters, while at home strangers vie for his throne.</p>
+      <div style="font-size: 22px; color: rgba(244,245,247,0.6); line-height: 1.5">Director: Christopher Nolan<br>Starring: Matt Damon, Tom Holland, Anne Hathaway, Robert Pattinson, Lupita Nyong'o, Zendaya, Charlize Theron</div>
+      <div style="display: flex; gap: 18px; margin-top: 8px">
+        <a href="Detail.dc.html" style="display: flex; align-items: center; gap: 14px; padding: 18px 40px; border-radius: 14px; background: #f4f5f7; color: #0b0c0e; font-size: 26px; font-weight: 700">
+          <svg width="22" height="24" viewBox="0 0 22 24" aria-hidden="true"><path d="M2 2 L20 12 L2 22 Z" fill="#0b0c0e"></path></svg>Play</a>
+        <a href="Detail.dc.html" style="display: flex; align-items: center; padding: 18px 34px; border-radius: 14px; background: rgba(255,255,255,0.16); font-size: 26px; font-weight: 600">Chapters</a>
+        <a href="Detail.dc.html" style="display: flex; align-items: center; padding: 18px 34px; border-radius: 14px; background: rgba(255,255,255,0.16); font-size: 26px; font-weight: 600">Favorite</a>
+      </div>
+    </div>
+  </div>
+
+  <section style="position: absolute; left: 90px; top: 700px; width: 1740px; display: flex; flex-direction: column; gap: 18px">
+    <h2 style="margin: 0; font-size: 28px; font-weight: 700">Version</h2>
+    <div style="display: flex; gap: 22px">
+      <sc-for list="{{versions}}" as="f" hint-placeholder-count="2">
+        <button type="button" onClick="{{f.select}}" style="{{f.style}}">
+          <span style="font-size: 26px; font-weight: 700">{{f.name}}</span>
+          <span style="font-size: 20px; opacity: 0.75">{{f.tech}}</span>
+          <span style="font-size: 18px; opacity: 0.6">{{f.file}}</span>
+        </button>
+      </sc-for>
+    </div>
+  </section>
+
+  <section style="position: absolute; left: 90px; top: 925px; width: 1740px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 40px">
+    <div style="display: flex; flex-direction: column; gap: 8px">
+      <div style="font-size: 19px; font-weight: 600; letter-spacing: 0.12em; text-transform: uppercase; color: rgba(244,245,247,0.55)">Audio</div>
+      <div style="font-size: 23px; line-height: 1.45">{{audio}}</div>
+    </div>
+    <div style="display: flex; flex-direction: column; gap: 8px">
+      <div style="font-size: 19px; font-weight: 600; letter-spacing: 0.12em; text-transform: uppercase; color: rgba(244,245,247,0.55)">Subtitles</div>
+      <div style="font-size: 23px; line-height: 1.45">{{subtitles}}</div>
+    </div>
+    <div style="display: flex; flex-direction: column; gap: 8px">
+      <div style="font-size: 19px; font-weight: 600; letter-spacing: 0.12em; text-transform: uppercase; color: rgba(244,245,247,0.55)">Match</div>
+      <div style="font-size: 23px; line-height: 1.45">Confirmed · disc title "THE_ODYSSEY", runtime 2:52:36 matches</div>
+    </div>
+  </section>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1920,"height":1080}}'>
+class Component extends DCLogic {
+  constructor(p) { super(p); this.state = { choice: 'uhd' }; }
+  renderVals() {
+    const w = this.state.choice;
+    const base = 'display: flex; flex-direction: column; gap: 6px; align-items: flex-start; width: 520px; padding: 22px 28px; border-radius: 16px; font-family: inherit; cursor: pointer; text-align: left; ';
+    const on = base + 'background: #f4f5f7; color: #0b0c0e; border: 0;';
+    const off = base + 'background: rgba(255,255,255,0.1); color: #f4f5f7; border: 0;';
+    const data = {
+      uhd: { audio: 'German DTS 5.1 · English DTS-HD MA 5.1 · French DTS 5.1 · Italian DTS 5.1', subtitles: 'German (2) · English · French (2) · Italian (2) · Dutch' },
+      bd: { audio: 'German DTS 5.1 · English DTS-HD MA 5.1 · Italian DTS 5.1 · English Dolby Digital 2.0', subtitles: 'German (2) · English · Italian (2)' }
+    };
+    return {
+      versions: [
+        { name: '4K UHD', tech: '3840 × 2160 · HEVC 10-bit · HDR10', file: 'The Odyssey 4K.mkv · 91 GB', style: w === 'uhd' ? on : off, select: () => this.setState({ choice: 'uhd' }) },
+        { name: 'Blu-ray', tech: '1920 × 1080 · H.264 · SDR', file: 'The Odyssey.mkv · 50 GB', style: w === 'bd' ? on : off, select: () => this.setState({ choice: 'bd' }) }
+      ],
+      audio: data[w].audio,
+      subtitles: data[w].subtitles
+    };
+  }
+}
+</script>
+</body>
+</html>

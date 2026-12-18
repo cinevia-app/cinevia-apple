@@ -2,12 +2,12 @@ import AVFoundation
 import CoreMedia
 import Foundation
 
-/// Fuettert Video- und Audio-Renderer ab einem Startpunkt. Fuer jedes Spulen entsteht ein neuer Feeder;
-/// so koennen verspaetete Pakete eines alten Durchlaufs nie in die Renderer gelangen.
+/// Feeds the video and audio renderers from a starting point. Every seek creates a new feeder, so late packets of an
+/// old run can never get into the renderers.
 ///
-/// Ablauf: eine Task liest Pakete aus dem Demuxer, baut CMSampleBuffer und legt sie in zwei Warteschlangen.
-/// Die Renderer holen auf `queue` ab, sobald sie bereit sind (`requestMediaDataWhenReady`); nach jedem
-/// neuen Paket wird zusaetzlich angestossen, damit eine leer gelaufene Warteschlange nicht haengen bleibt.
+/// Flow: a Task reads packets from the demuxer, builds CMSampleBuffers and puts them into two queues.
+/// The renderers fetch on `queue` as soon as they are ready (`requestMediaDataWhenReady`); after every
+/// new packet there is an additional nudge so that a queue that ran empty does not get stuck.
 final class Feeder: @unchecked Sendable {
     struct Config: @unchecked Sendable {
         var demuxer: any MediaDemuxer
@@ -17,107 +17,109 @@ final class Feeder: @unchecked Sendable {
         var formats: AudioFormatCache
         var videoRenderer: AVSampleBufferVideoRenderer
         var audioRenderer: AVSampleBufferAudioRenderer
-        /// Zielzeit: Videobilder davor werden dekodiert, aber nicht gezeigt; Audio davor verworfen.
+        /// Target time: video frames before it are decoded but not shown; audio before it is discarded.
         var start: Nanoseconds
-        /// Untertitelspuren, deren Pakete gesammelt werden (Text immer alle, PGS nur die gewaehlte)
+        /// Subtitle tracks whose packets are collected (text always all, PGS only the chosen one)
         var subtitleTracks: [MediaTrack] = []
         var subtitles: SubtitleStore?
-        /// Zweiter Videoweg (Spike 7): komprimierte Bilder gehen in den Wandler, dessen unkomprimierte Ausgabe in den Renderer
-        var wandler: (any ZweiterVideoweg)?
-        /// Tonversatz: wird auf die Zeitstempel jedes Tonpakets addiert (positiv = Ton spaeter). Kein Resampling.
+        /// Second video path (spike 7): compressed frames go into the converter, its uncompressed output into the renderer
+        var converter: (any SecondaryVideoPath)?
+        /// Audio offset: added to the timestamps of every audio packet (positive = audio later). No resampling.
         var audioOffset: Nanoseconds = 0
-        /// Takt des Synchronizers: verspaetete Tonpakete erkennen (Renderer lief leer)
+        /// Synchronizer clock: detect late audio packets (renderer ran empty)
         var timebase: CMTimebase?
-        /// Vorrat vor den Renderern in Sekunden (Ton nach Zeit, Bild nach Zeit bei angenommenen 60 Bildern/s); Netz
-        /// und Last brauchen mehr als eine lokale Datei (`PlaybackEngine.Pufferung`)
-        var vorrat: Double = 2
+        /// Reserve ahead of the renderers in seconds (audio by time, video by time assuming 60 frames/s); network
+        /// and load need more than a local file (`PlaybackEngine.Pufferung`)
+        var burst: Double = 2
     }
 
-    /// Obergrenzen der Warteschlangen vor den Renderern
+    /// Upper limits of the queues ahead of the renderers
     static let maxVideoQueued = 48
-    /// Ton nach Zeit begrenzt: Blu-ray-LPCM kommt in 5-ms-Paketen, 192 Pakete waeren nur 1 s Vorrat
+    /// Audio limited by time: Blu-ray LPCM comes in 5 ms packets, 192 packets would be only 1 s of reserve
     static let maxAudioQueuedTime: Nanoseconds = 2_000_000_000
     static let maxAudioQueued = 4096
 
     private let config: Config
-    /// Grenzen dieses Durchlaufs: mit Versatz liegen Ton und Bild in der Datei bis zu 5 s auseinander. Ton spaeter heisst
-    /// mehr Ton im Vorrat (er kommt frueher aus der Datei), Ton frueher mehr Bilder (Annahme hoechstens 60 Bilder/s).
+    /// Limits of this run: with an offset, audio and video are up to 5 s apart in the file. Audio later means more
+    /// audio in the reserve (it comes out of the file earlier), audio earlier means more frames (assuming at most 60
+    /// frames/s).
     private let maxVideoQueued: Int
     private let maxAudioQueuedTime: Nanoseconds
     private let queue = DispatchQueue(label: "engine.feeder", qos: .userInteractive)
     private let lock = NSLock()
     private var videoQueue: [CMSampleBuffer] = []
     private var audioQueue: [CMSampleBuffer] = []
-    /// nur im Lese-Task benutzt
+    /// only used in the reading Task
     private var audioDecoder: (any AudioPacketDecoder)?
     private(set) var audioDecoderStatus: String?
     private var endOfStream = false
     private var stopped = false
-    private var wandlerFinished = false
-    /// Der zweite Weg wartete beim Anlauf auf sein Einrichten (siehe `isPrerolled`)
-    private var wegHatGewartet = false
+    private var converterFinished = false
+    /// The second path waited for its setup during startup (see `isPrerolled`)
+    private var pathHasWaited = false
     private var task: Task<Void, Never>?
 
-    // Zaehler fuer Diagnose und Preroll (unter lock)
+    // Counters for diagnostics and preroll (under lock)
     private(set) var videoEnqueued = 0
-    /// Geometrie je Bildart (unter lock; `noteShown`)
-    private var geometrie: [String: BildGeometrie] = [:]
+    /// Geometry per frame kind (under lock; `noteShown`)
+    private var geometry: [String: FrameGeometry] = [:]
     private(set) var audioEnqueued = 0
     private(set) var videoHidden = 0
-    /// Ausgabebilder des Wandlers, die erst nach ihrer PTS beim Renderer ankamen (werden spaet oder gar nicht gezeigt)
+    /// Converter output frames that only reached the renderer after their PTS (shown late or not at all)
     private(set) var videoLate = 0
-    /// Wie weit (Befund 20c9adf: "90 von 90 zu spaet", aber nichts verworfen): Ausgabebilder des Wandlers, die mehr als
-    /// eine eigene Bilddauer nach ihrer PTS ankamen (deutlich zu spaet, `videoLate` zaehlt jedes), Summe und Hoechstwert
-    /// der Verspaetung, Summe und kleinster Vorsprung der puenktlichen (ms, gegen den Takt des Renderers)
-    private(set) var videoLateDeutlich = 0
-    private(set) var videoLateMsSumme = 0.0
+    /// How far (finding 20c9adf: "90 of 90 too late", but nothing discarded): converter output frames that arrived more
+    /// than one frame duration after their PTS (clearly too late, `videoLate` counts every one), sum and maximum of the
+    /// lateness, sum and smallest lead of the punctual ones (ms, against the renderer's clock)
+    private(set) var videoLateSignificant = 0
+    private(set) var videoLateMsSum = 0.0
     private(set) var videoLateMsMax = 0.0
-    private(set) var videoVorsprungMsSumme = 0.0
-    private(set) var videoVorsprungMsMin = Double.infinity
+    private(set) var videoLeadMsSum = 0.0
+    private(set) var videoLeadMsMin = Double.infinity
     private(set) var audioDropped = 0
-    /// Tonpakete, die erst nach ihrer Zeit beim Renderer ankamen (er spielte bis dahin Stille), und wie oft das
-    /// nach puenktlichen Paketen anfing (Unterlaeufe); laengste Verspaetung in ms
+    /// Audio packets that only reached the renderer after their time (it played silence until then), and how often
+    /// that started after punctual packets (underruns); longest lateness in ms
     private(set) var audioLate = 0
     private(set) var audioUnderruns = 0
     private(set) var audioLateMaxMs = 0.0
     private var audioWasLate = false
-    /// Ende des zuletzt an den Renderer gegebenen Tonpakets (Vorrat im Renderer)
+    /// End of the audio packet most recently given to the renderer (reserve in the renderer)
     private(set) var audioRendererEnd: Nanoseconds = 0
-    /// nur im Lese-Task: Ton-Zeitstempel aus der Rahmenzaehlung fortschreiben (`TonAnschluss`); Zaehler unter lock
-    private var anschluss = TonAnschluss()
+    /// only in the reading Task: carry audio timestamps forward from the frame count (`AudioContinuity`); counters
+    /// under lock
+    private var connector = AudioContinuity()
     private(set) var audioRetimed = 0
     private(set) var audioDiscontinuities = 0
     private(set) var audioRetimeMaxMs = 0.0
-    /// ENGINE_TONPRUEFUNG=0 schaltet die Pruefung der AC-3-Rahmen ab (zum Nachstellen der Schleifenbremse)
-    static let tonPruefung = ProcessInfo.processInfo.environment["ENGINE_TONPRUEFUNG"] != "0"
-    /// Verworfene Tonrahmen: kaputt (AC-3 abgeschnitten, ohne Sync) bzw. Zeitstempel nicht nach dem vorigen (doppelt)
+    /// ENGINE_AUDIO_CHECK=0 turns off the check of AC-3 frames (to reproduce the loop brake)
+    static let audioCheck = ProcessInfo.processInfo.environment["ENGINE_AUDIO_CHECK"] != "0"
+    /// Discarded audio frames: broken (AC-3 truncated, without sync) or timestamp not after the previous one (duplicate)
     private(set) var audioBroken = 0
     private(set) var audioDuplicate = 0
-    /// nur im Lese-Task: Start des zuletzt angenommenen Tonpakets
+    /// only in the reading Task: start of the most recently accepted audio packet
     private var lastAudioStart: Nanoseconds?
     private(set) var lastVideoPTS: Nanoseconds = 0
     private(set) var lastAudioEnd: Nanoseconds = 0
-    /// Erstes Tonpaket dieses Durchlaufs (mit Versatz): nach einem Sprung soll es am Ziel liegen, nicht dahinter
+    /// First audio packet of this run (with offset): after a jump it should lie at the target, not behind it
     private(set) var firstAudioPTS: Nanoseconds?
     private(set) var failure: String?
-    /// PTS (Sekunden) der zuletzt sichtbar eingereihten Bilder, fuer die Zaehlung faelliger Bilder an der Timebase
+    /// PTS (seconds) of the most recently visibly enqueued frames, for counting due frames at the timebase
     private var shownPTS: [Double] = []
-    private var erstesSichtbar: (uptime: Double, pts: Double)?
-    /// Sichtbar eingereihte Bilder seit dem Start dieses Durchlaufs
+    private var firstVisible: (uptime: Double, pts: Double)?
+    /// Visibly enqueued frames since the start of this run
     private(set) var shownCount = 0
 
     init(_ config: Config) {
         self.config = config
-        let vor = max(0, -config.audioOffset), nach = max(0, config.audioOffset)
-        // Bilder: 48 reichten fuer 2 s bei 24 Bildern/s; mehr Vorrat heisst mehr Bilder (Annahme hoechstens 60/s,
-        // bei 24/s sind 6 s Vorrat 288 Bilder = 12 s, begrenzt durch den Ton)
-        let extra = max(0, config.vorrat - 2)
-        maxVideoQueued = Self.maxVideoQueued + Int(((vor.seconds + extra) * 60).rounded(.up))
-        maxAudioQueuedTime = Nanoseconds.from(seconds: max(2, config.vorrat)) + nach
+        let before = max(0, -config.audioOffset), after = max(0, config.audioOffset)
+        // Frames: 48 were enough for 2 s at 24 frames/s; more reserve means more frames (assuming at most 60/s;
+        // at 24/s, 6 s of reserve are 288 frames = 12 s, limited by the audio)
+        let extra = max(0, config.burst - 2)
+        maxVideoQueued = Self.maxVideoQueued + Int(((before.seconds + extra) * 60).rounded(.up))
+        maxAudioQueuedTime = Nanoseconds.from(seconds: max(2, config.burst)) + after
     }
 
     var hasVideo: Bool { config.videoTrack != nil && config.videoFormat != nil }
-    var hasWandler: Bool { config.wandler != nil }
+    var hasConverter: Bool { config.converter != nil }
     var hasAudio: Bool { config.audioTrack != nil }
 
     func start() {
@@ -125,7 +127,7 @@ final class Feeder: @unchecked Sendable {
         let audio = config.audioRenderer
         if hasVideo {
             let q = queue
-            config.wandler?.onOutput = { [weak self] in
+            config.converter?.onOutput = { [weak self] in
                 guard let self else { return }
                 q.async { self.drain() }
             }
@@ -139,14 +141,14 @@ final class Feeder: @unchecked Sendable {
         }
     }
 
-    /// Beendet Lesen und Abholen. Danach greift dieser Feeder die Renderer nicht mehr an.
+    /// Ends reading and fetching. After that this feeder no longer touches the renderers.
     func stop() async {
         lock.withLock { stopped = true }
         task?.cancel()
         _ = await task?.value
         await withCheckedContinuation { (c: CheckedContinuation<Void, Never>) in
             queue.async {
-                self.config.wandler?.onOutput = nil
+                self.config.converter?.onOutput = nil
                 if self.hasVideo { self.config.videoRenderer.stopRequestingMediaData() }
                 if self.hasAudio { self.config.audioRenderer.stopRequestingMediaData() }
                 self.lock.withLock {
@@ -165,21 +167,21 @@ final class Feeder: @unchecked Sendable {
         var audioRendererEnd: Nanoseconds = 0
         var audioRetimed = 0, audioDiscontinuities = 0, audioRetimeMaxMs = 0.0
         var videoLate = 0
-        var videoLateDeutlich = 0, videoLateMsSumme = 0.0, videoLateMsMax = 0.0
-        var videoVorsprungMsSumme = 0.0, videoVorsprungMsMin: Double?
+        var videoLateSignificant = 0, videoLateMsSum = 0.0, videoLateMsMax = 0.0
+        var videoLeadMsSum = 0.0, videoLeadMsMin: Double?
         var endOfStream: Bool
         var lastVideoPTS: Nanoseconds
         var lastAudioEnd: Nanoseconds
         var firstAudioPTS: Nanoseconds?
         var failure: String?
         var audioDecoder: String?
-        /// Erstes sichtbar eingereihtes Bild (Startmessung): Systemzeit (`systemUptime`) und PTS in Sekunden
-        var erstesSichtbar: (uptime: Double, pts: Double)?
-        /// Geometrie je Bildart der eingereihten Bilder (Befund Apple TV 13, Balken links)
-        var geometrie: [BildGeometrie] = []
+        /// First visibly enqueued frame (start measurement): system time (`systemUptime`) and PTS in seconds
+        var firstVisible: (uptime: Double, pts: Double)?
+        /// Geometry per frame kind of the enqueued frames (finding Apple TV 13, bar on the left)
+        var geometry: [FrameGeometry] = []
     }
 
-    /// Unter lock aufrufen
+    /// Call under lock
     private var audioFull: Bool {
         guard let first = audioQueue.first else { return false }
         if audioQueue.count >= Self.maxAudioQueued { return true }
@@ -188,35 +190,35 @@ final class Feeder: @unchecked Sendable {
         return lastAudioEnd - Nanoseconds.from(seconds: start.seconds) >= maxAudioQueuedTime
     }
 
-    /// Unter lock: PTS eines eingereihten Bildes merken, wenn es gezeigt werden soll (nicht DoNotDisplay)
+    /// Under lock: remember the PTS of an enqueued frame if it is to be shown (not DoNotDisplay)
     private func noteShown(_ sb: CMSampleBuffer) {
         if let a = CMSampleBufferGetSampleAttachmentsArray(sb, createIfNecessary: false) as? [[CFString: Any]],
            a.first?[kCMSampleAttachmentKey_DoNotDisplay] as? Bool == true { return }
         let t = sb.presentationTimeStamp
         guard t.isValid else { return }
-        if erstesSichtbar == nil { erstesSichtbar = (ProcessInfo.processInfo.systemUptime, t.seconds) }
-        if let g = BildGeometrie.aus(sb) { BildGeometrie.zaehle(g, in: &geometrie) }
+        if firstVisible == nil { firstVisible = (ProcessInfo.processInfo.systemUptime, t.seconds) }
+        if let g = FrameGeometry.off(sb) { FrameGeometry.count(g, in: &geometry) }
         shownPTS.append(t.seconds)
         shownCount += 1
         if shownPTS.count > 720 { shownPTS.removeFirst(shownPTS.count - 600) }
     }
 
-    /// Verschiedene PTS sichtbar eingereihter Bilder in (von, bis]: so viele Bilder waren an der Timebase faellig
-    func shownFrames(after von: Double, upTo bis: Double) -> Int {
-        lock.withLock { Set(shownPTS.filter { $0 > von && $0 <= bis }).count }
+    /// Distinct PTS of visibly enqueued frames in (von, bis]: that many frames were due at the timebase
+    func shownFrames(after from: Double, upTo to: Double) -> Int {
+        lock.withLock { Set(shownPTS.filter { $0 > from && $0 <= to }).count }
     }
 
-    /// PTS sichtbar eingereihter Bilder in (von, bis], aufsteigend und ohne Doppelte (Soll-Kadenz des HUD)
-    func shownFramePTS(after von: Double, upTo bis: Double) -> [Double] {
-        lock.withLock { Array(Set(shownPTS.filter { $0 > von && $0 <= bis })).sorted() }
+    /// PTS of visibly enqueued frames in (von, bis], ascending and without duplicates (target cadence of the HUD)
+    func shownFramePTS(after from: Double, upTo to: Double) -> [Double] {
+        lock.withLock { Array(Set(shownPTS.filter { $0 > from && $0 <= to })).sorted() }
     }
 
-    /// Sichtbar eingereihte Bilder, die an der Timebase `zeit` noch nicht faellig sind (liegen noch im Renderer)
-    func pendingShownFrames(after zeit: Double) -> (eingereiht: Int, ausstehend: Int) {
-        lock.withLock { (shownCount, shownPTS.filter { $0 > zeit }.count) }
+    /// Visibly enqueued frames that are not yet due at timebase `time` (still sitting in the renderer)
+    func pendingShownFrames(after time: Double) -> (queued: Int, pending: Int) {
+        lock.withLock { (shownCount, shownPTS.filter { $0 > time }.count) }
     }
 
-    /// Warteschlange vor einem Renderer voll (Puffern kann dann nicht mehr Vorsprung erwarten)
+    /// Queue ahead of a renderer is full (buffering can then no longer expect more lead)
     var isQueueFull: Bool { lock.withLock { videoQueue.count >= maxVideoQueued || audioFull } }
 
     var snapshot: Snapshot {
@@ -227,61 +229,62 @@ final class Feeder: @unchecked Sendable {
                      audioUnderruns: audioUnderruns, audioLateMaxMs: audioLateMaxMs, audioRendererEnd: audioRendererEnd,
                      audioRetimed: audioRetimed, audioDiscontinuities: audioDiscontinuities, audioRetimeMaxMs: audioRetimeMaxMs,
                      videoLate: videoLate,
-                     videoLateDeutlich: videoLateDeutlich, videoLateMsSumme: videoLateMsSumme, videoLateMsMax: videoLateMsMax,
-                     videoVorsprungMsSumme: videoVorsprungMsSumme,
-                     videoVorsprungMsMin: videoVorsprungMsMin.isFinite ? videoVorsprungMsMin : nil,
+                     videoLateSignificant: videoLateSignificant, videoLateMsSum: videoLateMsSum, videoLateMsMax: videoLateMsMax,
+                     videoLeadMsSum: videoLeadMsSum,
+                     videoLeadMsMin: videoLeadMsMin.isFinite ? videoLeadMsMin : nil,
                      endOfStream: endOfStream, lastVideoPTS: lastVideoPTS, lastAudioEnd: lastAudioEnd,
                      firstAudioPTS: firstAudioPTS, failure: failure,
-                     audioDecoder: audioDecoderStatus, erstesSichtbar: erstesSichtbar,
-                     geometrie: geometrie.values.sorted { $0.art < $1.art })
+                     audioDecoder: audioDecoderStatus, firstVisible: firstVisible,
+                     geometry: geometry.values.sorted { $0.kind < $1.kind })
         }
     }
 
-    /// Genug Daten fuer einen sauberen Start: erstes sichtbares Bild und etwas Ton, oder Ende/Fehler.
-    /// `vorpuffer` > 0: dazu so viele Sekunden Bild und Ton hinter dem Start gelesen (oder die Warteschlangen voll).
-    func isPrerolled(vorpuffer: Double = 0) -> Bool {
+    /// Enough data for a clean start: first visible frame and some audio, or end/error.
+    /// `prebuffer` > 0: in addition, that many seconds of video and audio read past the start (or the queues full).
+    func isPrerolled(prebuffer: Double = 0) -> Bool {
         lock.withLock {
             if endOfStream || failure != nil { return true }
-            // Wandler wird noch eingerichtet (WandlerZusage): weiter lesen, aber nicht anlaufen. Danach zaehlt eine volle
-            // Warteschlange nicht mehr als Vorrat, bis der Wandler 4 Bilder ausgegeben hat (sie fuellte sich beim Warten)
-            if config.wandler?.wartetAufEinrichtung == true { wegHatGewartet = true; return false }
-            // Mit Wandler zaehlt videoEnqueued nur sichtbare Ausgabebilder (versteckte werden dort verschluckt)
-            let visibleVideo = config.wandler != nil ? videoEnqueued : videoEnqueued - videoHidden
-            let videoFull = videoQueue.count >= maxVideoQueued && !wegHatGewartet
+            // Converter is still being set up (`ConverterPromise`): keep reading but do not start. After that a full queue no
+            // longer counts as reserve until the converter has output 4 frames (it filled up while waiting)
+            if config.converter?.isAwaitingSetup == true { pathHasWaited = true; return false }
+            // With a converter, videoEnqueued only counts visible output frames (hidden ones are swallowed there)
+            let visibleVideo = config.converter != nil ? videoEnqueued : videoEnqueued - videoHidden
+            let videoFull = videoQueue.count >= maxVideoQueued && !pathHasWaited
             let videoOK = !hasVideo || visibleVideo >= 4 || videoFull
             let audioOK = !hasAudio || audioEnqueued >= 16 || audioFull
             guard videoOK && audioOK else { return false }
-            guard vorpuffer > 0 else { return true }
+            guard prebuffer > 0 else { return true }
             if videoFull || audioFull { return true }
-            let ziel = config.start.seconds + vorpuffer
-            return (!hasVideo || lastVideoPTS.seconds >= ziel) && (!hasAudio || lastAudioEnd.seconds >= ziel)
+            let target = config.start.seconds + prebuffer
+            return (!hasVideo || lastVideoPTS.seconds >= target) && (!hasAudio || lastAudioEnd.seconds >= target)
         }
     }
 
-    // MARK: - Lesen
+    // MARK: - Reading
 
     private func demuxLoop() async {
         let c = config
         let videoNumber = hasVideo ? c.videoTrack?.number : nil
         let audioNumber = c.audioTrack?.number
         let subtitleTracks = Dictionary(c.subtitleTracks.map { ($0.number, $0) }, uniquingKeysWith: { a, _ in a })
-        let zaehler = WiedergabeZaehler.geteilt
+        let counter = PlaybackCounter.shared
         do {
             while !Task.isCancelled {
                 let full = lock.withLock { videoQueue.count >= maxVideoQueued || audioFull }
                 if full {
                     let s0 = DispatchTime.now().uptimeNanoseconds
                     try await Task.sleep(for: .milliseconds(10))
-                    zaehler.voll(DispatchTime.now().uptimeNanoseconds - s0)
+                    counter.full(DispatchTime.now().uptimeNanoseconds - s0)
                     continue
                 }
-                // Messwerte: Zeit im Demuxer, davon Warten aufs Netz, Nutzdaten, danach das Aufbereiten (WiedergabeZaehler)
-                let t0 = DispatchTime.now().uptimeNanoseconds, w0 = zaehler.leseWarteNsJetzt
+                // Metrics: time in the demuxer, of which waiting for the network, payload, then the preparation
+                // (`PlaybackCounter`)
+                let t0 = DispatchTime.now().uptimeNanoseconds, w0 = counter.readWaitNsNow
                 guard let p = try await c.demuxer.nextPacket() else { break }
-                let t1 = DispatchTime.now().uptimeNanoseconds, w1 = zaehler.leseWarteNsJetzt
+                let t1 = DispatchTime.now().uptimeNanoseconds, w1 = counter.readWaitNsNow
                 defer {
-                    zaehler.demux(ns: t1 - t0, warteNs: w1 >= w0 ? w1 - w0 : 0, bytes: p.frames.reduce(0) { $0 + $1.count },
-                                  aufbereitenNs: DispatchTime.now().uptimeNanoseconds - t1)
+                    counter.demux(ns: t1 - t0, waitNs: w1 >= w0 ? w1 - w0 : 0, bytes: p.frames.reduce(0) { $0 + $1.count },
+                                  prepareNs: DispatchTime.now().uptimeNanoseconds - t1)
                 }
                 if p.track == videoNumber, let vf = c.videoFormat {
                     let hide = p.timestamp < c.start
@@ -295,7 +298,7 @@ final class Feeder: @unchecked Sendable {
                         lastVideoPTS = max(lastVideoPTS, p.timestamp)
                     }
                 } else if p.track == audioNumber, let track = c.audioTrack {
-                    // Versatz ueber die Zeitstempel: das Paket erklingt um audioOffset verschoben
+                    // Offset via the timestamps: the packet sounds shifted by audioOffset
                     var p = p
                     p.timestamp += c.audioOffset
                     let end = p.timestamp + (p.duration ?? 0)
@@ -303,9 +306,9 @@ final class Feeder: @unchecked Sendable {
                         lock.withLock { audioDropped += 1 }
                         continue
                     }
-                    // Kaputte Fuge (Umwandler-Abschnitte): abgeschnittener AC-3-Rahmen, Rest ohne Sync, danach derselbe
-                    // Zeitstempel noch einmal. Solche Rahmen verwerfen; die Luecke ueberbrueckt die Ton-Ausgabe mit Stille.
-                    if Self.tonPruefung, track.playbackCodecID == "A_AC3" || track.playbackCodecID == "A_EAC3",
+                    // Broken seam (converter segments): truncated AC-3 frame, remainder without sync, then the same
+                    // timestamp once more. Discard such frames; the audio output bridges the gap with silence.
+                    if Self.audioCheck, track.playbackCodecID == "A_AC3" || track.playbackCodecID == "A_EAC3",
                        !p.frames.allSatisfy(AC3Header.isComplete) {
                         lock.withLock { audioBroken += 1 }
                         continue
@@ -318,7 +321,7 @@ final class Feeder: @unchecked Sendable {
                     let format = try c.formats.format(for: track, firstFrame: p.frames.first)
                     var packet = p
                     if let make = format.makeDecoder {
-                        // Software-Decoder (DTS-Kern): Paket -> LPCM; leere Ergebnisse (nur Erweiterung) ueberspringen
+                        // Software decoder (DTS core): packet -> LPCM; skip empty results (extension only)
                         if audioDecoder == nil { audioDecoder = make() }
                         let pcm = audioDecoder!.decode(p.frames)
                         let status = audioDecoder!.status
@@ -326,13 +329,13 @@ final class Feeder: @unchecked Sendable {
                         if pcm.isEmpty { continue }
                         packet.frames = [pcm]
                     }
-                    // Anschluss an das genaue Ende des vorigen Puffers, wenn der Container nur gerundet hat
-                    let pts = anschluss.pts(fuer: SampleBufferFactory.time(p.timestamp))
+                    // Join to the exact end of the previous buffer if the container only rounded
+                    let pts = connector.pts(forValue: SampleBufferFactory.time(p.timestamp))
                     let sb = try SampleBufferFactory.audio(packet, format: format, pts: pts)
-                    anschluss.gebaut(sb)
-                    let a = anschluss
+                    connector.built(sb)
+                    let a = connector
                     lock.withLock {
-                        audioRetimed = a.angeglichen; audioDiscontinuities = a.spruenge; audioRetimeMaxMs = a.groessteKorrekturMs
+                        audioRetimed = a.retimed; audioDiscontinuities = a.jumps; audioRetimeMaxMs = a.largestCorrectionMs
                     }
                     lock.withLock {
                         audioQueue.append(sb)
@@ -353,22 +356,22 @@ final class Feeder: @unchecked Sendable {
         queue.async { [weak self] in self?.drain() }
     }
 
-    // MARK: - Abholen (auf `queue`)
+    // MARK: - Fetching (on `queue`)
 
-    /// Vorlauf der Ausgabe des zweiten Videowegs beim Renderer (Sekunden); `GLAETTUNG_VORLAUF_MS`, 0 = ohne Grenze.
-    /// 400 ms: ueber den 320-377 ms, mit denen 68af257 14 Minuten ohne verworfenes Bild lief; die Grenze verhindert nur
-    /// ein Wachsen ohne Ende. 200 ms (206b016) sparte keinen Speicher und liess Spitzen des Prozessors durchschlagen.
-    static let wandlerVorlaufS: Double = (ProcessInfo.processInfo.environment["GLAETTUNG_VORLAUF_MS"].flatMap(Double.init) ?? 400) / 1000
-    private var abholenGeplant = false
-    /// Auf `queue`: Bild-Warteschlange war beim letzten Abholen leer, obwohl der Renderer mehr wollte (Messwerte)
-    private var bildLeer = false
+    /// Lead of the second video path's output at the renderer (seconds); `SMOOTHING_PREROLL_MS`, 0 = no limit.
+    /// 400 ms: above the 320-377 ms with which 68af257 ran 14 minutes without a discarded frame; the limit only prevents
+    /// unbounded growth. 200 ms (206b016) saved no memory and let spikes of the processor through.
+    static let converterPrerollS: Double = (ProcessInfo.processInfo.environment["SMOOTHING_PREROLL_MS"].flatMap(Double.init) ?? 400) / 1000
+    private var fetchScheduled = false
+    /// On `queue`: the video queue was empty at the last fetch although the renderer wanted more (metrics)
+    private var videoEmpty = false
 
-    /// Auf `queue`: drain nach `s` Sekunden (Vorlaufgrenze), hoechstens einmal geplant
-    private func spaeterAbholen(_ s: Double) {
-        guard !abholenGeplant else { return }
-        abholenGeplant = true
+    /// On `queue`: drain after `s` seconds (lead limit), scheduled at most once
+    private func fetchLater(_ s: Double) {
+        guard !fetchScheduled else { return }
+        fetchScheduled = true
         queue.asyncAfter(deadline: .now() + max(0.005, min(s, 0.1))) { [weak self] in
-            self?.abholenGeplant = false
+            self?.fetchScheduled = false
             self?.drain()
         }
     }
@@ -377,37 +380,37 @@ final class Feeder: @unchecked Sendable {
         let c = config
         if lock.withLock({ stopped }) { return }
         if hasVideo {
-            if let w = c.wandler {
-                // Fertige Ausgabebilder in den Renderer, dann komprimierte nachschieben, solange der Wandler Platz hat
-                // Vorlaufgrenze (Befund des Owners: 370 ms Vorsprung, 20 RGhA-Bilder im Renderer, 1,2 GB): laeuft der Takt,
-                // bekommt der Renderer nur Bilder bis `wandlerVorlaufS` vor dem Takt; der Rest wartet im Wandler.
+            if let w = c.converter {
+                // Finished output frames into the renderer, then push compressed ones as long as the converter has room
+                // Lead limit (Owner's finding: 370 ms lead, 20 RGhA frames in the renderer, 1.2 GB): while the clock runs,
+                // the renderer only gets frames up to `converterPrerollS` ahead of the clock; the rest waits in the converter.
                 while c.videoRenderer.isReadyForMoreMediaData {
-                    // Vorlauf je Wandler (Speicherrahmen nach Bildgroesse, Auftrag Engine 33: 4K knapper)
-                    let vorlaufS = w.vorlaufS
-                    if vorlaufS > 0, CMTimebaseGetRate(c.videoRenderer.timebase) > 0, let pts = w.naechstePTS {
-                        let vor = CMTimeSubtract(pts, CMTimebaseGetTime(c.videoRenderer.timebase)).seconds
-                        if vor > vorlaufS {
-                            spaeterAbholen(vor - vorlaufS)
+                    // Lead per converter (memory budget by frame size, task Engine 33: tighter for 4K)
+                    let prerollS = w.prerollS
+                    if prerollS > 0, CMTimebaseGetRate(c.videoRenderer.timebase) > 0, let pts = w.nextPTS {
+                        let before = CMTimeSubtract(pts, CMTimebaseGetTime(c.videoRenderer.timebase)).seconds
+                        if before > prerollS {
+                            fetchLater(before - prerollS)
                             break
                         }
                     }
                     guard let sb = w.dequeue() else { break }
-                    // Abstand der PTS zum Takt des Renderers (der Renderer haengt am Synchronizer): positiv = Vorsprung
-                    let laeuft = CMTimebaseGetRate(c.videoRenderer.timebase) > 0
-                    let abstandMs = CMTimeSubtract(sb.presentationTimeStamp, CMTimebaseGetTime(c.videoRenderer.timebase)).seconds * 1000
-                    let dauerMs = sb.duration.isValid && sb.duration.seconds > 0 ? sb.duration.seconds * 1000 : 1000 / 60
+                    // Distance of the PTS to the renderer's clock (the renderer hangs off the synchronizer): positive = lead
+                    let running = CMTimebaseGetRate(c.videoRenderer.timebase) > 0
+                    let intervalMs = CMTimeSubtract(sb.presentationTimeStamp, CMTimebaseGetTime(c.videoRenderer.timebase)).seconds * 1000
+                    let durationMs = sb.duration.isValid && sb.duration.seconds > 0 ? sb.duration.seconds * 1000 : 1000 / 60
                     c.videoRenderer.enqueue(sb)
                     lock.withLock {
                         videoEnqueued += 1
-                        if laeuft, abstandMs.isFinite {
-                            if abstandMs < 0 {
+                        if running, intervalMs.isFinite {
+                            if intervalMs < 0 {
                                 videoLate += 1
-                                videoLateMsSumme -= abstandMs
-                                videoLateMsMax = max(videoLateMsMax, -abstandMs)
-                                if -abstandMs > dauerMs { videoLateDeutlich += 1 }
+                                videoLateMsSum -= intervalMs
+                                videoLateMsMax = max(videoLateMsMax, -intervalMs)
+                                if -intervalMs > durationMs { videoLateSignificant += 1 }
                             } else {
-                                videoVorsprungMsSumme += abstandMs
-                                videoVorsprungMsMin = min(videoVorsprungMsMin, abstandMs)
+                                videoLeadMsSum += intervalMs
+                                videoLeadMsMin = min(videoLeadMsMin, intervalMs)
                             }
                         }
                         noteShown(sb)
@@ -415,8 +418,8 @@ final class Feeder: @unchecked Sendable {
                 }
                 while w.isReadyForMoreMediaData, let sb = pop(video: true) { w.submit(sb) }
                 let finish = lock.withLock { () -> Bool in
-                    guard endOfStream, videoQueue.isEmpty, !wandlerFinished else { return false }
-                    wandlerFinished = true
+                    guard endOfStream, videoQueue.isEmpty, !converterFinished else { return false }
+                    converterFinished = true
                     return true
                 }
                 if finish { w.finish() }
@@ -425,28 +428,28 @@ final class Feeder: @unchecked Sendable {
                     c.videoRenderer.enqueue(sb)
                     lock.withLock { videoEnqueued += 1; noteShown(sb) }
                 }
-                // Renderer will mehr, die Warteschlange ist leer, der Takt laeuft: der Feeder kommt nicht nach (Messwerte;
-                // gezaehlt wird jedes Leerlaufen, nicht jeder Aufruf)
-                let leer = c.videoRenderer.isReadyForMoreMediaData && !lock.withLock({ endOfStream })
+                // Renderer wants more, the queue is empty, the clock runs: the feeder cannot keep up (metrics; every
+                // running empty is counted, not every call)
+                let empty = c.videoRenderer.isReadyForMoreMediaData && !lock.withLock({ endOfStream })
                     && CMTimebaseGetRate(c.videoRenderer.timebase) > 0
-                if leer, !bildLeer { WiedergabeZaehler.geteilt.hunger() }
-                bildLeer = leer
+                if empty, !videoEmpty { PlaybackCounter.shared.starvation() }
+                videoEmpty = empty
             }
         }
         if hasAudio {
             while c.audioRenderer.isReadyForMoreMediaData, let sb = pop(video: false) {
-                // Kommt ein Paket erst nach seiner Zeit an, hat der Renderer bis dahin nichts gespielt (Unterlauf)
-                var spaetMs: Double?
+                // If a packet only arrives after its time, the renderer played nothing until then (underrun)
+                var lateMs: Double?
                 if let tb = c.timebase, CMTimebaseGetRate(tb) > 0 {
-                    let jetzt = CMTimebaseGetTime(tb).seconds, pts = sb.presentationTimeStamp.seconds
-                    if pts.isFinite, jetzt.isFinite, pts < jetzt - 0.005 { spaetMs = (jetzt - pts) * 1000 }
+                    let now = CMTimebaseGetTime(tb).seconds, pts = sb.presentationTimeStamp.seconds
+                    if pts.isFinite, now.isFinite, pts < now - 0.005 { lateMs = (now - pts) * 1000 }
                 }
-                let ende = sb.presentationTimeStamp + sb.duration
+                let end = sb.presentationTimeStamp + sb.duration
                 c.audioRenderer.enqueue(sb)
                 lock.withLock {
                     audioEnqueued += 1
-                    if ende.isValid { audioRendererEnd = max(audioRendererEnd, Nanoseconds.from(seconds: ende.seconds)) }
-                    if let ms = spaetMs {
+                    if end.isValid { audioRendererEnd = max(audioRendererEnd, Nanoseconds.from(seconds: end.seconds)) }
+                    if let ms = lateMs {
                         audioLate += 1
                         audioLateMaxMs = max(audioLateMaxMs, ms)
                         if !audioWasLate { audioUnderruns += 1 }
@@ -459,7 +462,7 @@ final class Feeder: @unchecked Sendable {
         }
         let (eos, vEmpty, aEmpty) = lock.withLock { (endOfStream, videoQueue.isEmpty, audioQueue.isEmpty) }
         if eos {
-            if hasVideo && vEmpty && (c.wandler?.isDrained ?? true) { c.videoRenderer.stopRequestingMediaData() }
+            if hasVideo && vEmpty && (c.converter?.isDrained ?? true) { c.videoRenderer.stopRequestingMediaData() }
             if hasAudio && aEmpty { c.audioRenderer.stopRequestingMediaData() }
         }
     }
@@ -472,7 +475,7 @@ final class Feeder: @unchecked Sendable {
     }
 }
 
-/// Audio-Formate je Spur; AC-3/E-AC-3 brauchen dafuer den ersten Rahmen, deshalb erst beim ersten Paket.
+/// Audio formats per track; AC-3/E-AC-3 need the first frame for that, hence only at the first packet.
 final class AudioFormatCache: @unchecked Sendable {
     private let lock = NSLock()
     private var formats: [UInt64: AudioFormat] = [:]

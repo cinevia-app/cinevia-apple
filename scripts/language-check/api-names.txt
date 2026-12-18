@@ -1,0 +1,2 @@
+# Identifiers of external APIs that the check would take for German words (whole words)
+derRepresentation

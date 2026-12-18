@@ -2,18 +2,18 @@ import CoreMedia
 import Foundation
 import VideoToolbox
 
-/// Welche Videocodecs dieses Geraet dekodiert, einmal bei VideoToolbox nachgefragt (Sitzung anlegen wie
+/// Which video codecs this device decodes, asked of VideoToolbox once (creating a session like
 /// `DecoderProbe.sessionStatus`).
 ///
-/// Stand 08.11.2026: H.264 und HEVC ueberall. MPEG-2 nur auf macOS (Software-Decoder, Spike 3). VC-1 nirgends:
-/// VideoToolbox kennt weder 'vc-1' noch 'WVC1'/'WMV3' (kVTCouldNotFindVideoDecoderErr, -12906, mit und ohne Hardware,
-/// macOS 27); die SDK-Header nennen keinen VC-1-Codectyp.
+/// As of 08.11.2026: H.264 and HEVC everywhere. MPEG-2 only on macOS (software decoder, spike 3). VC-1 nowhere:
+/// VideoToolbox knows neither 'vc-1' nor 'WVC1'/'WMV3' (kVTCouldNotFindVideoDecoderErr, -12906, with and without hardware,
+/// macOS 27); the SDK headers name no VC-1 codec type.
 public enum VideoDecoderSupport {
     public enum Codec: String, CaseIterable, Sendable {
         case hevc, h264, mpeg2, vc1
     }
 
-    /// Ergebnis der Nachfrage, je Prozess einmal
+    /// Result of the query, once per process
     public static let available: Set<Codec> = {
         var s: Set<Codec> = [.hevc, .h264]
         if probe(kCMVideoCodecType_MPEG2Video) { s.insert(.mpeg2) }
@@ -21,29 +21,29 @@ public enum VideoDecoderSupport {
         return s
     }()
 
-    /// 'vc-1' (ISO/IEC 14496-15 bzw. SMPTE RP 2025); CoreMedia hat dafuer keine Konstante
+    /// 'vc-1' (ISO/IEC 14496-15 or SMPTE RP 2025); CoreMedia has no constant for it
     static let vc1: CMVideoCodecType = 0x7663_2D31
 
-    /// H.264 und HEVC gibt es immer (Grundausstattung jedes Geraets): ohne Probe, damit Oeffnen nie auf sie wartet
-    public static func isAvailable(_ c: Codec) -> Bool { immer.contains(c) || available.contains(c) }
-    private static let immer: Set<Codec> = [.hevc, .h264]
+    /// H.264 and HEVC are always there (baseline of every device): without a probe, so that opening never waits for them
+    public static func isAvailable(_ c: Codec) -> Bool { always.contains(c) || available.contains(c) }
+    private static let always: Set<Codec> = [.hevc, .h264]
 
-    /// `available` legt beim ersten Mal je Prozess Decoder-Sitzungen an; VideoToolbox baut dabei seine Decoder-Liste
-    /// (im VM ueber die Paravirtualisierung: rund 30 s in `IOServiceOpen`, sample in docs/engine-nebenlaeufigkeit.md).
-    /// Das soll nie auf dem Hauptthread geschehen: die Engine waermt beim Anlegen vor und fragt beim Oeffnen abseits.
-    public static func vorwaermen() {
+    /// `available` creates decoder sessions once per process the first time; VideoToolbox builds its decoder list then
+    /// (in the VM via paravirtualization: about 30 s in `IOServiceOpen`, sample in docs/engine-concurrency.md).
+    /// That must never happen on the main thread: the engine warms up at creation and queries off-thread when opening.
+    public static func prewarm() {
         Task.detached(priority: .utility) { _ = available }
     }
 
-    /// Wie `isAvailable`, aber abseits des Aufrufers (Hauptthread wartet nicht auf die erste Probe)
-    /// (H.264 und HEVC sofort: sonst wartete jedes Oeffnen im VM 30 s auf die Probe, UmgewandeltTests und
-    /// TonAusTestbetriebTests liefen mit 4 s Frist ins Leere)
-    public static func isAvailableAbseits(_ c: Codec) async -> Bool {
-        if immer.contains(c) { return true }
+    /// Like `isAvailable`, but off the caller (the main thread does not wait for the first probe)
+    /// (H.264 and HEVC immediately: otherwise every open in the VM waited 30 s for the probe, UmgewandeltTests and
+    /// TonAusTestbetriebTests ran into their 4 s deadline)
+    public static func isAvailableOffMain(_ c: Codec) async -> Bool {
+        if always.contains(c) { return true }
         return await Task.detached(priority: .userInitiated) { available.contains(c) }.value
     }
 
-    /// Codec einer Spur: Matroska-CodecID, TS-Stream-Typ (als CodecID) oder bei VfW die FourCC aus dem BITMAPINFOHEADER.
+    /// Codec of a track: Matroska CodecID, TS stream type (as CodecID) or, for VfW, the FourCC from the BITMAPINFOHEADER.
     public static func codec(of t: MediaTrack) -> Codec? {
         switch t.codecID {
         case "V_MPEGH/ISO/HEVC": return .hevc
@@ -56,7 +56,7 @@ public enum VideoDecoderSupport {
         }
     }
 
-    /// FourCC aus dem BITMAPINFOHEADER (biCompression, Byte 16-19) einer VfW-Spur
+    /// FourCC from the BITMAPINFOHEADER (biCompression, bytes 16-19) of a VfW track
     public static func fourCC(_ t: MediaTrack) -> String? {
         guard t.codecID == "V_MS/VFW/FOURCC", let cp = t.codecPrivate, cp.count >= 20 else { return nil }
         let b = [UInt8](cp[cp.startIndex + 16..<cp.startIndex + 20])
@@ -64,7 +64,7 @@ public enum VideoDecoderSupport {
         return String(bytes: b, encoding: .ascii)
     }
 
-    /// Anzeigename: "VC-1", "VfW XVID", "H.264", …
+    /// Display name: "VC-1", "VfW XVID", "H.264", …
     public static func name(_ t: MediaTrack) -> String? {
         switch codec(of: t) {
         case .hevc: "HEVC"

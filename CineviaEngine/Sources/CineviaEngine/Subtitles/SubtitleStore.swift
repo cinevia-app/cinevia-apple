@@ -1,6 +1,6 @@
 import Foundation
 
-/// Ein Text-Untertitel mit absoluter Zeit auf der Zeitachse des Mediums.
+/// A text subtitle with absolute time on the media's timeline.
 public struct SubtitleCue: Sendable, Equatable {
     public var start: Nanoseconds
     public var end: Nanoseconds
@@ -8,13 +8,13 @@ public struct SubtitleCue: Sendable, Equatable {
 }
 
 public enum SubtitleText {
-    /// Codecs, deren Inhalt als Text angezeigt wird
+    /// Codecs whose content is shown as text
     public static func isText(_ codecID: String) -> Bool { codecID == "S_TEXT/UTF8" }
-    /// Bild-Untertitel, die die Engine selbst dekodiert (PGS, VobSub)
+    /// Bitmap subtitles that the engine decodes itself (PGS, VobSub)
     public static func isBitmap(_ codecID: String) -> Bool { codecID == "S_HDMV/PGS" || codecID == "S_VOBSUB" }
 
-    /// Matroska S_TEXT/UTF8 (SRT): reiner Text, einfache Auszeichnung (<i>, <b>, <font …>) wird entfernt.
-    /// Ohne BlockDuration gilt der Untertitel 5 s.
+    /// Matroska S_TEXT/UTF8 (SRT): plain text, simple markup (<i>, <b>, <font …>) is removed.
+    /// Without BlockDuration the subtitle lasts 5 s.
     public static func cue(from p: MediaPacket) -> SubtitleCue? {
         guard let raw = p.frames.first, let s = String(data: raw, encoding: .utf8) else { return nil }
         let text = clean(s)
@@ -25,14 +25,14 @@ public enum SubtitleText {
     static func clean(_ s: String) -> String {
         var out = s.replacingOccurrences(of: "\r\n", with: "\n")
         out = out.replacingOccurrences(of: #"<[^>]*>"#, with: "", options: .regularExpression)
-        out = out.replacingOccurrences(of: #"\{\\[^}]*\}"#, with: "", options: .regularExpression) // ASS-Overrides in SRT
+        out = out.replacingOccurrences(of: #"\{\\[^}]*\}"#, with: "", options: .regularExpression) // ASS overrides in SRT
         return out.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 }
 
-/// Sammelt Untertitel waehrend des Lesens. Der Feeder liest ~2 s vor dem Takt, die Cues liegen also
-/// rechtzeitig bereit. Text-Cues bleiben fuer die ganze Sitzung (klein; nach dem Zurueckspulen sofort da),
-/// PGS-Bildsaetze nur in einem Fenster um die Lesestelle (Bitmaps sind gross).
+/// Collects subtitles while reading. The feeder reads ~2 s ahead of the clock, so the cues are
+/// ready in time. Text cues stay for the whole session (small; available immediately after rewinding),
+/// PGS display sets only in a window around the read position (bitmaps are large).
 public final class SubtitleStore: @unchecked Sendable {
     private let lock = NSLock()
     private var cues: [UInt64: [SubtitleCue]] = [:]
@@ -42,7 +42,7 @@ public final class SubtitleStore: @unchecked Sendable {
     private var pgsErrors = 0
     private var pgsDecoded = 0
 
-    /// PGS-Bildsaetze, die weiter als so viel hinter dem neuesten liegen, werden verworfen
+    /// PGS display sets lying more than this behind the newest one are discarded
     static let pgsWindow: Nanoseconds = 30_000_000_000
 
     public init() {}
@@ -86,14 +86,14 @@ public final class SubtitleStore: @unchecked Sendable {
         }
     }
 
-    /// Nach dem Spulen: PGS-Zustand (Paletten, Objekte der Epoche) gilt nicht mehr.
+    /// After seeking: the PGS state (palettes, objects of the epoch) is no longer valid.
     func resetDecoders() { lock.withLock { decoders = [:] } }
 
     public func reset() {
         lock.withLock { cues = [:]; pgs = [:]; decoders = [:]; pgsErrors = 0; pgsDecoded = 0 }
     }
 
-    /// Alle zur Zeit sichtbaren Text-Cues einer Spur, zeilenweise verbunden.
+    /// All text cues of a track visible at the time, joined line by line.
     public func text(at time: Nanoseconds, track: UInt64) -> String? {
         lock.withLock {
             guard let list = cues[track] else { return nil }
@@ -102,7 +102,7 @@ public final class SubtitleStore: @unchecked Sendable {
         }
     }
 
-    /// Der zur Zeit gueltige PGS-Bildsatz (der letzte mit time <= t; ein leerer loescht).
+    /// The PGS display set valid at the time (the last one with time <= t; an empty one clears).
     public func pgsDisplaySet(at time: Nanoseconds, track: UInt64) -> PGSDisplaySet? {
         lock.withLock { pgs[track]?.last { $0.time <= time } }
     }

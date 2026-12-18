@@ -1,7 +1,7 @@
 import Foundation
 
-/// Huffman-Baum aus einer Tabelle von Anhang D.5. Knoten paarweise; Eintrag > 0 ist der Folgeknoten,
-/// < 0 ein Blatt mit Wert `~e - 256`, 0 ein ungueltiger Code.
+/// Huffman tree from a table of annex D.5. Nodes in pairs; an entry > 0 is the next node,
+/// < 0 a leaf with value `~e - 256`, 0 an invalid code.
 final class DTSHuffman: Sendable {
     let nodes: [Int32]
 
@@ -26,7 +26,7 @@ final class DTSHuffman: Sendable {
         nodes = n
     }
 
-    /// nil bei ungueltigem Code
+    /// nil for an invalid code
     @inline(__always) func decode(_ r: inout DTSBits) -> Int? {
         var node = 0
         while true {
@@ -44,7 +44,7 @@ final class DTSHuffman: Sendable {
     static let tmode = named(["A4", "B4", "C4", "D4"])
     static let scales = named(["SA129", "SB129", "SC129", "SD129", "SE129"])
     static let abits = named(["A12", "B12", "C12", "D12", "E12"])
-    /// Index ABITS - 1 (1...10), dann SEL
+    /// Index ABITS - 1 (1...10), then SEL
     static let audio: [[DTSHuffman]] = [
         named(["A3"]), named(["A5", "B5", "C5"]), named(["A7", "B7", "C7"]), named(["A9", "B9", "C9"]),
         named(["A13", "B13", "C13"]),
@@ -56,12 +56,12 @@ final class DTSHuffman: Sendable {
     ]
 }
 
-/// Die beiden VQ-Tabellen aus D.10, die die oeffentliche Norm nicht abdruckt. Ohne sie dekodiert der
-/// Decoder ADPCM-Subbaender ohne Praediktion und laesst die Hochfrequenz-VQ-Subbaender stumm.
+/// The two VQ tables from D.10 that the public standard does not print. Without them the
+/// decoder decodes ADPCM subbands without prediction and leaves the high-frequency VQ subbands silent.
 public struct DTSCodebooks: Sendable {
-    /// D.10.1: 4096 Vektoren zu 4 Praediktionskoeffizienten (bereits als Gleitkommazahl)
+    /// D.10.1: 4096 vectors of 4 prediction coefficients (already as floating point)
     public var adpcm: [Float]?
-    /// D.10.2: 1024 Vektoren zu 32 Abtastwerten (bereits als Gleitkommazahl, vor dem Skalenfaktor)
+    /// D.10.2: 1024 vectors of 32 samples (already as floating point, before the scale factor)
     public var highFrequency: [Float]?
 
     public init(adpcm: [Float]? = nil, highFrequency: [Float]? = nil) {
@@ -76,21 +76,21 @@ public enum DTSDecodeError: Error, Equatable {
     case truncated
 }
 
-/// DTS Coherent Acoustics Core (ETSI TS 102 114, Abschnitt 5 und Anhang C), bis 5.1 bei 48 kHz.
-/// Erweiterungen (XCH, X96, XLL/DTS-HD) werden uebersprungen. Ausgabe: Float32 verschraenkt in der Reihenfolge
-/// der CoreAudio-Kanalbitmap (L R C LFE Ls Rs Cs), Wertebereich etwa -1...1.
+/// DTS Coherent Acoustics core (ETSI TS 102 114, section 5 and annex C), up to 5.1 at 48 kHz.
+/// Extensions (XCH, X96, XLL/DTS-HD) are skipped. Output: Float32 interleaved in the order
+/// of the CoreAudio channel bitmap (L R C LFE Ls Rs Cs), value range about -1...1.
 public final class DTSCoreDecoder {
     public struct Statistics: Sendable, Equatable {
         public var frames = 0
         public var samples = 0
         public var dsyncErrors = 0
-        /// Blockcodes ausserhalb des Wertebereichs (Stufen^4); gelesen wird trotzdem weiter
+        /// Block codes outside the value range (levels^4); reading continues anyway
         public var blockCodeErrors = 0
         public var invalidFrames = 0
-        /// Subbaender mit ADPCM, deren Koeffizienten fehlten (ohne Praediktion dekodiert)
+        /// Subbands with ADPCM whose coefficients were missing (decoded without prediction)
         public var adpcmWithoutTable = 0
         public var adpcmSubbands = 0
-        /// Hochfrequenz-VQ-Subbaender, die ohne Tabelle stumm blieben
+        /// High-frequency VQ subbands that stayed silent without a table
         public var hfvqWithoutTable = 0
         public var hfvqSubbands = 0
         public var decodeNanoseconds: UInt64 = 0
@@ -101,25 +101,25 @@ public final class DTSCoreDecoder {
 
     public private(set) var statistics = Statistics()
     public private(set) var header: DTSFrameHeader?
-    /// Letzter Fehler (Diagnose)
+    /// Last error (diagnostics)
     public private(set) var lastError: String?
     let codebooks: DTSCodebooks
-    /// Ohne ADPCM-Tabelle den Praediktor aus der Vorgeschichte schaetzen (sonst nur das Restsignal)
+    /// Without the ADPCM table, estimate the predictor from the history (otherwise only the residual signal)
     let estimatePredictor: Bool
-    /// Vollstaendig nach Norm nur mit beiden VQ-Tabellen
+    /// Fully standard-compliant only with both VQ tables
     public var hasAllTables: Bool { codebooks.adpcm != nil && codebooks.highFrequency != nil }
 
-    // Zustand je Hauptkanal (bis 5)
+    // State per main channel (up to 5)
     static let maxPrimary = 5
-    static let subbandStride = 4 + 32      // 4 Werte Vorgeschichte, bis 32 Subband-Abtastwerte je Teilrahmen
+    static let subbandStride = 4 + 32      // 4 values of history, up to 32 subband samples per subframe
     private var subbands: [Float]          // [ch][sb][stride]
     private var qmfX: [Float]              // [ch][512]
     private var longHistory = [Float](repeating: 0, count: maxPrimary * 32 * historyLength)
     private var qmfZ: [Float]              // [ch][64]
     private var lfeHistory = [Float](repeating: 0, count: 8)
-    private var pcm: [Float] = []          // [ch][samples] planar fuer einen Rahmen
+    private var pcm: [Float] = []          // [ch][samples] planar for one frame
 
-    // Seiteninformation je Teilrahmen
+    // Side information per subframe
     private var nSUBS = [Int](repeating: 0, count: maxPrimary)
     private var nVQSUB = [Int](repeating: 0, count: maxPrimary)
     private var joinx = [Int](repeating: 0, count: maxPrimary)
@@ -136,25 +136,25 @@ public final class DTSCoreDecoder {
     private var scale1 = [Float](repeating: 0, count: maxPrimary * 32)
     private var joinScale = [Float](repeating: 0, count: maxPrimary * 32)
 
-    /// Geschaetzter Praediktor gedaempft (a_k * gamma^k) und die Vorhersage begrenzt auf faktor * groesster Betrag der
-    /// Vorgeschichte. Ungedaempft schaukelte er sich in lauten Szenen auf (Blade Runner 1:40:00: Spitze 3,8 statt 0,95,
-    /// 28 344 Werte ueber Vollaussteuerung, hoerbar als Knacken); gamma 0,9 und faktor 0,5: keine Uebersteuerung, SNR
-    /// 3 bis 5 dB besser (docs/spike-8-dts.md). Messung: DTS_DAEMPFUNG=<gamma>, DTS_BEGRENZUNG=<faktor> (0 = aus).
-    let daempfung: Double
-    let begrenzung: Float
+    /// Estimated predictor damped (a_k * gamma^k) and the prediction limited to factor * the largest magnitude of the
+    /// history. Undamped it built up in loud scenes (Blade Runner 1:40:00: peak 3.8 instead of 0.95,
+    /// 28 344 values above full scale, audible as crackling); gamma 0.9 and factor 0.5: no clipping, SNR
+    /// 3 to 5 dB better (docs/spike-8-dts.md). Measurement: DTS_ATTENUATION=<gamma>, DTS_LIMITING=<faktor> (0 = off).
+    let attenuation: Double
+    let clipLimit: Float
 
     public init(codebooks: DTSCodebooks = DTSCodebooks(), estimatePredictor: Bool = true) {
         self.codebooks = codebooks
         self.estimatePredictor = estimatePredictor
         let env = ProcessInfo.processInfo.environment
-        daempfung = env["DTS_DAEMPFUNG"].flatMap(Double.init) ?? 0.9
-        begrenzung = env["DTS_BEGRENZUNG"].flatMap(Float.init) ?? 0.5
+        attenuation = env["DTS_ATTENUATION"].flatMap(Double.init) ?? 0.9
+        clipLimit = env["DTS_LIMITING"].flatMap(Float.init) ?? 0.5
         subbands = [Float](repeating: 0, count: Self.maxPrimary * 32 * Self.subbandStride)
         qmfX = [Float](repeating: 0, count: Self.maxPrimary * 512)
         qmfZ = [Float](repeating: 0, count: Self.maxPrimary * 64)
     }
 
-    /// Ausgabekanaele in Bitmap-Reihenfolge fuer einen Kopf
+    /// Output channels in bitmap order for a header
     public static func outputChannels(_ h: DTSFrameHeader) -> [Int]? {
         guard h.amode < DTSFrameHeader.layouts.count else { return nil }
         var ch = DTSFrameHeader.layouts[h.amode].map(\.rawValue)
@@ -162,7 +162,7 @@ public final class DTSCoreDecoder {
         return ch.sorted()
     }
 
-    /// CoreAudio-Kanalbitmap (kAudioChannelBit_*) der Ausgabe
+    /// CoreAudio channel bitmap (kAudioChannelBit_*) of the output
     public static func channelBitmap(_ h: DTSFrameHeader) -> UInt32 {
         (outputChannels(h) ?? []).reduce(0) { $0 | 1 << UInt32($1) }
     }
@@ -175,8 +175,8 @@ public final class DTSCoreDecoder {
         for i in longHistory.indices { longHistory[i] = 0 }
     }
 
-    /// Dekodiert alle Core-Rahmen eines Pakets und haengt die Abtastwerte verschraenkt an `out` an.
-    /// Teilstroeme der DTS-HD-Erweiterung (Sync 0x64582025) werden uebersprungen. Ergebnis: Abtastzeitpunkte.
+    /// Decodes all core frames of a packet and appends the samples interleaved to `out`.
+    /// Substreams of the DTS-HD extension (sync 0x64582025) are skipped. Result: sample instants.
     @discardableResult
     public func decode(_ data: Data, into out: inout [Float]) -> Int {
         let t0 = DispatchTime.now().uptimeNanoseconds
@@ -198,7 +198,7 @@ public final class DTSCoreDecoder {
                     total += try decodeFrame(h, p + i, count: size, into: &out)
                 } catch {
                     statistics.invalidFrames += 1
-                    lastError = "Rahmen \(statistics.frames + statistics.invalidFrames) bei Byte \(i): \(error)"
+                    lastError = "Frame \(statistics.frames + statistics.invalidFrames) at byte \(i): \(error)"
                 }
                 i += max(size, 1)
             }
@@ -206,7 +206,7 @@ public final class DTSCoreDecoder {
         }
     }
 
-    // MARK: - Rahmen
+    // MARK: - Frame
 
     private func decodeFrame(_ h: DTSFrameHeader, _ p: UnsafePointer<UInt8>, count: Int, into out: inout [Float]) throws -> Int {
         guard let layout = h.primaryChannels, h.amode < DTSFrameHeader.layouts.count else {
@@ -232,7 +232,7 @@ public final class DTSCoreDecoder {
         for ch in 0..<nPCHS { for n in 10..<26 { sel[ch * 26 + n] = 0 } }
         for ch in 0..<nPCHS { for n in 0..<10 { adj[ch * 10 + n] = 1 } }
         let adjTable: [Float] = [1.0, 1.125, 1.25, 1.4375]
-        let huffmanSel = [1, 3, 3, 3, 3, 7, 7, 7, 7, 7]  // SEL kleiner als dieser Wert: Huffman
+        let huffmanSel = [1, 3, 3, 3, 3, 7, 7, 7, 7, 7]  // SEL smaller than this value: Huffman
         for n in 0..<10 {
             for ch in 0..<nPCHS where sel[ch * 26 + n] < huffmanSel[n] {
                 adj[ch * 10 + n] = adjTable[r.read(2)]
@@ -240,7 +240,7 @@ public final class DTSCoreDecoder {
         }
         if h.crcPresent { _ = r.read(16) }
         for ch in 0..<nPCHS {
-            guard shuff[ch] != 7, bhuff[ch] != 7, nSUBS[ch] <= 32 else { throw DTSDecodeError.invalidCode("Kopf") }
+            guard shuff[ch] != 7, bhuff[ch] != 7, nSUBS[ch] <= 32 else { throw DTSDecodeError.invalidCode("header") }
             if joinx[ch] > 0, joinx[ch] - 1 >= ch { throw DTSDecodeError.invalidCode("JOINX") }
         }
 
@@ -262,7 +262,7 @@ public final class DTSCoreDecoder {
         }
         if r.overrun { throw DTSDecodeError.truncated }
 
-        // Verschraenken in Bitmap-Reihenfolge
+        // Interleave in bitmap order
         let streamOrder = DTSFrameHeader.layouts[h.amode].map(\.rawValue) + (h.hasLFE ? [DTSChannel.lfe.rawValue] : [])
         let plane = channels.map { c in streamOrder.firstIndex(of: c)! }
         let base = out.count
@@ -284,7 +284,7 @@ public final class DTSCoreDecoder {
         return written
     }
 
-    // MARK: - Teilrahmen (5.5, 5.6)
+    // MARK: - Subframe (5.5, 5.6)
 
     private func decodeSubframe(_ h: DTSFrameHeader, _ r: inout DTSBits, nPCHS: Int, primary: Int, offset: Int,
                                 frameSamples: Int) throws -> Int {
@@ -364,13 +364,13 @@ public final class DTSCoreDecoder {
                 joinScale[ch * 32 + n] = DTSTables.joint[max(0, min(idx, 128))]
             }
         }
-        if h.dynamicRange { _ = r.read(8) }  // RANGE: Dynamikkompression wird nicht angewandt
+        if h.dynamicRange { _ = r.read(8) }  // RANGE: dynamic range compression is not applied
         if h.crcPresent { _ = r.read(16) }
 
         let samples = nSSC * 8
         guard offset + samples * 32 <= frameSamples else { throw DTSDecodeError.truncated }
 
-        // Hochfrequenz-VQ (5.6)
+        // High-frequency VQ (5.6)
         try subbands.withUnsafeMutableBufferPointer { sb in
             for ch in 0..<nPCHS where nVQSUB[ch] < nSUBS[ch] {
                 for n in nVQSUB[ch]..<nSUBS[ch] {
@@ -407,24 +407,24 @@ public final class DTSCoreDecoder {
         for ssf in 0..<nSSC {
             for ch in 0..<nPCHS {
                 for n in 0..<min(nVQSUB[ch], nSUBS[ch]) {
-                    let ab = abits[ch * 32 + n]
-                    if ab == 0 {
+                    let fromPoint = abits[ch * 32 + n]
+                    if fromPoint == 0 {
                         for m in 0..<8 { q[m] = 0 }
                     } else {
-                        let s = sel[ch * 26 + ab - 1]
-                        if ab <= 10 && s < nfeSel[ab - 1] {
-                            let book = DTSHuffman.audio[ab - 1]
+                        let s = sel[ch * 26 + fromPoint - 1]
+                        if fromPoint <= 10 && s < nfeSel[fromPoint - 1] {
+                            let book = DTSHuffman.audio[fromPoint - 1]
                             guard s < book.count else { throw DTSDecodeError.invalidCode("SEL") }
                             for m in 0..<8 {
                                 guard let v = book[s].decode(&r) else { throw DTSDecodeError.invalidCode("AUDIO") }
                                 q[m] = v
                             }
                             statistics.huffmanBands += 1
-                        } else if ab <= 7 {
-                            // Blockcode: 4 Werte je Code (C.3.2, Rechenweg statt Tabelle)
-                            let levels = blockLevels[ab - 1], off = (levels - 1) / 2
+                        } else if fromPoint <= 7 {
+                            // Block code: 4 values per code (C.3.2, computation instead of a table)
+                            let levels = blockLevels[fromPoint - 1], off = (levels - 1) / 2
                             for blk in 0..<2 {
-                                var code = r.read(blockBits[ab - 1])
+                                var code = r.read(blockBits[fromPoint - 1])
                                 for e in 0..<4 {
                                     q[blk * 4 + e] = code % levels - off
                                     code /= levels
@@ -433,14 +433,14 @@ public final class DTSCoreDecoder {
                             }
                             statistics.blockBands += 1
                         } else {
-                            for m in 0..<8 { q[m] = r.signed(ab - 3) }
+                            for m in 0..<8 { q[m] = r.signed(fromPoint - 3) }
                             statistics.plainBands += 1
                         }
                     }
-                    let step = Float(steps[ab]) / 4_194_304
+                    let step = Float(steps[fromPoint]) / 4_194_304
                     let t = tmode[ch * 32 + n]
                     var scale = step * ((t == 0 || ssf < t) ? scale0[ch * 32 + n] : scale1[ch * 32 + n])
-                    if ab >= 1 && ab <= 10 { scale *= adj[ch * 10 + ab - 1] }
+                    if fromPoint >= 1 && fromPoint <= 10 { scale *= adj[ch * 10 + fromPoint - 1] }
                     let base = (ch * 32 + n) * stride + 4 + ssf * 8
                     for m in 0..<8 { subbands[base + m] = scale * Float(q[m]) }
                     if pmode[ch * 32 + n] { inverseADPCM(ch: ch, n: n, at: base, subsubframe: ssf) }
@@ -452,7 +452,7 @@ public final class DTSCoreDecoder {
         }
         if r.overrun { throw DTSDecodeError.truncated }
 
-        // Joint Intensity (C.3.4) und Summe/Differenz (C.3.5)
+        // Joint intensity (C.3.4) and sum/difference (C.3.5)
         var activeBands = Array(nSUBS.prefix(nPCHS))
         for ch in 0..<nPCHS where joinx[ch] > 0 {
             let src = joinx[ch] - 1
@@ -480,17 +480,17 @@ public final class DTSCoreDecoder {
         if h.frontSumDifference || h.amode == 3 { sumDiff(.l, .r) }
         if h.surroundSumDifference { sumDiff(.ls, .rs) }
 
-        // QMF-Synthese (C.3.6) je Hauptkanal
+        // QMF synthesis (C.3.6) per main channel
         let coeff = h.perfectReconstruction ? DTSTables.qmfPerfect : DTSTables.qmfLossy
         for ch in 0..<primary {
             synthesize(ch: ch, bands: activeBands[ch], samples: samples, coeff: coeff,
                        out: ch * frameSamples + offset)
         }
-        // LFE-Interpolation (C.3.7)
+        // LFE interpolation (C.3.7)
         if h.hasLFE {
             interpolateLFE(lfe, factor: h.lff == 1 ? 128 : 64, out: primary * frameSamples + offset)
         }
-        // Vorgeschichte fuer ADPCM: letzte 4 Werte jedes Subbands, fuer die Schaetzung die letzten 64
+        // History for ADPCM: last 4 values of each subband, for the estimation the last 64
         let hl = Self.historyLength
         for ch in 0..<nPCHS {
             for n in 0..<32 {
@@ -522,16 +522,16 @@ public final class DTSCoreDecoder {
             statistics.adpcmWithoutTable += 1
             guard estimatePredictor else { return }
             (c0, c1, c2, c3) = estimatedPredictor(ch: ch, n: n, base: base, subsubframe: ssf)
-            if begrenzung > 0 {
+            if clipLimit > 0 {
                 let hl = Self.historyLength, h0 = (ch * 32 + n) * hl
-                var grenze: Float = 0
-                for k in 0..<hl { grenze = max(grenze, abs(longHistory[h0 + k])) }
-                for k in (base - ssf * 8)..<base { grenze = max(grenze, abs(subbands[k])) }
-                grenze *= begrenzung
+                var limit: Float = 0
+                for k in 0..<hl { limit = max(limit, abs(longHistory[h0 + k])) }
+                for k in (base - ssf * 8)..<base { limit = max(limit, abs(subbands[k])) }
+                limit *= clipLimit
                 for m in 0..<8 {
                     let i = base + m
                     let p = c0 * subbands[i - 1] + c1 * subbands[i - 2] + c2 * subbands[i - 3] + c3 * subbands[i - 4]
-                    subbands[i] += min(max(p, -grenze), grenze)
+                    subbands[i] += min(max(p, -limit), limit)
                 }
                 return
             }
@@ -542,9 +542,9 @@ public final class DTSCoreDecoder {
         }
     }
 
-    /// Ersatz fuer die fehlende Tabelle D.10.1: Praediktor 4. Ordnung rueckwaerts geschaetzt aus den letzten
-    /// rekonstruierten Werten des Subbands (Autokorrelation, Levinson-Durbin; damit immer stabil).
-    /// 32 Werte (21 ms bei 48 kHz) waren am besten; 16/64/128/256 lagen 0,4 bis 5 dB schlechter
+    /// Substitute for the missing table D.10.1: 4th-order predictor estimated backwards from the last
+    /// reconstructed values of the subband (autocorrelation, Levinson-Durbin; therefore always stable).
+    /// 32 values (21 ms at 48 kHz) worked best; 16/64/128/256 were 0.4 to 5 dB worse
     static let historyLength = 32
 
     private func estimatedPredictor(ch: Int, n: Int, base: Int, subsubframe ssf: Int) -> (Float, Float, Float, Float) {
@@ -552,9 +552,9 @@ public final class DTSCoreDecoder {
         let current = ssf * 8
         var w = [Double](repeating: 0, count: hl)
         let h0 = (ch * 32 + n) * hl
-        // die juengsten hl Werte: Ende der Langzeit-Vorgeschichte, dann der bisherige Teilrahmen
+        // the most recent hl values: end of the long-term history, then the current subframe so far
         for i in 0..<hl {
-            let k = i - (hl - current)  // Index im aktuellen Teilrahmen, negativ = Vorgeschichte
+            let k = i - (hl - current)  // index in the current subframe, negative = history
             w[i] = k >= 0 ? Double(subbands[base - current + k]) : Double(longHistory[h0 + hl + k])
         }
         var r = [Double](repeating: 0, count: 5)
@@ -566,7 +566,7 @@ public final class DTSCoreDecoder {
         guard r[0] > 1e-12 else { return (0, 0, 0, 0) }
         r[0] *= 1.0001
         for lag in 1...4 { r[lag] *= exp(-0.5 * pow(0.02 * Double(lag), 2)) }
-        // Levinson-Durbin, Vorhersage x[n] = sum a[k] x[n-k]
+        // Levinson-Durbin, prediction x[n] = sum a[k] x[n-k]
         var a = [Double](repeating: 0, count: 5)
         var err = r[0]
         for i in 1...4 {
@@ -580,7 +580,7 @@ public final class DTSCoreDecoder {
             a = na
             err *= 1 - k * k
         }
-        if daempfung != 1 { for k in 1...4 { a[k] *= pow(daempfung, Double(k)) } }
+        if attenuation != 1 { for k in 1...4 { a[k] *= pow(attenuation, Double(k)) } }
         return (Float(a[1]), Float(a[2]), Float(a[3]), Float(a[4]))
     }
 
@@ -632,7 +632,7 @@ public final class DTSCoreDecoder {
                                         z[i] = s0; z[32 + i] = s1
                                     }
                                     let o = pcmBuf.baseAddress! + out + t * 32
-                                    // Vollaussteuerung nicht ueberschreiten (die Ausgabe schnitte sonst hart ab)
+                                    // Do not exceed full scale (the output would otherwise clip hard)
                                     for i in 0..<32 { o[i] = min(max(z[i] * Self.qmfScale, -1), 1) }
                                     (x + 32).update(from: x, count: 480)
                                     for i in 0..<32 { z[i] = z[32 + i]; z[32 + i] = 0 }
@@ -645,10 +645,10 @@ public final class DTSCoreDecoder {
         }
     }
 
-    /// PCM-Bereich des Cores: 24 Bit
+    /// PCM range of the core: 24 bits
     static let outputScale: Float = 1.0 / 8_388_608
-    /// Ausgabefaktor der Filterbank ("rScale" in C.3.6, dort offen gelassen): 128 * Wurzel 2, gemessen gegen
-    /// die Referenzdekodierung (Verstaerkung genau 1/(128 * Wurzel 2) ohne ihn), dann auf 24 Bit normiert
+    /// Output factor of the filter bank ("rScale" in C.3.6, left open there): 128 * square root of 2, measured against
+    /// the reference decoding (gain exactly 1/(128 * square root of 2) without it), then normalized to 24 bits
     static let qmfScale: Float = Float(128 * 2.0.squareRoot()) / 8_388_608
 
     // MARK: - LFE (C.3.7)
@@ -656,7 +656,7 @@ public final class DTSCoreDecoder {
     private func interpolateLFE(_ lfe: [Float], factor: Int, out: Int) {
         let taps = 512 / factor
         let coeff = factor == 128 ? DTSTables.lfe128 : DTSTables.lfe64
-        // Vorgeschichte (die letzten taps-1 Werte) plus aktuelle Werte
+        // History (the last taps-1 values) plus current values
         let hist = Array(lfeHistory.suffix(taps - 1)) + lfe
         var o = out
         for d in 0..<lfe.count {

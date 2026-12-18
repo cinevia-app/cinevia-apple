@@ -1,39 +1,39 @@
 import DTSCore
 import Foundation
 
-/// MPEG-2 Program Stream (ISO/IEC 13818-1, Abschnitt 2.5), wie in DVD-VOBs: Packs mit Pack-Header (0xBA),
-/// darin PES-Pakete. DVD-Besonderheiten: Private Stream 1 (0xBD) traegt im ersten Nutzbyte die Teilstrom-Nummer
-/// (0x80-0x87 AC-3, 0x88-0x8F DTS, 0xA0-0xA7 LPCM, 0x20-0x3F Untertitel/VobSub), Private Stream 2 (0xBF) die
-/// NAV-Packs (PCI mit `vobu_s_ptm`).
+/// MPEG-2 program stream (ISO/IEC 13818-1, section 2.5), as in DVD VOBs: packs with a pack header (0xBA),
+/// containing PES packets. DVD specifics: private stream 1 (0xBD) carries the substream number in its first payload byte
+/// (0x80-0x87 AC-3, 0x88-0x8F DTS, 0xA0-0xA7 LPCM, 0x20-0x3F subtitles/VobSub), private stream 2 (0xBF) the
+/// NAV packs (PCI with `vobu_s_ptm`).
 ///
-/// Anders als im TS (ein PES je Bild) zerschneiden die 2048-Byte-Packs Bilder und Audio-Rahmen. Der Demuxer setzt
-/// die Elementarstroeme deshalb wieder zusammen: Video an den Bild-Startcodes, AC-3/DTS an den Syncwoertern,
-/// Untertitel nach der SPU-Laenge. Ein PTS gilt nach der Norm fuer die erste Einheit, die im PES beginnt.
+/// Unlike in TS (one PES per frame) the 2048-byte packs cut through frames and audio frames. So the demuxer reassembles
+/// the elementary streams: video at the picture start codes, AC-3/DTS at the sync words,
+/// subtitles by the SPU length. Per the standard a PTS applies to the first unit that starts in the PES.
 ///
-/// Auf DVDs traegt meist nur das erste Bild einer GOP einen PTS. Die anderen Bilder bekommen ihren Zeitpunkt aus
-/// `temporal_reference` (Anzeigereihenfolge in der GOP) und dem Bildabstand bis zur naechsten GOP.
-/// NTSC-Film mit Soft-Telecine (29,97 im Kopf, 23,976 progressive Bilder mit `repeat_first_field` im 3:2-Takt) erkennt
-/// die Probe und spielt ihn als 24p (`softTelecine`). Andere wiederholte Halbbilder zaehlen einzeln.
+/// On DVDs usually only the first picture of a GOP carries a PTS. The other pictures get their time from
+/// `temporal_reference` (display order in the GOP) and the picture interval up to the next GOP.
+/// NTSC film with soft telecine (29.97 in the header, 23.976 progressive frames with `repeat_first_field` in a 3:2 cadence) is detected
+/// by the probe and played as 24p (`softTelecine`). Other repeated fields count individually.
 ///
-/// Zeitleiste: `segments` (bei DVDs die Zellen der PGC) liegen hintereinander; ein Zeitstempel im Segment wird
-/// als `time + (PTS - firstPTS)` gerechnet. `firstPTS` ist der `vobu_s_ptm` des ersten NAV-Packs im Segment.
+/// Timeline: `segments` (for DVDs the cells of the PGC) lie one after another; a timestamp in a segment is
+/// computed as `time + (PTS - firstPTS)`. `firstPTS` is the `vobu_s_ptm` of the first NAV pack in the segment.
 public actor ProgramStreamDemuxer: MediaDemuxer {
     public struct Segment: Sendable, Equatable {
-        /// Byte-Bereich in der Quelle, Ende ausschliesslich
+        /// Byte range in the source, end exclusive
         public var start: Int64
         public var end: Int64
-        /// Anfang auf der Zeitleiste
+        /// Start on the timeline
         public var time: Nanoseconds
         public var duration: Nanoseconds?
-        /// Setzt das vorige Segment nahtlos fort, auch wenn die Bytes nicht anschliessen (ILVU einer verschachtelten
-        /// DVD-Zelle): die Stroeme werden an der Grenze nicht zurueckgesetzt
-        public var nahtlos: Bool
-        public init(start: Int64, end: Int64, time: Nanoseconds, duration: Nanoseconds? = nil, nahtlos: Bool = false) {
-            self.start = start; self.end = end; self.time = time; self.duration = duration; self.nahtlos = nahtlos
+        /// Continues the previous segment seamlessly, even if the bytes do not connect (ILVU of an interleaved
+        /// DVD cell): the streams are not reset at the boundary
+        public var seamless: Bool
+        public init(start: Int64, end: Int64, time: Nanoseconds, duration: Nanoseconds? = nil, seamless: Bool = false) {
+            self.start = start; self.end = end; self.time = time; self.duration = duration; self.seamless = seamless
         }
     }
 
-    /// Angaben zu einer Spur aus der Navigation (IFO), die im Strom nicht stehen
+    /// Information about a track from the navigation (IFO) that is not in the stream
     public struct DeclaredTrack: Sendable {
         public var number: UInt64
         public var language: String
@@ -45,18 +45,18 @@ public actor ProgramStreamDemuxer: MediaDemuxer {
     }
 
     public struct Options: Sendable {
-        /// `nil`: die ganze Quelle als ein Segment ab Zeit 0
+        /// `nil`: the whole source as one segment from time 0
         public var segments: [Segment]?
-        /// Spuren in dieser Reihenfolge (nach dem Video); auch wenn sie in der Probe nicht vorkommen
+        /// Tracks in this order (after the video); even if they do not occur in the probe
         public var declared: [DeclaredTrack] = []
-        /// Nur die erklaerten Spuren liefern (DVD: Stroeme, die die PGC nicht nennt, gehoeren zu anderen Titeln)
+        /// Deliver only the declared tracks (DVD: streams that the PGC does not name belong to other titles)
         public var onlyDeclared = false
         public var chapters: [Chapter] = []
         public var duration: Nanoseconds?
         public var title: String?
-        /// Einstiegspunkte (Zeit, Byte-Offset) aufsteigend, z. B. aus der DVD-Zeitkarte
+        /// Entry points (time, byte offset) ascending, e.g. from the DVD time map
         public var entryPoints: [(time: Nanoseconds, offset: Int64)] = []
-        /// Anfaenge aller VOBUs (Byte-Offset) aufsteigend, zum Feinspulen ab einem Einstiegspunkt
+        /// Starts of all VOBUs (byte offset) ascending, for fine seeking from an entry point
         public var vobuOffsets: [Int64] = []
         public var probeBytes = 6 << 20
         public init() {}
@@ -66,10 +66,10 @@ public actor ProgramStreamDemuxer: MediaDemuxer {
     public private(set) var tracks: [MediaTrack] = []
     public var chapters: [Chapter] { options.chapters }
     public var ioStatistics: (reads: Int, bytes: Int64) { (reader.sourceReads, reader.sourceBytes) }
-    /// Gesehene Stroeme (Schluessel wie Spurnummern), Diagnose
+    /// Streams seen (keys like track numbers), diagnostics
     public private(set) var streamKeys: [UInt64] = []
-    /// NTSC-Film mit Soft-Telecine: Kopf 29,97, im Strom 23,976 progressive Bilder mit 3:2-Pulldown-Flags.
-    /// Die Engine spielt dann 24p (gleichmaessige Bildabstaende 1001/24000 s) statt der 3:2-Kadenz.
+    /// NTSC film with soft telecine: header 29.97, in the stream 23.976 progressive frames with 3:2 pulldown flags.
+    /// The engine then plays 24p (even frame intervals of 1001/24000 s) instead of the 3:2 cadence.
     public private(set) var softTelecine = false
 
     private let reader: BufferedReader
@@ -89,7 +89,7 @@ public actor ProgramStreamDemuxer: MediaDemuxer {
         var firstFrames: [UInt64: Data] = [:]
         var lpcm: [UInt64: (channels: Int, rate: Int, bits: Int)] = [:]
         var pictures = 0
-        /// Bilder mit Bildkodierungs-Erweiterung (MPEG-2), davon mit repeat_first_field bzw. progressive_frame
+        /// Pictures with a picture coding extension (MPEG-2), of which with repeat_first_field or progressive_frame
         var extended = 0
         var repeatFirstField = 0
         var progressiveFrames = 0
@@ -111,13 +111,13 @@ public actor ProgramStreamDemuxer: MediaDemuxer {
         return d
     }
 
-    /// Winkel des DVD-Titels (setzt `DVDDisc`/`MediaOpener` nach dem Oeffnen)
-    func setzeWinkel(anzahl: Int, gespielt: Int) {
-        info.winkel = anzahl
-        info.gespielterWinkel = gespielt
+    /// Angle of the DVD title (set by `DVDDisc`/`MediaOpener` after opening)
+    func setAngle(count: Int, played: Int) {
+        info.angle = count
+        info.playedAngle = played
     }
 
-    /// Erkennt einen Program Stream am Pack-Header (MPEG-1 oder -2)
+    /// Detects a program stream by the pack header (MPEG-1 or -2)
     public static func sniff(_ b: [UInt8]) -> Bool {
         b.count >= 5 && b[0] == 0 && b[1] == 0 && b[2] == 1 && b[3] == 0xBA && (b[4] >> 6 == 1 || b[4] >> 4 == 2)
     }
@@ -136,7 +136,7 @@ public actor ProgramStreamDemuxer: MediaDemuxer {
         let order = options.declared.map(\.number)
         var keys = Set(streams.keys)
         if !options.declared.isEmpty {
-            // erklaerte Spuren auch ohne Probe-Daten (Untertitel kommen oft erst spaeter)
+            // declared tracks even without probe data (subtitles often only come later)
             for d in options.declared where streams[d.number] == nil {
                 if let s = Stream(key: d.number) { streams[d.number] = s; keys.insert(d.number) }
             }
@@ -169,7 +169,7 @@ public actor ProgramStreamDemuxer: MediaDemuxer {
                 if let h = probe.sequenceHeader, h.count >= 8 {
                     v.pixelWidth = Int(h[4]) << 4 | Int(h[5]) >> 4
                     v.pixelHeight = (Int(h[5]) & 0x0F) << 8 | Int(h[6])
-                    // aspect_ratio_information: 2 = 4:3, 3 = 16:9, 4 = 2,21:1 (Darstellung)
+                    // aspect_ratio_information: 2 = 4:3, 3 = 16:9, 4 = 2.21:1 (display)
                     switch h[7] >> 4 {
                     case 2: v.displayWidth = v.pixelHeight * 4 / 3; v.displayHeight = v.pixelHeight
                     case 3: v.displayWidth = v.pixelHeight * 16 / 9; v.displayHeight = v.pixelHeight
@@ -179,7 +179,7 @@ public actor ProgramStreamDemuxer: MediaDemuxer {
                     let rates = [0, 24000.0 / 1001, 24, 25, 30000.0 / 1001, 30, 50, 60000.0 / 1001, 60]
                     let code = Int(h[7] & 0x0F)
                     if code > 0, code < rates.count { t.defaultDuration = Nanoseconds((1e9 / rates[code]).rounded()) }
-                    // 3:2-Erkennung: 29,97 im Kopf, alle Bilder progressiv, etwa jedes zweite mit repeat_first_field
+                    // 3:2 detection: 29.97 in the header, all frames progressive, about every second one with repeat_first_field
                     let e = probe.extended
                     if code == 4, e >= 20, probe.progressiveFrames == e,
                        Double(probe.repeatFirstField) / Double(e) > 0.35, Double(probe.repeatFirstField) / Double(e) < 0.65 {
@@ -197,7 +197,7 @@ public actor ProgramStreamDemuxer: MediaDemuxer {
                     a.samplingFrequency = Double(h.sampleRate); a.channels = h.channels
                 } else if let l = probe.lpcm[key] {
                     a.samplingFrequency = Double(l.rate); a.channels = l.channels; a.bitDepth = l.bits
-                    if l.bits != 16 { t.codecID = "A_PCM/DVD" }   // 20/24 Bit: DVD-eigene Packung, nicht A_PCM/INT/BIG
+                    if l.bits != 16 { t.codecID = "A_PCM/DVD" }   // 20/24 bits: DVD-specific packing, not A_PCM/INT/BIG
                 }
                 t.audio = a
             default: break
@@ -225,7 +225,7 @@ public actor ProgramStreamDemuxer: MediaDemuxer {
         }
     }
 
-    /// Dauer einer Datei ohne Navigation: letzter PTS in den letzten 2 MB
+    /// Duration of a file without navigation: last PTS in the last 2 MB
     private func lastTime() async throws -> Nanoseconds? {
         guard let length = reader.length, length > 0 else { return nil }
         let start = max(0, length - (2 << 20))
@@ -243,7 +243,7 @@ public actor ProgramStreamDemuxer: MediaDemuxer {
         return TransportStreamDemuxer.unwrap(best, from: first) * 100_000 / 9
     }
 
-    // MARK: - Lesen
+    // MARK: - Reading
 
     public func nextPacket() async throws -> MediaPacket? {
         while ready.isEmpty, !finished { try await readChunk() }
@@ -272,16 +272,16 @@ public actor ProgramStreamDemuxer: MediaDemuxer {
         let contiguous = segments[segmentIndex + 1].start == segments[segmentIndex].end
         segmentIndex += 1
         position = segments[segmentIndex].start
-        if !contiguous, !segments[segmentIndex].nahtlos { resetStreams(awaitKeyframe: true) }
+        if !contiguous, !segments[segmentIndex].seamless { resetStreams(awaitKeyframe: true) }
     }
 
-    /// Zerlegt Packs und PES; gibt die verbrauchten Bytes zurueck (unvollstaendiges Ende bleibt liegen).
+    /// Splits packs and PES; returns the bytes consumed (an incomplete end stays).
     private func parse(_ b: [UInt8], base: Int64, atEnd: Bool) -> Int {
         var i = 0
         let n = b.count
         while i + 4 <= n {
             guard b[i] == 0, b[i + 1] == 0, b[i + 2] == 1 else {
-                // Gleichlauf verloren: naechsten Pack-Header suchen
+                // Sync lost: search for the next pack header
                 var k = i + 1
                 while k + 4 <= n, !(b[k] == 0 && b[k + 1] == 0 && b[k + 2] == 1 && b[k + 3] == 0xBA) { k += 1 }
                 if k + 4 > n { return atEnd ? n : max(i, n - 3) }
@@ -292,7 +292,7 @@ public actor ProgramStreamDemuxer: MediaDemuxer {
             switch code {
             case 0xBA:
                 guard i + 14 <= n else { return atEnd ? n : i }
-                if b[i + 4] >> 6 == 1 { i += 14 + Int(b[i + 13] & 7) } else { i += 12 }   // MPEG-2 bzw. MPEG-1
+                if b[i + 4] >> 6 == 1 { i += 14 + Int(b[i + 13] & 7) } else { i += 12 }   // MPEG-2 or MPEG-1
             case 0xB9:
                 i += 4
             case 0xBB...0xFF:
@@ -310,11 +310,11 @@ public actor ProgramStreamDemuxer: MediaDemuxer {
 
     private func handlePES(_ id: UInt8, _ body: ArraySlice<UInt8>, offset: Int64) {
         if id == 0xBF {
-            // NAV-Pack: PCI (Teilstrom 0), vobu_s_ptm bei Byte 0x0C der PCI
+            // NAV pack: PCI (substream 0), vobu_s_ptm at byte 0x0C of the PCI
             let s = body.startIndex
             if body.count > 0x11, body[s] == 0 {
                 let ptm = Int64(body[s + 0x0D]) << 24 | Int64(body[s + 0x0E]) << 16 | Int64(body[s + 0x0F]) << 8 | Int64(body[s + 0x10])
-                if firstPTS[segmentIndex] == nil, ptm != 0 { firstPTS[segmentIndex] = ptm }  // 0: nicht gesetzt, dann der erste PTS
+                if firstPTS[segmentIndex] == nil, ptm != 0 { firstPTS[segmentIndex] = ptm }  // 0: not set, then the first PTS
             }
             return
         }
@@ -341,7 +341,7 @@ public actor ProgramStreamDemuxer: MediaDemuxer {
             payload = payload.dropFirst(skip)
         }
         if streams[key] == nil {
-            // Nach der Probe kommen keine Spuren mehr dazu; mit `onlyDeclared` nur Video und erklaerte Spuren
+            // After the probe no more tracks are added; with `onlyDeclared` only video and declared tracks
             guard probing else { return }
             if options.onlyDeclared, key & 0xF0 != 0xE0 || key > 0xFF, !options.declared.contains(where: { $0.number == key }) { return }
             guard let s = Stream(key: key) else { return }
@@ -349,7 +349,7 @@ public actor ProgramStreamDemuxer: MediaDemuxer {
         }
         var time: Nanoseconds?
         if let pts = pes.pts { time = nanoseconds(pts) }
-        // Herausnehmen statt kopieren: sonst kopierte `append` den ganzen Puffer (zweite Referenz im Woerterbuch)
+        // Take out instead of copying: otherwise `append` would copy the whole buffer (second reference in the dictionary)
         var s = streams.removeValue(forKey: key)!
         s.append(payload, time: time, offset: offset)
         switch s.kind {
@@ -361,7 +361,7 @@ public actor ProgramStreamDemuxer: MediaDemuxer {
         streams[key] = s
     }
 
-    /// PES-Kopf (MPEG-2 oder MPEG-1): Laenge des Kopfs ab Byte 6 und PTS
+    /// PES header (MPEG-2 or MPEG-1): length of the header from byte 6 and PTS
     static func pesHeader(_ b: ArraySlice<UInt8>) -> (headerLength: Int, pts: Int64?)? {
         let s = b.startIndex
         guard b.count >= 3 else { return nil }
@@ -371,7 +371,7 @@ public actor ProgramStreamDemuxer: MediaDemuxer {
             let pts = b[s + 1] & 0x80 != 0 && hl >= 5 ? TransportStreamDemuxer.timestamp(b, s + 3) : nil
             return (3 + hl, pts)
         }
-        // MPEG-1: Fuellbytes 0xFF, optional STD-Puffer (01xx), dann 0010 PTS, 0011 PTS+DTS oder 0x0F
+        // MPEG-1: stuffing bytes 0xFF, optional STD buffer (01xx), then 0010 PTS, 0011 PTS+DTS or 0x0F
         var i = s
         while i < b.endIndex, b[i] == 0xFF { i += 1 }
         if i < b.endIndex, b[i] >> 6 == 1 { i += 2 }
@@ -410,17 +410,17 @@ public actor ProgramStreamDemuxer: MediaDemuxer {
         }
     }
 
-    // MARK: - Elementarstroeme
+    // MARK: - Elementary streams
 
     private struct Stream {
         let key: UInt64
         let kind: TrackKind
         let codecID: String
         var buffer: [UInt8] = []
-        /// Strom-Position von buffer[0]
+        /// Stream position of buffer[0]
         var bufferStart: Int64 = 0
         var total: Int64 = 0
-        /// Zeitmarken der PES: gelten fuer die erste Einheit, die in [start, end) beginnt
+        /// Timestamps of the PES: apply to the first unit that starts in [start, end)
         var marks: [(start: Int64, end: Int64, time: Nanoseconds)] = []
         var offsets: [(start: Int64, offset: Int64)] = []
         var nextTime: Nanoseconds?
@@ -430,7 +430,7 @@ public actor ProgramStreamDemuxer: MediaDemuxer {
         var scan = 0
         var auStart: Int?
         var auPicture: (tr: Int, type: Int, time: Nanoseconds?, offset: Int64, fields: Int)?
-        /// Sequenz-Erweiterung: progressive_sequence (dann zaehlt repeat_first_field ganze Bilder)
+        /// Sequence extension: progressive_sequence (then repeat_first_field counts whole frames)
         var progressiveSequence = false
         var gop: [VideoUnit] = []
         var gopEnd: Nanoseconds?
@@ -458,7 +458,7 @@ public actor ProgramStreamDemuxer: MediaDemuxer {
             total += Int64(p.count)
         }
 
-        /// Zeitmarke fuer eine Einheit, die an Strom-Position `pos` beginnt
+        /// Timestamp for a unit that starts at stream position `pos`
         mutating func takeMark(at pos: Int64) -> Nanoseconds? {
             while let m = marks.first, m.end <= pos { marks.removeFirst() }
             guard let m = marks.first, m.start <= pos else { return nil }
@@ -497,7 +497,7 @@ public actor ProgramStreamDemuxer: MediaDemuxer {
         var type: Int
         var time: Nanoseconds?
         var offset: Int64
-        /// Angezeigte Halbbilder (2 normal, 3 mit repeat_first_field; bei progressive_sequence 4 bzw. 6)
+        /// Displayed fields (2 normally, 3 with repeat_first_field; with progressive_sequence 4 or 6)
         var fields = 2
     }
 
@@ -513,7 +513,7 @@ public actor ProgramStreamDemuxer: MediaDemuxer {
             }
             let code = b[i + 3]
             if code == 0x00 || code == 0xB3 || code == 0xB8 {
-                if code == 0x00, i + 6 > b.count { break }   // Bildkopf noch nicht ganz da
+                if code == 0x00, i + 6 > b.count { break }   // picture header not complete yet
                 if code == 0xB3, i + 12 > b.count { break }
                 if s.auPicture != nil, let start = s.auStart {
                     finishPicture(&s, data: Data(b[start..<i]))
@@ -531,9 +531,9 @@ public actor ProgramStreamDemuxer: MediaDemuxer {
             } else if code == 0xB5 {
                 guard i + 9 <= b.count else { break }
                 switch b[i + 4] >> 4 {
-                case 1:   // Sequenz-Erweiterung
+                case 1:   // sequence extension
                     s.progressiveSequence = (b[i + 5] >> 3) & 1 == 1
-                case 8 where s.auPicture != nil:   // Bildkodierungs-Erweiterung
+                case 8 where s.auPicture != nil:   // picture coding extension
                     let tff = b[i + 7] >> 7 == 1, rff = (b[i + 7] >> 1) & 1 == 1, progressive = b[i + 8] >> 7 == 1
                     s.auPicture!.fields = s.progressiveSequence ? (rff ? (tff ? 6 : 4) : 2) : (rff ? 3 : 2)
                     if probing {
@@ -552,7 +552,7 @@ public actor ProgramStreamDemuxer: MediaDemuxer {
             s.auStart = nil
             finishGOP(&s, next: nil)
         }
-        // Verbrauchtes abwerfen
+        // Drop what was consumed
         let keep = s.auStart ?? max(0, s.scan - 3)
         if keep > 1 << 16 || (keep > 0 && keep == b.count) { s.consume(keep) }
     }
@@ -568,24 +568,24 @@ public actor ProgramStreamDemuxer: MediaDemuxer {
             return
         }
         guard !s.awaitKeyframe, !s.gop.isEmpty else { return }
-        // Nach dem Spulen: B-Bilder vor dem I-Bild verweisen auf die vorige GOP
+        // After seeking: B-frames before the I-frame refer to the previous GOP
         if s.dropLeadingB, unit.type == 3, unit.tr < s.gop[0].tr { return }
         if unit.type != 3 { s.dropLeadingB = false }
         s.gop.append(unit)
     }
 
-    /// Zeiten fuer eine GOP vergeben: Anker ist das I-Bild, Abstand aus dem Anker der naechsten GOP
+    /// Assign times for a GOP: the anchor is the I-frame, the interval from the anchor of the next GOP
     private func finishGOP(_ s: inout Stream, next: VideoUnit?) {
         let units = s.gop
         s.gop = []
         guard let first = units.first else { return }
         let nominal = tracks.first { $0.number == s.key }?.defaultDuration ?? s.frameDuration
         let k = first.tr
-        // Anker: PTS des I-Bilds; fehlt er (umverpackte Stroeme), das Ende der vorigen GOP oder das erste Bild mit PTS
+        // Anchor: PTS of the I-frame; if missing (repackaged streams), the end of the previous GOP or the first frame with a PTS
         let timed = units.first { $0.time != nil }
         guard var anchor = first.time ?? s.gopEnd.map({ $0 + Nanoseconds(k) * nominal })
                 ?? timed.map({ $0.time! - Nanoseconds($0.tr - k) * nominal }) else { return }
-        // Bilder der GOP in Anzeigereihenfolge; verworfene fuehrende B-Bilder zaehlen mit
+        // Frames of the GOP in display order; discarded leading B-frames count too
         let n = (units.map(\.tr).max() ?? 0) + 1
         var dur = nominal
         if let next, let nt = next.time {
@@ -595,8 +595,8 @@ public actor ProgramStreamDemuxer: MediaDemuxer {
                 if d > nominal * 6 / 10, d < nominal * 16 / 10 { dur = d }
             }
         }
-        // 24p-Film: festes Raster weiterfuehren. Die PTS der I-Bilder liegen im 3:2-Raster der Halbbilder und weichen davon
-        // um bis zu ein Halbbild ab; neu angesetzt wird nur bei einem echten Sprung (Spulen, Zellwechsel).
+        // 24p film: continue the fixed grid. The PTS of the I-frames lie on the 3:2 grid of the fields and deviate from it
+        // by up to one field; a new start happens only on a real jump (seeking, cell change).
         if softTelecine {
             dur = nominal
             if let g = s.gopEnd, first.time != nil, abs(g + Nanoseconds(k) * nominal - anchor) < nominal {
@@ -604,7 +604,7 @@ public actor ProgramStreamDemuxer: MediaDemuxer {
             }
         }
         s.frameDuration = dur
-        // Wiederholte Halbbilder ohne 3:2-Film (gemischtes Material): Zeiten aus den Halbbildern, nicht gleichmaessig
+        // Repeated fields without 3:2 film (mixed material): times from the fields, not uniform
         if !softTelecine, units.contains(where: { $0.fields != 2 }) {
             let half = nominal / 2
             var fields = [Int: Int]()
@@ -659,7 +659,7 @@ public actor ProgramStreamDemuxer: MediaDemuxer {
             let t = tracks.first { $0.number == s.key }
             let ch = t?.audio?.channels ?? probe.lpcm[s.key]?.channels ?? 2
             let rate = Int(t?.audio?.samplingFrequency ?? Double(probe.lpcm[s.key]?.rate ?? 48000))
-            // 20/24 Bit: Gruppen zu zwei Abtastwerten (2 × 20 Bit = 5 Byte, 2 × 24 = 6 Byte je Kanal)
+            // 20/24 bits: groups of two samples (2 × 20 bits = 5 bytes, 2 × 24 = 6 bytes per channel)
             let groupBytes = s.lpcmBits == 16 ? 2 * ch : s.lpcmBits * 2 * ch / 8
             let groupSamples = s.lpcmBits == 16 ? 1 : 2
             let usable = b.count / groupBytes * groupBytes
@@ -669,7 +669,7 @@ public actor ProgramStreamDemuxer: MediaDemuxer {
                 i = usable
             }
         default:
-            // MPEG-Audio und anderes: PES-Inhalt unzerlegt, die Engine spielt es nicht
+            // MPEG audio and others: PES content unsplit, the engine does not play it
             if !b.isEmpty { emitAudio(&s, Data(b), at: s.bufferStart, duration: 0) }
             i = b.count
         }
@@ -678,7 +678,7 @@ public actor ProgramStreamDemuxer: MediaDemuxer {
 
     private func emitAudio(_ s: inout Stream, _ frame: Data, at pos: Int64, duration: Nanoseconds) {
         let mark = s.takeMark(at: pos)
-        guard let t = mark ?? s.nextTime else { return }   // vor der ersten Zeitmarke: verwerfen
+        guard let t = mark ?? s.nextTime else { return }   // before the first timestamp: discard
         s.nextTime = t + duration
         if probing, s.kind == .audio, probe.firstFrames[s.key] == nil { probe.firstFrames[s.key] = frame }
         ready.append(MediaPacket(track: s.key, timestamp: t, decodeTimestamp: nil, duration: duration > 0 ? duration : nil,
@@ -686,7 +686,7 @@ public actor ProgramStreamDemuxer: MediaDemuxer {
                                  offset: s.sourceOffset(at: pos), fromBlockGroup: false))
     }
 
-    // MARK: Untertitel
+    // MARK: Subtitles
 
     private func drainSubtitle(_ s: inout Stream) {
         var i = 0
@@ -706,14 +706,14 @@ public actor ProgramStreamDemuxer: MediaDemuxer {
         s.consume(i)
     }
 
-    // MARK: - Spulen
+    // MARK: - Seeking
 
     public func seek(to time: Nanoseconds, track: UInt64?) async throws -> Nanoseconds {
         let target = max(0, time)
         var offset: Int64
         if let ep = options.entryPoints.last(where: { $0.time <= target }) ?? options.entryPoints.first {
             offset = ep.offset
-            // Feinspulen: VOBUs ab dem Einstiegspunkt, solange ihr Anfang vor dem Ziel liegt
+            // Fine seeking: VOBUs from the entry point, as long as their start lies before the target
             if let start = options.vobuOffsets.firstIndex(where: { $0 >= offset }) {
                 var k = start
                 while k + 1 < options.vobuOffsets.count, k - start < 40 {
@@ -741,7 +741,7 @@ public actor ProgramStreamDemuxer: MediaDemuxer {
         resetStreams(awaitKeyframe: true)
     }
 
-    /// `vobu_s_ptm` eines NAV-Packs an `offset` (DVD), sonst der erste Video-PTS dort
+    /// `vobu_s_ptm` of a NAV pack at `offset` (DVD), otherwise the first video PTS there
     private func navPTM(at offset: Int64) async throws -> Int64? {
         let b = try await reader.read(at: offset, count: 32 << 10)
         var i = 0
@@ -754,7 +754,7 @@ public actor ProgramStreamDemuxer: MediaDemuxer {
             if code == 0xBF, i + 6 + 0x11 <= b.count, b[i + 6] == 0 {
                 let p = i + 6
                 let ptm = Int64(b[p + 0x0D]) << 24 | Int64(b[p + 0x0E]) << 16 | Int64(b[p + 0x0F]) << 8 | Int64(b[p + 0x10])
-                // 0 gilt als nicht gesetzt (Autorenwerkzeuge, Pruefmedien des Servers): dann der erste Video-PTS dahinter
+                // 0 counts as not set (authoring tools, the server's test media): then the first video PTS after it
                 if ptm != 0 { return ptm }
             }
             if (0xE0...0xEF).contains(code), let h = Self.pesHeader(b[(i + 6)..<min(b.count, i + 6 + len)]), let pts = h.pts { return pts }
@@ -771,7 +771,7 @@ public actor ProgramStreamDemuxer: MediaDemuxer {
         return segments[seg].time + TransportStreamDemuxer.unwrap(ptm, from: base) * 100_000 / 9
     }
 
-    /// Ohne Index: Bisektion nach dem Video-PTS
+    /// Without an index: bisection by video PTS
     private func bisect(target: Nanoseconds) async throws -> Int64 {
         guard let seg = segments.lastIndex(where: { $0.time <= target }) else { return segments[0].start }
         var lo = segments[seg].start, hi = segments[seg].end
@@ -798,7 +798,7 @@ public enum PSError: Error, CustomStringConvertible, Sendable {
     case noPackHeader
     public var description: String {
         switch self {
-        case .noPackHeader: "Kein MPEG-Program-Stream (Pack-Header 0x000001BA fehlt)"
+        case .noPackHeader: "Not an MPEG program stream (pack header 0x000001BA missing)"
         }
     }
 }

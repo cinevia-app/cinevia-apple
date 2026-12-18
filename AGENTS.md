@@ -10,7 +10,7 @@ Cinevia apps for tvOS, iOS/iPadOS and macOS. The server has its own guide:
 ## 1. What the app is
 
 A player for the [Cinevia server](https://github.com/cinevia-app/cinevia). It finds servers via Bonjour
-(`_cinevia._tcp`, `_filmhort._tcp`), pairs with a six-digit code shown by the server, pins the
+(`_cinevia._tcp`), pairs with a six-digit code shown by the server, pins the
 server's key, and plays files and disc images with its own engine. The app collects no data.
 
 ## 2. Helping a user
@@ -21,12 +21,13 @@ server's key, and plays files and disc images with its own engine. The app colle
 - **No server yet:** the local setup MCP server [cinevia-setup](https://github.com/cinevia-app/cinevia-setup) installs one with the user;
   help for people: <https://juergenkoller.software/en/cinevia/support/#server>.
 - **Pairing fails:** the code is valid for 5 minutes and the server shows it, not the app: at
-  `https://<host>:8443/web/#/kopplung` or with `sudo cinevia-server kopplung` (older servers: only
-  `journalctl -u cinevia-server -n 50 | grep Kopplung`). Each device gets its own code. After 5 wrong attempts,
-  request a new code. The app's help links lead to <https://juergenkoller.software/en/cinevia/support/#koppeln>.
-- **Playback problems:** collect device, TV/receiver, file type and codecs (server tool `titel_pruefen`),
-  and the app's diagnosis from its settings.
-- **Bug report:** call the server's `bericht_erstellen`, add the app version and device, **show the text to
+  `https://<host>:8443/web/#/pairing` or with `sudo cinevia-server pairing show` (fallback:
+  `journalctl -u cinevia-server -n 50 | grep -i pairing`). Each device gets its own code. After 5 wrong attempts,
+  request a new code. The app's help links lead to the section "Pairing a device with the server" of
+  <https://juergenkoller.software/en/cinevia/support/>.
+- **Playback problems:** collect device, TV/receiver, file type and codecs (server tool `check_title`),
+  and the app's diagnostics from its settings.
+- **Bug report:** call the server's `create_report`, add the app version and device, **show the text to
   the user and ask before** filing it at https://github.com/cinevia-app/cinevia-apple/issues.
 
 ## 3. Controlling the app (REST and MCP)
@@ -40,10 +41,10 @@ consent; never enable LAN access on a Mac without asking.
 Xcode (current), macOS. No simulators are needed for the checks below.
 
 ```bash
-git submodule update --init                     # server packages from cinevia-app/cinevia
+git submodule update --init                     # server packages (Dependencies/cinevia) from cinevia-app/cinevia
 cp Local.xcconfig.example Local.xcconfig        # Team ID + bundle ID; never commit it
 (cd CineviaEngine && swift test)                # engine
-(cd FilmhortSteuerung && swift test)            # remote control, MCP, REST
+(cd CineviaControl && swift test)               # remote control, MCP, REST
 for s in Cinevia-tvOS:tvOS Cinevia-iOS:iOS Cinevia-macOS:macOS; do
   xcodebuild -quiet -project Cinevia.xcodeproj -scheme "${s%%:*}" -destination "generic/platform=${s##*:}" \
     CODE_SIGNING_ALLOWED=NO build
@@ -55,11 +56,12 @@ the interface. If `project.yml` changes, run `xcodegen generate` and commit both
 
 ## 5. Conventions
 
-- **German domain language** in identifiers, docs and commit messages; match the surrounding code.
-- **Every user-visible string** in `App/Gemeinsam/Localizable.xcstrings` with German and English.
+- All code, identifiers, comments, docs and commit messages are English.
+  `python3 scripts/language-check.py` must report 0 findings (CI runs it).
+- **Every user-visible string** in `App/Shared/Localizable.xcstrings` with English and German.
 - **The engine is touched only through its public interface** from the app (`PlaybackEngine`).
 - **Protocol types come from the server repository** (submodule). Protocol changes start there.
-- **Accessibility:** VoiceOver labels, Dynamic Type, focus on tvOS. See `docs/barrierefreiheit.md`.
+- **Accessibility:** VoiceOver labels, Dynamic Type, focus on tvOS. See `docs/accessibility.md`.
 - **No third-party packages** without an issue first. No analytics, ads or tracking.
 
 ## 6. Pull requests from agents

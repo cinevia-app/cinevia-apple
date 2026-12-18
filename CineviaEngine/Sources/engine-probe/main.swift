@@ -1,30 +1,31 @@
 import os
 import AVFoundation
-// Kommandozeilen-Werkzeug zur Pruefung der Engine auf dem Mac (Zahlen statt Bilder).
+// Command-line tool for checking the engine on the Mac (numbers instead of images).
 //
-//   engine-probe info <datei|url>          Kopf, Spuren, Kapitel, Cues, Format-Beschreibungen
-//   engine-probe pakete <datei|url>        alle Bloecke zaehlen (je Spur, Keyframes, BlockGroups, Lacing)
-//   engine-probe spulen <datei|url> <sek>  Spulen ueber Cues und erste Pakete danach
-//   engine-probe dekodieren <datei|url>    VideoToolbox-Probe je Videospur (Spike 1 / Spike 3)
-//   engine-probe vt                        VTIsHardwareDecodeSupported fuer die relevanten Codecs
-//   engine-probe abspielen <datei|url> [sek] [spulziel] [nachlauf-sek]
-//                                          PlaybackEngine ohne Fenster: spielen, spulen, Tonspur wechseln
-//   engine-probe durchsatz <datei|url> [sek] [ab-sek]
-//                                          nur Demuxer, so schnell es geht: MB/s, ms je MB ohne Netz-Warten (Engine 52)
-//   engine-probe playlists <bdmv-ordner>   alle MPLS mit Dauer, Items, Kapiteln; Hauptplaylist markiert
-//   engine-probe pgs <datei|url|bdmv> [spur] [bis-sek]
-//                                          PGS-Bildsaetze dekodieren (Zeit, Bilder, Groesse, Deckung)
-//   engine-probe zeitstrecken <x.wav> [sek] Time-Pitch-Algorithmen bei Rate 1,0 gegen den Eingang (Spike AC-3)
-//   engine-probe glaettungsprobe           Spike 7: Faehigkeiten des VideoToolbox-Frame-Prozessors (PROBE-Zeilen)
-//   engine-probe glaettung-offline <datei|url> <niedrigeLatenz|hoheQualitaet> [bilder]
-//                                          Spike 7 ohne Renderer: Durchsatz, ms je Aufruf, PTS-Raster, Farbvergleich
-//   engine-probe schnitte <datei|url> [ab-sek] [bilder]
-//                                          Schnitterkennung der Glaettung auf echtem Material (ohne Frame-Prozessor, auch im VM):
-//                                          Werte je Paar, erkannte Schnitte; SCHNITTE_BILDER=<datei.png> Kontaktbogen alt|neu
-//   engine-probe glaettung <datei|url> <aus|niedrigeLatenz|hoheQualitaet> [sek]
-//                                          Spike 7 live: PlaybackEngine mit Glaettung, je Sekunde Bildrate, CPU, GPU, Speicher
+//   engine-probe info <file|url>           header, tracks, chapters, cues, format descriptions
+//   engine-probe packets <file|url>        count all blocks (per track, keyframes, BlockGroups, lacing)
+//   engine-probe seek <file|url> <s>       seeking via cues and the first packets after it
+//   engine-probe decode <file|url>         VideoToolbox probe per video track (spike 1 / spike 3)
+//   engine-probe vt                        VTIsHardwareDecodeSupported for the relevant codecs
+//   engine-probe play <file|url> [s] [seek-target] [after-s]
+//                                          PlaybackEngine without a window: play, seek, switch audio track
+//   engine-probe throughput <file|url> [s] [from-s]
+//                                          demuxer only, as fast as possible: MB/s, ms per MB without network waits (Engine 52)
+//   engine-probe playlists <bdmv-folder>   all MPLS with duration, items, chapters; main playlist marked
+//   engine-probe pgs <file|url|bdmv> [track] [until-s]
+//                                          decode PGS display sets (time, images, size, coverage)
+//   engine-probe time_spans <x.wav> [s]    time-pitch algorithms at rate 1.0 against the input (spike AC-3)
+//   engine-probe smoothing_probe [realtime] spike 7: capabilities of the VideoToolbox frame processor (PROBE lines);
+//                                          realtime: the automatic mode's probe (REALTIME and CHOICE lines)
+//   engine-probe smoothing-offline <file|url> <lowLatency|highQuality> [frames]
+//                                          spike 7 without renderer: throughput, ms per call, PTS grid, color comparison
+//   engine-probe cuts <file|url> [from-s] [frames]
+//                                          smoothing cut detection on real material (without frame processor, also in the VM):
+//                                          values per pair, detected cuts; CUTS_FRAMES=<file.png> contact sheet old|new
+//   engine-probe smoothing <file|url> <automatic|off|lowLatency|highQuality> [s]
+//                                          spike 7 live: PlaybackEngine with smoothing, per second frame rate, CPU, GPU, memory
 //
-// <datei|url> darf auch ein Blu-ray-Ordner (Wurzel mit BDMV, bei HTTP mit "/" am Ende) oder eine .mpls sein.
+// <file|url> may also be a Blu-ray folder (root with BDMV, for HTTP with "/" at the end) or an .mpls.
 import CoreGraphics
 import Accelerate
 import CoreMedia
@@ -54,7 +55,7 @@ func describe(_ t: MediaTrack) -> String {
         if !c.isEmpty {
             s += " Colour[primaries=\(c.primaries.map(String.init) ?? "-") transfer=\(c.transferCharacteristics.map(String.init) ?? "-")"
             s += " matrix=\(c.matrixCoefficients.map(String.init) ?? "-") range=\(c.range.map(String.init) ?? "-")"
-            s += " maxCLL=\(c.maxCLL.map(String.init) ?? "-") maxFALL=\(c.maxFALL.map(String.init) ?? "-")"
+            s += " maxCLL=\(c.maxCLL.map(String.init) ?? "-") maxFALL=\(c.maxCase.map(String.init) ?? "-")"
             if let m = c.mastering {
                 s += String(format: " mastering R(%.4f,%.4f) G(%.4f,%.4f) B(%.4f,%.4f) WP(%.4f,%.4f) L(%.4f..%.1f)",
                             m.red.x, m.red.y, m.green.x, m.green.y, m.blue.x, m.blue.y, m.whitePoint.x, m.whitePoint.y,
@@ -75,56 +76,56 @@ func info(_ arg: String) async throws {
     if let m = d as? MatroskaDemuxer { print("DocType: \(await m.docType)") }
     if let b = d as? BlurayPlaylistDemuxer {
         let pl = b.playlist
-        print("Blu-ray: Playlist \(pl.name) (MPLS \(pl.version)), \(pl.items.count) PlayItems, \(pl.marks.count) Marken")
+        print("Blu-ray: playlist \(pl.name) (MPLS \(pl.version)), \(pl.items.count) PlayItems, \(pl.marks.count) marks")
         for (k, item) in pl.items.enumerated() {
-            print("  Item \(k): Clip \(item.clip).\(item.codec) IN=\(item.inTime) OUT=\(item.outTime) (\(fmt(item.duration))) cc=\(item.connectionCondition) Winkel=\(item.angles)")
+            print("  Item \(k): Clip \(item.clip).\(item.codec) IN=\(item.inTime) OUT=\(item.outTime) (\(fmt(item.duration))) cc=\(item.connectionCondition) angles=\(item.angles)")
             for s in item.streams {
-                print("    STN \(s.kind) PID 0x\(String(s.pid, radix: 16)) Typ 0x\(String(s.codingType, radix: 16)) \(s.language ?? "-") fmt=\(s.videoFormat.map(String.init) ?? "-")/\(s.frameRate.map(String.init) ?? "-") ton=\(s.audioPresentation.map(String.init) ?? "-")/\(s.samplingFrequency.map(String.init) ?? "-")")
+                print("    STN \(s.kind) PID 0x\(String(s.pid, radix: 16)) type 0x\(String(s.codingType, radix: 16)) \(s.language ?? "-") fmt=\(s.videoFormat.map(String.init) ?? "-")/\(s.frameRate.map(String.init) ?? "-") audio=\(s.audioPresentation.map(String.init) ?? "-")/\(s.samplingFrequency.map(String.init) ?? "-")")
             }
             if let ci = try await b.disc.clipInfo(item.clip) {
-                let eps = ci.entryPoints.sorted { $0.key < $1.key }.map { "PID 0x\(String($0.key, radix: 16)): \($0.value.count) Punkte, erste \($0.value.prefix(3).map { "\($0.pts)@\($0.spn)" })" }
-                print("    CLPI: \(ci.sourcePacketCount) Pakete, Praesentation \(ci.presentationStart.map(String.init) ?? "-")..\(ci.presentationEnd.map(String.init) ?? "-"), EP_map \(eps)")
+                let eps = ci.entryPoints.sorted { $0.key < $1.key }.map { "PID 0x\(String($0.key, radix: 16)): \($0.value.count) points, first \($0.value.prefix(3).map { "\($0.pts)@\($0.spn)" })" }
+                print("    CLPI: \(ci.sourcePacketCount) packets, presentation \(ci.presentationStart.map(String.init) ?? "-")..\(ci.presentationEnd.map(String.init) ?? "-"), EP_map \(eps)")
             }
         }
     }
     if let t = d as? TransportStreamDemuxer {
-        print("MPEG-TS: \(t.packetSize)-Byte-Pakete, Zeit 0 = PTS \(await t.timeZero), Stream-Typen \(await t.streamTypes.sorted { $0.key < $1.key }.map { "PID \($0.key)=0x\(String($0.value, radix: 16))" })")
+        print("MPEG-TS: \(t.packetSize)-byte packets, time 0 = PTS \(await t.timeZero), stream types \(await t.streamTypes.sorted { $0.key < $1.key }.map { "PID \($0.key)=0x\(String($0.value, radix: 16))" })")
     }
-    print("Info: TimestampScale=\(i.timestampScale) Dauer=\(fmt(i.duration)) Titel=\(i.title ?? "-") Muxer=\(i.muxingApp ?? "-") / \(i.writingApp ?? "-")")
-    for t in await d.tracks { print("Spur " + describe(t)) }
+    print("Info: TimestampScale=\(i.timestampScale) duration=\(fmt(i.duration)) title=\(i.title ?? "-") muxer=\(i.muxingApp ?? "-") / \(i.writingApp ?? "-")")
+    for t in await d.tracks { print("Track " + describe(t)) }
     if let m = d as? MatroskaDemuxer {
         let cues = await m.cues
-        print("Cues: \(cues.count) Punkte, Spuren \(Set(cues.map(\.track)).sorted()), erste: \(cues.prefix(4).map { "\(fmt($0.time))@\($0.clusterOffset)" })")
+        print("Cues: \(cues.count) points, tracks \(Set(cues.map(\.track)).sorted()), first: \(cues.prefix(4).map { "\(fmt($0.time))@\($0.clusterOffset)" })")
     }
-    for c in await d.chapters { print("Kapitel \(c.uid): \(fmt(c.start)) - \(fmt(c.end)) \"\(c.title ?? "")\" (\(c.language ?? "-"))") }
+    for c in await d.chapters { print("Chapter \(c.uid): \(fmt(c.start)) - \(fmt(c.end)) \"\(c.title ?? "")\" (\(c.language ?? "-"))") }
     for t in await d.tracks {
         switch t.kind {
         case .video:
             do {
                 let f = try VideoFormatFactory.make(for: t)
-                print("Video-Format #\(t.number): codec=\(DecoderProbe.fourCC(f.codecType)) HDR=\(f.isHDR) Farbe aus: \(f.colourSource.rawValue); Mastering aus: \(f.masteringSource.rawValue); CLL aus: \(f.lightLevelSource.rawValue)")
+                print("Video format #\(t.number): codec=\(DecoderProbe.fourCC(f.codecType)) HDR=\(f.isHDR) color from: \(f.colourSource.rawValue); mastering from: \(f.masteringSource.rawValue); CLL from: \(f.lightLevelSource.rawValue)")
                 if let dv = f.dolbyVision {
-                    print("  \(dv.description): Quelle \(dv.source.atomName) <\(hex(dv.source.data.prefix(5)))> el=\(dv.source.elPresent), Ausgabe \(dv.output.map { "\($0.atomName) <\(hex($0.data.prefix(5)))>" } ?? "ohne Dolby Vision")")
+                    print("  \(dv.description): source \(dv.source.atomName) <\(hex(dv.source.data.prefix(5)))> el=\(dv.source.elPresent), output \(dv.output.map { "\($0.atomName) <\(hex($0.data.prefix(5)))>" } ?? "without Dolby Vision")")
                 }
                 if let c = f.configuration {
-                    print("  Konfiguration: \(c.codec) NAL-Laenge=\(c.nalLengthSize) Profil=\(c.profileIDC) Level=\(c.levelIDC) Bits=\(c.bitDepthLuma.map(String.init) ?? "-") NAL-Typen=\(c.nalUnits.map(\.type))")
+                    print("  Configuration: \(c.codec) NAL length=\(c.nalLengthSize) profile=\(c.profileIDC) level=\(c.levelIDC) bits=\(c.bitDepthLuma.map(String.init) ?? "-") NAL types=\(c.nalUnits.map(\.type))")
                 }
                 for (k, v) in f.extensions.sorted(by: { $0.key < $1.key }) where k != "SampleDescriptionExtensionAtoms" {
                     let value = (v as? Data).map { "<\(hex($0))>" } ?? "\(v)".replacingOccurrences(of: "\n", with: " ")
                     print("  \(k) = \(value)")
                 }
-            } catch { print("Video-Format #\(t.number): FEHLER \(error)") }
+            } catch { print("Video format #\(t.number): ERROR \(error)") }
         case .audio:
             do {
-                guard AudioFormatFactory.isSupported(t) else { print("Audio #\(t.number): \(t.codecID) nicht abspielbar"); break }
+                guard AudioFormatFactory.isSupported(t) else { print("Audio #\(t.number): \(t.codecID) not playable"); break }
                 let f = try AudioFormatFactory.make(for: t)
-                print("Audio-Format #\(t.number): \(f.codecName) \(f.sampleRate) Hz \(f.channels) ch \(f.framesPerPacket) Abtastwerte/Paket")
-            } catch { print("Audio-Format #\(t.number): FEHLER \(error)") }
+                print("Audio format #\(t.number): \(f.codecName) \(f.sampleRate) Hz \(f.channels) ch \(f.framesPerPacket) samples/packet")
+            } catch { print("Audio format #\(t.number): ERROR \(error)") }
         default: break
         }
     }
     let io = await d.ioStatistics
-    print("E/A: \(io.reads) Lesezugriffe, \(io.bytes) Byte")
+    print("I/O: \(io.reads) reads, \(io.bytes) bytes")
 }
 
 func packets(_ arg: String) async throws {
@@ -149,50 +150,50 @@ func packets(_ arg: String) async throws {
         stats[p.track] = s
     }
     for (t, s) in stats.sorted(by: { $0.key < $1.key }) {
-        print("Spur \(t): Pakete=\(s.packets) Rahmen=\(s.frames) Keyframes=\(s.keyframes) BlockGroups=\(s.groups) gelaced=\(s.laced) Additions=\(s.additions) Byte=\(s.bytes) von \(fmt(s.first)) bis \(fmt(s.last)) PTS-Ruecksprung=\(s.nonMonotonic)")
+        print("Track \(t): packets=\(s.packets) frames=\(s.frames) keyframes=\(s.keyframes) BlockGroups=\(s.groups) laced=\(s.laced) additions=\(s.additions) bytes=\(s.bytes) from \(fmt(s.first)) to \(fmt(s.last)) PTS backward jumps=\(s.nonMonotonic)")
     }
     let io = await d.ioStatistics
     let m = IOMeter.shared.snapshot
-    print(String(format: "Dauer %.2f s, E/A: %d Lesezugriffe, %lld Byte, gewartet %.0f ms (%d×), vorausgelesen %d, genutzt %d, abgebrochen %d",
+    print(String(format: "Duration %.2f s, I/O: %d reads, %lld bytes, waited %.0f ms (%d×), read ahead %d, used %d, cancelled %d",
                  Date().timeIntervalSince(start), io.reads, io.bytes, m.waitMs, m.waits, m.prefetchStarted, m.prefetchUsed, m.prefetchCancelled))
 }
 
-/// Auftrag Engine 52: wie schnell demuxt die Engine diese Quelle, ohne Renderer und ohne Warteschlangen? Liest `sekunden`
-/// lang Pakete so schnell es geht (ab `ab` s) und druckt je Sekunde MB/s Nutzdaten, ms reine Demux-Zeit je MB (ohne Warten
-/// aufs Netz) und Netz; am Ende die Summe mit CPU des Prozesses. Vergleich: UHD-Blu-ray braucht 10-16 MB/s (bis 128 Mbit/s).
-func durchsatz(_ arg: String, sekunden: Double, ab: Double) async throws {
+/// Task Engine 52: how fast does the engine demux this source, without renderer and without queues? Reads packets
+/// for `seconds` as fast as possible (from `fromPoint` s) and prints per second MB/s of payload, ms of pure demux time per MB (without
+/// waiting for the network) and network; at the end the total with the process CPU. Comparison: UHD Blu-ray needs 10-16 MB/s (up to 128 Mbit/s).
+func throughput(_ arg: String, seconds: Double, fromPoint: Double) async throws {
     let d = try await open(arg)
-    if ab > 0 { _ = try await d.seek(to: Nanoseconds.from(seconds: ab), track: nil) }
-    let z = WiedergabeZaehler.geteilt
-    let beginn = Date(), cpu0 = cpuSekunden()
-    var bytes = 0, pakete = 0, demuxNs: UInt64 = 0, warteNs: UInt64 = 0
-    var sek = (bytes: 0, ns: UInt64(0), warte: UInt64(0), zeit: Date(), netz: z.stand.erhalten)
-    while Date().timeIntervalSince(beginn) < sekunden {
-        let w0 = z.stand.leseWarteNs, t0 = DispatchTime.now().uptimeNanoseconds
+    if fromPoint > 0 { _ = try await d.seek(to: Nanoseconds.from(seconds: fromPoint), track: nil) }
+    let z = PlaybackCounter.shared
+    let beginning = Date(), cpu0 = cpuSeconds()
+    var bytes = 0, packets = 0, demuxNs: UInt64 = 0, waitNs: UInt64 = 0
+    var sec = (bytes: 0, ns: UInt64(0), waitFor: UInt64(0), time: Date(), network: z.snapshot.preserved)
+    while Date().timeIntervalSince(beginning) < seconds {
+        let w0 = z.snapshot.readWaitNs, t0 = DispatchTime.now().uptimeNanoseconds
         guard let p = try await d.nextPacket() else { break }
-        let dt = DispatchTime.now().uptimeNanoseconds - t0, dw = z.stand.leseWarteNs - w0
+        let dt = DispatchTime.now().uptimeNanoseconds - t0, dw = z.snapshot.readWaitNs - w0
         let n = p.frames.reduce(0) { $0 + $1.count }
-        bytes += n; pakete += 1; demuxNs += dt; warteNs += dw
-        sek.bytes += n; sek.ns += dt; sek.warte += dw
-        let el = Date().timeIntervalSince(sek.zeit)
+        bytes += n; packets += 1; demuxNs += dt; waitNs += dw
+        sec.bytes += n; sec.ns += dt; sec.waitFor += dw
+        let el = Date().timeIntervalSince(sec.time)
         if el >= 1 {
-            let mb = Double(sek.bytes) / 1_048_576
-            let netz = z.stand.erhalten
-            print(String(format: "DURCHSATZ %.0f s: %.2f MB/s Nutzdaten, %.2f ms/MB rein, Netz-Warten %.0f ms, Netz erhalten %.1f Mbit/s",
-                         Date().timeIntervalSince(beginn), mb / el, mb > 0 ? Double(sek.ns - min(sek.ns, sek.warte)) / 1e6 / mb : 0,
-                         Double(sek.warte) / 1e6, Double(netz - sek.netz) * 8 / 1e6 / el))
-            sek = (0, 0, 0, Date(), netz)
+            let mb = Double(sec.bytes) / 1_048_576
+            let network = z.snapshot.preserved
+            print(String(format: "THROUGHPUT %.0f s: %.2f MB/s payload, %.2f ms/MB pure, network wait %.0f ms, network received %.1f Mbit/s",
+                         Date().timeIntervalSince(beginning), mb / el, mb > 0 ? Double(sec.ns - min(sec.ns, sec.waitFor)) / 1e6 / mb : 0,
+                         Double(sec.waitFor) / 1e6, Double(network - sec.network) * 8 / 1e6 / el))
+            sec = (0, 0, 0, Date(), network)
         }
     }
-    let wand = Date().timeIntervalSince(beginn), mb = Double(bytes) / 1_048_576
-    let cpu = (cpuSekunden() - cpu0) / wand * 100
-    print(String(format: "DURCHSATZ SUMME %.1f s: %d Pakete, %.1f MB Nutzdaten = %.2f MB/s (%.0f Mbit/s), rein %.2f ms/MB, Netz-Warten %.0f ms, CPU %.0f %% eines Kerns",
-                 wand, pakete, mb, mb / wand, mb * 8.388608 / wand, mb > 0 ? Double(demuxNs - min(demuxNs, warteNs)) / 1e6 / mb : 0,
-                 Double(warteNs) / 1e6, cpu))
+    let wall = Date().timeIntervalSince(beginning), mb = Double(bytes) / 1_048_576
+    let cpu = (cpuSeconds() - cpu0) / wall * 100
+    print(String(format: "THROUGHPUT TOTAL %.1f s: %d packets, %.1f MB payload = %.2f MB/s (%.0f Mbit/s), pure %.2f ms/MB, network wait %.0f ms, CPU %.0f %% of a core",
+                 wall, packets, mb, mb / wall, mb * 8.388608 / wall, mb > 0 ? Double(demuxNs - min(demuxNs, waitNs)) / 1e6 / mb : 0,
+                 Double(waitNs) / 1e6, cpu))
 }
 
-/// Rechenzeit des Prozesses (Nutzer + System) in Sekunden
-func cpuSekunden() -> Double {
+/// CPU time of the process (user + system) in seconds
+func cpuSeconds() -> Double {
     var r = rusage()
     getrusage(RUSAGE_SELF, &r)
     return Double(r.ru_utime.tv_sec + r.ru_stime.tv_sec) + Double(r.ru_utime.tv_usec + r.ru_stime.tv_usec) / 1e6
@@ -203,10 +204,10 @@ func seek(_ arg: String, _ seconds: Double) async throws {
     let video = await d.tracks.first { $0.kind == .video }
     let target = Nanoseconds.from(seconds: seconds)
     let landed = try await d.seek(to: target, track: video?.number)
-    print("Ziel \(fmt(target)) -> Cue \(fmt(landed))")
+    print("Target \(fmt(target)) -> cue \(fmt(landed))")
     var n = 0
     while n < 8, let p = try await d.nextPacket() {
-        print("  Spur \(p.track) \(fmt(p.timestamp)) key=\(p.isKeyframe) \(p.byteCount) B @\(p.offset)")
+        print("  Track \(p.track) \(fmt(p.timestamp)) key=\(p.isKeyframe) \(p.byteCount) B @\(p.offset)")
         n += 1
     }
 }
@@ -217,15 +218,15 @@ func decode(_ arg: String) async throws {
         let d = try await open(arg)
         do {
             let (f, r) = try await DecoderProbe.run(demuxer: d, track: t)
-            print("Spur #\(t.number) \(r)")
+            print("Track #\(t.number) \(r)")
             if let dv = f.dolbyVision {
                 print("  \(dv.description) codec=\(DecoderProbe.fourCC(f.codecType))")
-                if let s = f.sampleRewriter?.statistik {
-                    print("  Umschreiber: \(s.bilder) Bilder, RPU umgesetzt \(s.rpuUmgesetzt), verworfen \(s.rpuVerworfen), Erweiterungsschicht verworfen \(s.erweiterungVerworfen)\(s.letzterFehler.map { ", zuletzt: \($0)" } ?? "")")
+                if let s = f.sampleRewriter?.statsSnapshot {
+                    print("  Rewriter: \(s.images) frames, RPU converted \(s.rpuConverted), dropped \(s.rpuDropped), enhancement layer discarded \(s.extensionDiscarded)\(s.lastError.map { ", last: \($0)" } ?? "")")
                 }
             }
-            print("  Attachments erstes Bild: \(r.attachmentKeys.joined(separator: ", "))")
-        } catch { print("Spur #\(t.number) FEHLER \(error)") }
+            print("  Attachments of the first frame: \(r.attachmentKeys.joined(separator: ", "))")
+        } catch { print("Track #\(t.number) ERROR \(error)") }
     }
 }
 
@@ -235,28 +236,28 @@ func vt() {
                                                 ("MPEG-4 Part 2", kCMVideoCodecType_MPEG4Video), ("VP9", kCMVideoCodecType_VP9),
                                                 ("AV1", kCMVideoCodecType_AV1)]
     for (name, c) in codecs { print("\(name): VTIsHardwareDecodeSupported=\(VTIsHardwareDecodeSupported(c))") }
-    for (v, st) in DecoderProbe.mpegVariants() { print("Variante \(v): VTDecompressionSessionCreate=\(st) (\(DecoderProbe.name(of: st)))") }
+    for (v, st) in DecoderProbe.mpegVariants() { print("Variant \(v): VTDecompressionSessionCreate=\(st) (\(DecoderProbe.name(of: st)))") }
 }
 
 func playlists(_ arg: String) async throws {
-    // Ordner (BDMV) oder Abbild (.img/.iso)
-    var ordner: ObjCBool = false
-    let provider: any FileProvider = FileManager.default.fileExists(atPath: arg, isDirectory: &ordner) && !ordner.boolValue
-        ? try await AbbildFileProvider.open(ByteSources.make(for: url(arg))) : LocalFileProvider(root: URL(fileURLWithPath: arg))
+    // Folder (BDMV) or image (.img/.iso)
+    var folder: ObjCBool = false
+    let provider: any FileProvider = FileManager.default.fileExists(atPath: arg, isDirectory: &folder) && !folder.boolValue
+        ? try await DiscImageFileProvider.open(ByteSources.make(for: url(arg))) : LocalFileProvider(root: URL(fileURLWithPath: arg))
     let disc = try await BlurayDisc.open(provider)
     let main = disc.mainPlaylist?.name
     for pl in disc.playlists {
         let clips = pl.items.map(\.clip).joined(separator: ",")
         let shown = pl.items.count > 6 ? String(clips.prefix(6 * 6)) + "…" : clips
-        print("\(pl.name == main ? "*" : " ") \(pl.name) \(fmt(pl.duration)) eindeutig=\(fmt(pl.uniqueDuration)) Spuren=\(pl.trackCount) Items=\(pl.items.count) Kapitel=\(pl.chapters.count) Clips=\(shown)")
+        print("\(pl.name == main ? "*" : " ") \(pl.name) \(fmt(pl.duration)) unique=\(fmt(pl.uniqueDuration)) tracks=\(pl.trackCount) items=\(pl.items.count) chapters=\(pl.chapters.count) clips=\(shown)")
     }
 }
 
 func pgs(_ arg: String, track: UInt64?, until: Double) async throws {
     let d = try await open(arg)
     let subs = await d.tracks.filter { SubtitleText.isBitmap($0.codecID) }
-    guard let t = subs.first(where: { track == nil || $0.number == track }) else { print("Keine PGS-/VobSub-Spur"); return }
-    print("\(t.codecID == "S_VOBSUB" ? "VobSub" : "PGS")-Spur #\(t.number) \(t.language)")
+    guard let t = subs.first(where: { track == nil || $0.number == track }) else { print("No PGS/VobSub track"); return }
+    print("\(t.codecID == "S_VOBSUB" ? "VobSub" : "PGS") track #\(t.number) \(t.language)")
     let vob = t.codecID == "S_VOBSUB" ? VobSub.setup(t.codecPrivate) : nil
     var dec = PGSDecoder()
     var sets = 0, shown = 0, errors = 0, pixels = 0, badLines = 0, lines = 0, heights = 0
@@ -264,7 +265,7 @@ func pgs(_ arg: String, track: UInt64?, until: Double) async throws {
     let start = Date()
     while let p = try await d.nextPacket(), p.timestamp <= limit {
         guard p.track == t.number else { continue }
-        if ProcessInfo.processInfo.environment["PGS_SEGMENTE"] != nil {
+        if ProcessInfo.processInfo.environment["PGS_SEGMENTS"] != nil {
             for f in p.frames {
                 var i = f.startIndex, segs: [String] = []
                 while i + 3 <= f.endIndex {
@@ -272,7 +273,7 @@ func pgs(_ arg: String, track: UInt64?, until: Double) async throws {
                     segs.append("0x\(String(f[i], radix: 16))/\(len)")
                     i += 3 + len
                 }
-                print("  Paket \(fmt(p.timestamp)) \(f.count) B: \(segs.joined(separator: " "))\(i != f.endIndex ? " (Rest \(f.endIndex - i))" : "")")
+                print("  Packet \(fmt(p.timestamp)) \(f.count) B: \(segs.joined(separator: " "))\(i != f.endIndex ? " (remainder \(f.endIndex - i))" : "")")
             }
         }
         for f in p.frames {
@@ -281,27 +282,27 @@ func pgs(_ arg: String, track: UInt64?, until: Double) async throws {
                     sets += 1
                     if !set.isClear { shown += 1 }
                     let desc = set.bitmaps.map { b -> String in
-                        // Anteil sichtbarer Bildpunkte (Alpha > 0) als Plausibilitaet der RLE-Dekodierung
+                        // Share of visible pixels (alpha > 0) as a plausibility check of the RLE decoding
                         let visible = stride(from: 3, to: b.rgba.count, by: 4).reduce(0) { $0 + (b.rgba[$1] > 0 ? 1 : 0) }
                         pixels += visible
                         badLines += b.rleBadLines; lines += b.rleLines; heights += b.height
-                        return "[\(b.x),\(b.y) \(b.width)×\(b.height) sichtbar \(visible * 100 / max(1, b.width * b.height))%\(b.isForced ? " erzwungen" : "")]"
+                        return "[\(b.x),\(b.y) \(b.width)×\(b.height) visible \(visible * 100 / max(1, b.width * b.height))%\(b.isForced ? " forced" : "")]"
                     }
                     if let dir = ProcessInfo.processInfo.environment["PGS_PNG"], shown <= 3 {
                         for b in set.bitmaps { writePNG(b, to: URL(fileURLWithPath: dir).appendingPathComponent("pgs-\(sets)-\(b.objectID).png")) }
                     }
                     if sets <= 40 {
-                        print("  \(fmt(set.time)) Nr. \(set.compositionNumber) Zustand 0x\(String(set.compositionState, radix: 16)) \(set.videoWidth)×\(set.videoHeight) \(set.isClear ? "loeschen" : desc.joined(separator: " "))")
+                        print("  \(fmt(set.time)) no. \(set.compositionNumber) state 0x\(String(set.compositionState, radix: 16)) \(set.videoWidth)×\(set.videoHeight) \(set.isClear ? "clear" : desc.joined(separator: " "))")
                     }
                 }
-            } catch { errors += 1; print("  FEHLER \(fmt(p.timestamp)): \(error)") }
+            } catch { errors += 1; print("  ERROR \(fmt(p.timestamp)): \(error)") }
         }
     }
-    print(String(format: "Bildsaetze %d, davon mit Bild %d, Fehler %d, sichtbare Bildpunkte %d, RLE-Zeilen %d (Soll %d, falsche Laenge %d), %.1f s",
+    print(String(format: "Display sets %d, with image %d, errors %d, visible pixels %d, RLE lines %d (expected %d, wrong length %d), %.1f s",
                  sets, shown, errors, pixels, lines, heights, badLines, Date().timeIntervalSince(start)))
 }
 
-/// Nur fuer die Pruefung der RLE-Dekodierung (Ablage ausserhalb des Repos)
+/// Only for checking the RLE decoding (stored outside the repo)
 func writePNG(_ b: PGSBitmap, to url: URL) {
     guard let provider = CGDataProvider(data: b.rgba as CFData),
           let img = CGImage(width: b.width, height: b.height, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: b.width * 4,
@@ -315,50 +316,50 @@ func writePNG(_ b: PGSBitmap, to url: URL) {
 @MainActor
 func play(_ arg: String, seconds: Double, seekTarget: Double, after: Double = 1.5) async throws {
     let engine = PlaybackEngine()
-    // Ton unter Last (Lauf AG): ENGINE_PUFFERUNG=lokal|netz|last legt die Pufferung fest, ENGINE_SERVERLAST=1 wie die App
-    // bei hoher Last des Servers; ENGINE_KURZ=1 druckt je Bericht nur Tonpuffer, Unterlaeufe und Netz-Wartezeiten
+    // Audio under load (run AG): ENGINE_BUFFERING=lokal|netz|last sets the buffering, ENGINE_SERVER_LOAD=1 like the app
+    // under high server load; ENGINE_SHORT=1 prints per report only the audio buffer, underruns and network wait times
     let env = ProcessInfo.processInfo.environment
-    switch env["ENGINE_PUFFERUNG"] {
-    case "lokal": engine.pufferungVorgabe = .lokal
-    case "netz": engine.pufferungVorgabe = .netz
-    case "last": engine.pufferungVorgabe = .netzUnterLast
+    switch env["ENGINE_BUFFERING"] {
+    case "local": engine.bufferingProfileOverride = .local
+    case "network": engine.bufferingProfileOverride = .network
+    case "last": engine.bufferingProfileOverride = .networkUnderLoad
     default: break
     }
-    if env["ENGINE_SERVERLAST"] == "1" { engine.serverLast = true }
-    let kurz = env["ENGINE_KURZ"] == "1"
-    // Auftrag Engine 52: ENGINE_HLS=<url> spielt ueber AVPlayer/HLS (Vermittler), <datei|url> ist der Rueckfall
+    if env["ENGINE_SERVER_LOAD"] == "1" { engine.serverUnderLoad = true }
+    let short = env["ENGINE_SHORT"] == "1"
+    // Task Engine 52: ENGINE_HLS=<url> plays via AVPlayer/HLS (proxy), <file|url> is the fallback
     engine.open(url: url(arg), hls: env["ENGINE_HLS"].flatMap(URL.init(string:)))
     if env["ENGINE_HLS"] != nil {
         Task { @MainActor in
             while true {
                 try? await Task.sleep(for: .seconds(1))
-                print(String(format: "HLS t=%.2f Zustand %@ puffert %@ Spieler %@ Dauer %.2f Kapitel %d Format %@ Ton %@ | %@", engine.currentTime,
-                             "\(engine.state)", engine.isBuffering ? "ja" : "nein", engine.hlsSpieler == nil ? "-" : "AVPlayer", engine.duration,
+                print(String(format: "HLS t=%.2f state %@ buffering %@ player %@ duration %.2f chapters %d format %@ audio %@ | %@", engine.currentTime,
+                             "\(engine.state)", engine.isBuffering ? "yes" : "no", engine.hlsPlayer == nil ? "-" : "AVPlayer", engine.duration,
                              engine.chapters.count, engine.videoFormat.map { "\($0.codecType)" } ?? "-",
                              engine.tracks.filter { $0.kind == "audio" }.map { "\($0.number) \($0.language)" }.joined(separator: ","),
                              (await engine.diagnostics()).hls ?? "-"))
             }
         }
     }
-    // Auftrag Engine 52: ENGINE_MESSWERTE=1 druckt je Sekunde die Messwerte der Wiedergabe (wie das Log `wiedergabe`)
-    if env["ENGINE_MESSWERTE"] == "1" {
+    // Task Engine 52: ENGINE_METRICS=1 prints the playback metrics every second (like the log `playback`)
+    if env["ENGINE_METRICS"] == "1" {
         Task { @MainActor in
-            var letzte: WiedergabeMesswerte?
+            var last: PlaybackMetrics?
             while true {
                 try? await Task.sleep(for: .milliseconds(250))
-                if let m = engine.messwerte, m != letzte { letzte = m; print("MESSWERTE " + m.zeile) }
+                if let m = engine.measuredValues, m != last { last = m; print("METRICS " + m.line) }
             }
         }
     }
     func report(_ label: String) async {
         let d = await engine.diagnostics()
-        if kurz {
+        if short {
             let a = d.audioBuffer, io = d.io
-            print(String(format: "%@: t=%.1f %@ Vorsprung %.2f Ton %.2f (Renderer %.2f) Unterlaeufe %d spaet %d (max %.0f ms) Puffern %d geleert %d kaputt %d | Netz %d Wartezeiten %.0f ms (laengste %.0f) in 60 s",
-                         label, d.time, d.buffering ? "PUFFERT" : d.state, d.ahead ?? -1, a?.seconds ?? -1, a?.rendererSeconds ?? -1,
+            print(String(format: "%@: t=%.1f %@ lead %.2f audio %.2f (renderer %.2f) underruns %d late %d (max %.0f ms) buffering %d flushed %d broken %d | network %d waits %.0f ms (longest %.0f) in 60 s",
+                         label, d.time, d.buffering ? "BUFFERING" : d.state, d.ahead ?? -1, a?.seconds ?? -1, a?.rendererSeconds ?? -1,
                          a?.underruns ?? 0, a?.late ?? 0, a?.lateMaxMs ?? 0, a?.bufferingStops ?? 0, a?.autoFlushes ?? 0,
                          d.audioBroken, io?.waitsLastMinute ?? 0, io?.waitMsLastMinute ?? 0, io?.longestWaitMsLastMinute ?? 0)
-                  + " | Eingriffe " + (d.tonRegelung?.zeile ?? "-"))
+                  + " | interventions " + (d.audioRegulation?.line ?? "-"))
             return
         }
         let json = try! JSONEncoder().encode(d)
@@ -367,27 +368,27 @@ func play(_ arg: String, seconds: Double, seekTarget: Double, after: Double = 1.
     func wait(_ s: Double) async { try? await Task.sleep(for: .milliseconds(Int(s * 1000))) }
     for _ in 0..<1200 where engine.state == .loading || engine.state == .idle { await wait(0.1) }
     await wait(0.5)
-    print("Spuren: " + engine.tracks.map { "#\($0.number) \($0.kind) \($0.codec) \($0.language) spielbar=\($0.isPlayable) \($0.detail)" }.joined(separator: " | "))
-    await report("bereit")
+    print("Tracks: " + engine.tracks.map { "#\($0.number) \($0.kind) \($0.codec) \($0.language) playable=\($0.isPlayable) \($0.detail)" }.joined(separator: " | "))
+    await report("ready")
     if let sub = engine.tracks.first(where: { $0.kind == "subtitle" }) {
         engine.selectSubtitleTrack(sub.number)
-        print("Untertitel: #\(sub.number) \(sub.codec) \(sub.language)")
-        // Wechsel des sichtbaren Texts mit Takt des Synchronizers protokollieren
+        print("Subtitles: #\(sub.number) \(sub.codec) \(sub.language)")
+        // Log changes of the visible text with the synchronizer's clock
         Task { @MainActor in
             var last: String?
             while true {
                 if engine.subtitleText != last {
                     last = engine.subtitleText
                     let t = await engine.diagnostics().time
-                    print(String(format: "UNTERTITEL %.3f s: ", t) + (last.map { "\"\($0)\"" } ?? "-"))
+                    print(String(format: "SUBTITLE %.3f s: ", t) + (last.map { "\"\($0)\"" } ?? "-"))
                 }
                 try? await Task.sleep(for: .milliseconds(5))
             }
         }
     }
-    // ENGINE_RATE=<0.5…2>, ENGINE_LAUTSTAERKE=<0…1>
+    // ENGINE_RATE=<0.5…2>, ENGINE_VOLUME=<0…1>
     if let r = ProcessInfo.processInfo.environment["ENGINE_RATE"].flatMap(Float.init) { engine.setPlaybackRate(r) }
-    if let v = ProcessInfo.processInfo.environment["ENGINE_LAUTSTAERKE"].flatMap(Float.init) { engine.volume = v }
+    if let v = ProcessInfo.processInfo.environment["ENGINE_VOLUME"].flatMap(Float.init) { engine.volume = v }
     engine.play()
     let step = seconds > 10 ? 5 : 1
     for i in stride(from: step, through: Int(seconds), by: step) { await wait(Double(step)); await report("t+\(i)s") }
@@ -397,11 +398,11 @@ func play(_ arg: String, seconds: Double, seekTarget: Double, after: Double = 1.
     } else {
         await wait(1.5)
     }
-    await report("nach Spulen auf \(seekTarget)")
+    await report("after seeking to \(seekTarget)")
     if let other = engine.tracks.first(where: { $0.kind == "audio" && $0.number != engine.selectedAudioTrack && $0.isPlayable }) {
         engine.selectAudioTrack(other.number)
         await wait(1.5)
-        await report("Tonspur #\(other.number)")
+        await report("audio track #\(other.number)")
     }
     engine.pause()
     await wait(0.5)
@@ -414,11 +415,11 @@ func play(_ arg: String, seconds: Double, seekTarget: Double, after: Double = 1.
     }
 }
 
-// MARK: - Spike 7: Glaettung ohne Renderer (Zahlen je Bild) und Vergleich gegen den normalen Decoderweg
+// MARK: - Spike 7: smoothing without renderer (numbers per frame) and comparison with the normal decoder path
 
-/// Mittelwerte der Kanaele eines Pixelpuffers (RGhA: R,G,B als Half-Float 0…1; 420v/x420: Y,Cb,Cr normiert 0…1),
-/// jeder 8. Bildpunkt in jeder 8. Zeile.
-func mittelwerte(_ pb: CVPixelBuffer) -> [Double] {
+/// Mean values of the channels of a pixel buffer (RGhA: R,G,B as half float 0…1; 420v/x420: Y,Cb,Cr normalized 0…1),
+/// every 8th pixel in every 8th row.
+func means(_ pb: CVPixelBuffer) -> [Double] {
     CVPixelBufferLockBaseAddress(pb, .readOnly)
     defer { CVPixelBufferUnlockBaseAddress(pb, .readOnly) }
     let w = CVPixelBufferGetWidth(pb), h = CVPixelBufferGetHeight(pb)
@@ -451,7 +452,7 @@ func mittelwerte(_ pb: CVPixelBuffer) -> [Double] {
             let ry = y0.advanced(by: y * sy).assumingMemoryBound(to: UInt16.self)
             let rc = c0.advanced(by: (y / 2) * sc).assumingMemoryBound(to: UInt16.self)
             for x in Swift.stride(from: 0, to: w, by: 8) {
-                // 10 Bit in den oberen Bits eines 16-Bit-Worts
+                // 10 bits in the upper bits of a 16-bit word
                 sum[0] += Double(ry[x] >> 6) / 1023; sum[1] += Double(rc[(x / 2) * 2] >> 6) / 1023; sum[2] += Double(rc[(x / 2) * 2 + 1] >> 6) / 1023; n += 1
             }
         }
@@ -461,7 +462,7 @@ func mittelwerte(_ pb: CVPixelBuffer) -> [Double] {
     return n > 0 ? sum.map { $0 / n } : []
 }
 
-func farbe(_ pb: CVPixelBuffer) -> String {
+func color(_ pb: CVPixelBuffer) -> String {
     func a(_ k: CFString) -> String { (CVBufferCopyAttachment(pb, k, nil) as? String).map { $0.replacingOccurrences(of: "ITU_R_", with: "").replacingOccurrences(of: "SMPTE_ST_", with: "") } ?? "-" }
     let m = CVBufferCopyAttachment(pb, kCVImageBufferMasteringDisplayColorVolumeKey, nil) != nil
     let c = CVBufferCopyAttachment(pb, kCVImageBufferContentLightLevelInfoKey, nil) != nil
@@ -470,8 +471,8 @@ func farbe(_ pb: CVPixelBuffer) -> String {
 
 func f3(_ v: [Double]) -> String { v.map { String(format: "%.4f", $0) }.joined(separator: "/") }
 
-/// Groesster Betrag der Differenz je Kanal zwischen zwei RGhA-Puffern (jeder 4. Bildpunkt)
-func maxDifferenzRGhA(_ a: CVPixelBuffer, _ b: CVPixelBuffer) -> Double {
+/// Largest absolute difference per channel between two RGhA buffers (every 4th pixel)
+func maxDifferenceRGhA(_ a: CVPixelBuffer, _ b: CVPixelBuffer) -> Double {
     guard CVPixelBufferGetPixelFormatType(a) == kCVPixelFormatType_64RGBAHalf, CVPixelBufferGetPixelFormatType(b) == kCVPixelFormatType_64RGBAHalf,
           CVPixelBufferGetWidth(a) == CVPixelBufferGetWidth(b), CVPixelBufferGetHeight(a) == CVPixelBufferGetHeight(b) else { return .nan }
     CVPixelBufferLockBaseAddress(a, .readOnly); CVPixelBufferLockBaseAddress(b, .readOnly)
@@ -488,22 +489,22 @@ func maxDifferenzRGhA(_ a: CVPixelBuffer, _ b: CVPixelBuffer) -> Double {
     return m
 }
 
-/// Spike 7 ohne Renderer: N komprimierte Bilder durch den Wandler, Ausgabe zaehlen, Zeiten, Farbattachments; dann
-/// dieselben Bilder ueber eine normale VTDecompressionSession (x420 wie die Display-Layer) als Vergleich.
-func glaettungOffline(_ arg: String, modus: Glaettung, count: Int) async throws {
+/// Spike 7 without renderer: N compressed frames through the converter, count the output, times, color attachments; then
+/// the same frames through a normal VTDecompressionSession (x420 like the display layer) as a comparison.
+func smoothingOffline(_ arg: String, mode: Smoothing, count: Int) async throws {
     let d = try await open(arg)
-    guard let t = await d.tracks.first(where: { $0.kind == .video }) else { print("Keine Videospur"); return }
+    guard let t = await d.tracks.first(where: { $0.kind == .video }) else { print("No video track"); return }
     let format = try VideoFormatFactory.make(for: t)
     var samples: [CMSampleBuffer] = []
     while samples.count < count, let p = try await d.nextPacket() {
         guard p.track == t.number else { continue }
         samples.append(try SampleBufferFactory.video(p, format: format.formatDescription, frameDuration: t.defaultDuration))
     }
-    print("Quelle: \(format.dimensions.width)x\(format.dimensions.height) \(format.frameRate.map { String(format: "%.3f fps", $0) } ?? "?") HDR=\(format.isHDR) \(samples.count) Bilder; Glaettung verfuegbar: niedrigeLatenz=\(BildratenWandler.verfuegbar(.niedrigeLatenz)) hoheQualitaet=\(BildratenWandler.verfuegbar(.hoheQualitaet))")
+    print("Source: \(format.dimensions.width)x\(format.dimensions.height) \(format.frameRate.map { String(format: "%.3f fps", $0) } ?? "?") HDR=\(format.isHDR) \(samples.count) frames; smoothing available: lowLatency=\(FrameRateConverter.available(.lowLatency)) highQuality=\(FrameRateConverter.available(.highQuality))")
     let t0 = Date()
-    let w = try BildratenWandler(format: format, modus: modus)
-    print(String(format: "Einrichtung %.0f ms: Decoder->%@, Ausgabe %@, Ziel %.3f fps", Date().timeIntervalSince(t0) * 1000,
-                 w.statistik.decoderFormat, w.statistik.ausgabeFormat, w.statistik.zielrate))
+    let w = try FrameRateConverter(format: format, mode: mode)
+    print(String(format: "Setup %.0f ms: decoder->%@, output %@, target %.3f fps", Date().timeIntervalSince(t0) * 1000,
+                 w.statsSnapshot.decoderFormat, w.statsSnapshot.outputFormat, w.statsSnapshot.targetRate))
     var outputs: [CMSampleBuffer] = []
     let t1 = Date()
     for sb in samples {
@@ -520,14 +521,14 @@ func glaettungOffline(_ arg: String, modus: Glaettung, count: Int) async throws 
         try await Task.sleep(for: .milliseconds(2))
     }
     while let o = w.dequeue() { outputs.append(o) }
-    let dauer = Date().timeIntervalSince(t1)
-    let s = w.statistik
-    print(String(format: "Durchsatz: %d Bilder rein, %d raus (%d durchgereicht, %d Zwischenbilder) in %.2f s = %.1f Ausgabebilder/s (Echtzeit braucht %.2f)",
-                 s.eingereicht, s.ausgegeben, s.durchgereicht, s.zwischenbilder, dauer, Double(s.ausgegeben) / dauer, s.zielrate))
-    print(String(format: "Prozessor: %d Aufrufe, %d Fehler, %.1f ms je Aufruf (max %.1f); Latenz %.0f ms (max %.0f); dekodiert %d, Decoderfehler %d, zu spaet %d%@",
-                 s.prozessorAufrufe, s.prozessorFehler, s.prozessorMsMittel, s.prozessorMsMax, s.latenzMsMittel, s.latenzMsMax, s.dekodiert, s.decoderFehler, s.zuSpaet,
-                 s.letzterFehler.map { " letzter Fehler: \($0)" } ?? ""))
-    // PTS-Folge pruefen
+    let duration = Date().timeIntervalSince(t1)
+    let s = w.statsSnapshot
+    print(String(format: "Throughput: %d frames in, %d out (%d passed through, %d interpolated frames) in %.2f s = %.1f output frames/s (real time needs %.2f)",
+                 s.submitted, s.emitted, s.passedThrough, s.interpolatedFrames, duration, Double(s.emitted) / duration, s.targetRate))
+    print(String(format: "Processor: %d calls, %d errors, %.1f ms per call (max %.1f); latency %.0f ms (max %.0f); decoded %d, decoder errors %d, too late %d%@",
+                 s.processorCalls, s.processorErrors, s.processorMsMean, s.processorMsMax, s.latencyMsMean, s.latencyMsMax, s.decoded, s.decoderErrors, s.tooLate,
+                 s.lastError.map { " last error: \($0)" } ?? ""))
+    // Check the PTS sequence
     var mono = true, last = CMTime.invalid, gaps: [Double] = []
     for o in outputs {
         let p = o.presentationTimeStamp
@@ -535,207 +536,207 @@ func glaettungOffline(_ arg: String, modus: Glaettung, count: Int) async throws 
         last = p
     }
     let gmin = gaps.min() ?? 0, gmax = gaps.max() ?? 0
-    if ProcessInfo.processInfo.environment["GLAETTUNG_PTS"] != nil {
-        print("Quell-PTS: " + samples.map { String(format: "%.4f", $0.presentationTimeStamp.seconds) }.joined(separator: " "))
-        print("Ausgabe-PTS: " + outputs.map { String(format: "%.4f", $0.presentationTimeStamp.seconds) }.joined(separator: " "))
+    if ProcessInfo.processInfo.environment["SMOOTHING_PTS"] != nil {
+        print("Source PTS: " + samples.map { String(format: "%.4f", $0.presentationTimeStamp.seconds) }.joined(separator: " "))
+        print("Output PTS: " + outputs.map { String(format: "%.4f", $0.presentationTimeStamp.seconds) }.joined(separator: " "))
     }
-    print(String(format: "Ausgabe-PTS: monoton=%@ Abstand %.4f…%.4f s (Soll %.4f), erste %@", mono ? "ja" : "NEIN", gmin, gmax, s.zielBilddauer,
+    print(String(format: "Output PTS: monotonic=%@ interval %.4f…%.4f s (expected %.4f), first %@", mono ? "yes" : "NO", gmin, gmax, s.targetFrameDuration,
                  outputs.prefix(6).map { String(format: "%.4f", $0.presentationTimeStamp.seconds) }.joined(separator: " ")))
-    if let first = outputs.first, let pb = CMSampleBufferGetImageBuffer(first) { print("Erstes Ausgabebild: \(farbe(pb))") }
+    if let first = outputs.first, let pb = CMSampleBufferGetImageBuffer(first) { print("First output frame: \(color(pb))") }
     let zw = outputs.compactMap { o -> CVPixelBuffer? in
         guard let pb = CMSampleBufferGetImageBuffer(o) else { return nil }
         return CVPixelBufferGetPixelFormatType(pb) != 0 ? pb : nil
     }
     _ = zw
-    // Vergleich gegen den normalen Weg: dieselben Bilder mit einer eigenen Session im Format der Display-Layer (x420 bzw. 420v)
-    let referenz = try await referenzBilder(format: format, samples: samples)
-    print("Referenz (normaler Weg): \(referenz.count) Bilder, erstes: \(referenz.first.map { farbe($0.1) } ?? "-")")
-    // Durchgereichte Ausgabebilder haben dieselbe PTS wie ein Quellbild; Zwischenbilder liegen dazwischen.
-    let refByPTS = Dictionary(referenz.map { (Int64(($0.0.seconds * 1e6).rounded()), $0.1) }, uniquingKeysWith: { a, _ in a })
-    var gezeigt = 0
+    // Comparison with the normal path: the same frames with a separate session in the display layer's format (x420 or 420v)
+    let reference = try await referenceFrames(format: format, samples: samples)
+    print("Reference (normal path): \(reference.count) frames, first: \(reference.first.map { color($0.1) } ?? "-")")
+    // Passed-through output frames have the same PTS as a source frame; interpolated frames lie in between.
+    let refByPTS = Dictionary(reference.map { (Int64(($0.0.seconds * 1e6).rounded()), $0.1) }, uniquingKeysWith: { a, _ in a })
+    var wasShown = 0
     var pixelTransfer: VTPixelTransferSession?
     VTPixelTransferSessionCreate(allocator: kCFAllocatorDefault, pixelTransferSessionOut: &pixelTransfer)
-    for o in outputs where gezeigt < 10 {
+    for o in outputs where wasShown < 10 {
         guard let pb = CMSampleBufferGetImageBuffer(o) else { continue }
         let key = Int64((o.presentationTimeStamp.seconds * 1e6).rounded())
-        let mw = mittelwerte(pb)
+        let mw = means(pb)
         if let ref = refByPTS[key] {
-            var vergleich = ""
+            var comparison = ""
             if let pt = pixelTransfer, CVPixelBufferGetPixelFormatType(pb) == kCVPixelFormatType_64RGBAHalf {
                 var conv: CVPixelBuffer?
                 CVPixelBufferCreate(kCFAllocatorDefault, CVPixelBufferGetWidth(pb), CVPixelBufferGetHeight(pb), kCVPixelFormatType_64RGBAHalf,
                                     [kCVPixelBufferIOSurfacePropertiesKey: [:]] as CFDictionary, &conv)
                 if let conv, VTPixelTransferSessionTransferImage(pt, from: ref, to: conv) == noErr {
-                    vergleich = String(format: " | Referenz->RGhA %@ maxDiff %.4f", f3(mittelwerte(conv)), maxDifferenzRGhA(pb, conv))
+                    comparison = String(format: " | reference->RGhA %@ maxDiff %.4f", f3(means(conv)), maxDifferenceRGhA(pb, conv))
                 }
             } else {
-                vergleich = " | Referenz \(f3(mittelwerte(ref)))"
+                comparison = " | reference \(f3(means(ref)))"
             }
-            print(String(format: "  %.4f durchgereicht  %@%@", o.presentationTimeStamp.seconds, f3(mw), vergleich))
+            print(String(format: "  %.4f passed through  %@%@", o.presentationTimeStamp.seconds, f3(mw), comparison))
         } else {
-            print(String(format: "  %.4f Zwischenbild  %@", o.presentationTimeStamp.seconds, f3(mw)))
+            print(String(format: "  %.4f interpolated frame  %@", o.presentationTimeStamp.seconds, f3(mw)))
         }
-        gezeigt += 1
+        wasShown += 1
     }
-    // Zwischenbilder muessen zwischen ihren Nachbarn liegen (kein Farbsprung): Mittelwert je Kanal gegen min/max der Nachbarn
-    var ausserhalb = 0, geprueft = 0
+    // Interpolated frames must lie between their neighbors (no color jump): mean per channel against min/max of the neighbors
+    var outside = 0, checked = 0
     for (i, o) in outputs.enumerated() where i > 0 && i + 1 < outputs.count {
         let key = Int64((o.presentationTimeStamp.seconds * 1e6).rounded())
         guard refByPTS[key] == nil, let pb = CMSampleBufferGetImageBuffer(o),
               let va = CMSampleBufferGetImageBuffer(outputs[i - 1]), let vb = CMSampleBufferGetImageBuffer(outputs[i + 1]) else { continue }
-        let m = mittelwerte(pb), a = mittelwerte(va), b = mittelwerte(vb)
+        let m = means(pb), a = means(va), b = means(vb)
         guard m.count == 3, a.count == 3, b.count == 3 else { continue }
-        geprueft += 1
-        for k in 0..<3 where m[k] < min(a[k], b[k]) - 0.01 || m[k] > max(a[k], b[k]) + 0.01 { ausserhalb += 1; break }
+        checked += 1
+        for k in 0..<3 where m[k] < min(a[k], b[k]) - 0.01 || m[k] > max(a[k], b[k]) + 0.01 { outside += 1; break }
     }
-    print("Zwischenbilder geprueft: \(geprueft), Mittelwert ausserhalb der Nachbarn (>0,01): \(ausserhalb)")
+    print("Interpolated frames checked: \(checked), mean outside the neighbors (>0.01): \(outside)")
     w.invalidate()
 }
 
-// MARK: - Schnitterkennung auf echtem Material
+// MARK: - Cut detection on real material
 
-/// Dekodiert `anzahl` Bilder ab `ab` Sekunden (eigene Session, Luma wie der Wandler), bildet Signaturen und laesst die
-/// Schnitterkennung der Glaettung ueber die Paare in Darstellungsreihenfolge laufen. Druckt die Verteilung der Werte,
-/// jedes Urteil ausser "interpolieren" und die fuenf hoechsten Werte, die nicht als Schnitt galten (Grenzfaelle).
-/// SCHNITTE_BILDER=<datei.png>: Kontaktbogen mit dem alten und dem neuen Bild je Schnitt und je Grenzfall.
-func schnitte(_ arg: String, ab: Double, anzahl: Int) async throws {
+/// Decodes `count` frames from `fromPoint` seconds (own session, luma like the converter), builds signatures and runs the
+/// smoothing cut detection over the pairs in presentation order. Prints the distribution of the values,
+/// every verdict except "interpolate" and the five highest values that did not count as a cut (borderline cases).
+/// CUTS_FRAMES=<file.png>: contact sheet with the old and the new frame per cut and per borderline case.
+func cutDetector(_ arg: String, fromPoint: Double, count: Int) async throws {
     let d = try await open(arg)
-    guard let t = await d.tracks.first(where: { $0.kind == .video }) else { print("Keine Videospur"); return }
+    guard let t = await d.tracks.first(where: { $0.kind == .video }) else { print("No video track"); return }
     let format = try VideoFormatFactory.make(for: t)
-    if ab > 0 { _ = try await d.seek(to: Nanoseconds.from(seconds: ab), track: t.number) }
+    if fromPoint > 0 { _ = try await d.seek(to: Nanoseconds.from(seconds: fromPoint), track: t.number) }
     let tenBit = (format.configuration?.bitDepthLuma ?? 8) > 8
     var attrs: [CFString: Any] = [kCVPixelBufferIOSurfacePropertiesKey: [:] as CFDictionary]
     attrs[kCVPixelBufferPixelFormatTypeKey] = tenBit ? kCVPixelFormatType_420YpCbCr10BiPlanarVideoRange : kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange
-    // SCHNITTE_FORMAT=RGhA: wie der Wandler in hoheQualitaet (Half-Float RGBA statt Luma-Ebene)
-    let rgha = ProcessInfo.processInfo.environment["SCHNITTE_FORMAT"] == "RGhA"
-    let vimageVergleich = ProcessInfo.processInfo.environment["SCHNITTE_VIMAGE"] == "1"
+    // CUTS_FORMAT=RGhA: like the converter in highQuality (half-float RGBA instead of the luma plane)
+    let rgha = ProcessInfo.processInfo.environment["CUTS_FORMAT"] == "RGhA"
+    let vimageComparison = ProcessInfo.processInfo.environment["CUTS_VIMAGE"] == "1"
     nonisolated(unsafe) var vimageUs: [Double] = []
     if rgha { attrs[kCVPixelBufferPixelFormatTypeKey] = kCVPixelFormatType_64RGBAHalf }
     print("Format \(rgha ? "RGhA" : (tenBit ? "x420" : "420v"))")
     var session: VTDecompressionSession?
     let st = VTDecompressionSessionCreate(allocator: kCFAllocatorDefault, formatDescription: format.formatDescription, decoderSpecification: nil,
                                           imageBufferAttributes: attrs as CFDictionary, outputCallback: nil, decompressionSessionOut: &session)
-    guard st == noErr, let session else { throw GlaettungFehler.decoder(st) }
+    guard st == noErr, let session else { throw SmoothingError.decoder(st) }
     defer { VTDecompressionSessionInvalidate(session) }
-    struct Eintrag { var pts: Double; var sig: Bildsignatur?; var vorschau: [UInt8]; var us: Double }
+    struct Entry { var pts: Double; var sig: FrameSignature?; var preview: [UInt8]; var us: Double }
     let vw = 160, vh = 90
     let lock = NSLock()
-    nonisolated(unsafe) var bilder: [Eintrag] = []
-    var gelesen = 0
+    nonisolated(unsafe) var images: [Entry] = []
+    var read = 0
     let t0 = Date()
-    while gelesen < anzahl, let p = try await d.nextPacket() {
+    while read < count, let p = try await d.nextPacket() {
         guard p.track == t.number else { continue }
         let sb = try SampleBufferFactory.video(p, format: format.formatDescription, frameDuration: t.defaultDuration)
-        gelesen += 1
+        read += 1
         var info = VTDecodeInfoFlags()
         VTDecompressionSessionDecodeFrame(session, sampleBuffer: sb, flags: [._EnableAsynchronousDecompression], infoFlagsOut: &info) { status, _, image, pts, _ in
             guard status == noErr, let image else { return }
             let a = DispatchTime.now().uptimeNanoseconds
-            let sig = Bildsignatur.aus(image)
+            let sig = FrameSignature.off(image)
             let us = Double(DispatchTime.now().uptimeNanoseconds - a) / 1000
-            // SCHNITTE_VIMAGE=1 (nur RGhA): dasselbe Bild mit vImageScale_ARGB16F auf 128x72 verkleinern, zum Vergleich
-            if vimageVergleich, CVPixelBufferGetPixelFormatType(image) == kCVPixelFormatType_64RGBAHalf {
+            // CUTS_VIMAGE=1 (RGhA only): scale the same frame down to 128x72 with vImageScale_ARGB16F, for comparison
+            if vimageComparison, CVPixelBufferGetPixelFormatType(image) == kCVPixelFormatType_64RGBAHalf {
                 let v0 = DispatchTime.now().uptimeNanoseconds
                 CVPixelBufferLockBaseAddress(image, .readOnly)
-                var quelle = vImage_Buffer(data: CVPixelBufferGetBaseAddress(image), height: vImagePixelCount(CVPixelBufferGetHeight(image)),
+                var source = vImage_Buffer(data: CVPixelBufferGetBaseAddress(image), height: vImagePixelCount(CVPixelBufferGetHeight(image)),
                                            width: vImagePixelCount(CVPixelBufferGetWidth(image)), rowBytes: CVPixelBufferGetBytesPerRow(image))
-                var klein = [UInt16](repeating: 0, count: 128 * 72 * 4)
-                let e = klein.withUnsafeMutableBytes { k -> vImage_Error in
-                    var ziel = vImage_Buffer(data: k.baseAddress, height: 72, width: 128, rowBytes: 128 * 8)
-                    return vImageScale_ARGB16F(&quelle, &ziel, nil, vImage_Flags(kvImageNoFlags))
+                var small = [UInt16](repeating: 0, count: 128 * 72 * 4)
+                let e = small.withUnsafeMutableBytes { k -> vImage_Error in
+                    var target = vImage_Buffer(data: k.baseAddress, height: 72, width: 128, rowBytes: 128 * 8)
+                    return vImageScale_ARGB16F(&source, &target, nil, vImage_Flags(kvImageNoFlags))
                 }
                 CVPixelBufferUnlockBaseAddress(image, .readOnly)
                 let vus = Double(DispatchTime.now().uptimeNanoseconds - v0) / 1000
                 lock.withLock { vimageUs.append(e == kvImageNoError ? vus : -1) }
             }
-            // kleine Vorschau aus der Luma-Ebene fuer den Kontaktbogen
+            // small preview from the luma plane for the contact sheet
             var v = [UInt8](repeating: 0, count: vw * vh)
-            if CVPixelBufferLockBaseAddress(image, .readOnly) == kCVReturnSuccess, let basis = CVPixelBufferGetBaseAddressOfPlane(image, 0) {
+            if CVPixelBufferLockBaseAddress(image, .readOnly) == kCVReturnSuccess, let base = CVPixelBufferGetBaseAddressOfPlane(image, 0) {
                 let b = CVPixelBufferGetWidthOfPlane(image, 0), h = CVPixelBufferGetHeightOfPlane(image, 0)
-                let zeile = CVPixelBufferGetBytesPerRowOfPlane(image, 0)
-                let breit = zeile >= b * 2
+                let line = CVPixelBufferGetBytesPerRowOfPlane(image, 0)
+                let wide = line >= b * 2
                 for y in 0..<vh { for x in 0..<vw {
                     let sx = x * b / vw, sy = y * h / vh
-                    v[y * vw + x] = breit ? UInt8(basis.assumingMemoryBound(to: UInt16.self)[sy * zeile / 2 + sx] >> 8)
-                                          : basis.assumingMemoryBound(to: UInt8.self)[sy * zeile + sx]
+                    v[y * vw + x] = wide ? UInt8(base.assumingMemoryBound(to: UInt16.self)[sy * line / 2 + sx] >> 8)
+                                          : base.assumingMemoryBound(to: UInt8.self)[sy * line + sx]
                 } }
                 CVPixelBufferUnlockBaseAddress(image, .readOnly)
             }
-            lock.withLock { bilder.append(Eintrag(pts: pts.seconds, sig: sig, vorschau: v, us: us)) }
+            lock.withLock { images.append(Entry(pts: pts.seconds, sig: sig, preview: v, us: us)) }
         }
-        if gelesen % 48 == 0 { VTDecompressionSessionWaitForAsynchronousFrames(session) }
+        if read % 48 == 0 { VTDecompressionSessionWaitForAsynchronousFrames(session) }
     }
     VTDecompressionSessionFinishDelayedFrames(session)
     VTDecompressionSessionWaitForAsynchronousFrames(session)
-    let folge = lock.withLock { bilder.sorted { $0.pts < $1.pts } }
-    print(String(format: "Quelle %dx%d %@ ab %.1f s: %d Bilder dekodiert in %.1f s, Signatur %.0f us je Bild, ohne Signatur %d",
-                 format.dimensions.width, format.dimensions.height, format.frameRate.map { String(format: "%.3f fps", $0) } ?? "?", ab,
-                 folge.count, Date().timeIntervalSince(t0), folge.map(\.us).reduce(0, +) / Double(max(1, folge.count)),
-                 folge.filter { $0.sig == nil }.count))
+    let episode = lock.withLock { images.sorted { $0.pts < $1.pts } }
+    print(String(format: "Source %dx%d %@ from %.1f s: %d frames decoded in %.1f s, signature %.0f us per frame, without signature %d",
+                 format.dimensions.width, format.dimensions.height, format.frameRate.map { String(format: "%.3f fps", $0) } ?? "?", fromPoint,
+                 episode.count, Date().timeIntervalSince(t0), episode.map(\.us).reduce(0, +) / Double(max(1, episode.count)),
+                 episode.filter { $0.sig == nil }.count))
     if !vimageUs.isEmpty {
         let ok = vimageUs.filter { $0 >= 0 }
         let s = ok.sorted()
-        print(String(format: "VIMAGE vImageScale_ARGB16F auf 128x72: %d Bilder, Mittel %.0f us, Median %.0f us, max %.0f us, Fehler %d",
+        print(String(format: "VIMAGE vImageScale_ARGB16F to 128x72: %d frames, mean %.0f us, median %.0f us, max %.0f us, errors %d",
                      ok.count, ok.reduce(0, +) / Double(max(1, ok.count)), s.isEmpty ? 0 : s[s.count / 2], s.last ?? 0, vimageUs.count - ok.count))
     }
-    var erkennung = Schnitterkennung()
-    var werte: [(i: Int, v: Bildvergleich, u: Schnitterkennung.Urteil, median: Float)] = []
-    for i in 1..<max(1, folge.count) {
-        let m = erkennung.median
-        let u = erkennung.bewerte(folge[i - 1].sig, folge[i].sig)
-        if let v = erkennung.letzterVergleich { werte.append((i, v, u, m)) }
+    var detection = CutDetector()
+    var values: [(i: Int, v: FrameComparison, u: CutDetector.Verdict, median: Float)] = []
+    for i in 1..<max(1, episode.count) {
+        let m = detection.median
+        let u = detection.assess(episode[i - 1].sig, episode[i].sig)
+        if let v = detection.lastComparison { values.append((i, v, u, m)) }
     }
-    let sortiert = werte.map(\.v.wert).sorted()
-    func q(_ p: Double) -> Float { sortiert.isEmpty ? 0 : sortiert[min(sortiert.count - 1, Int(Double(sortiert.count) * p))] }
-    print(String(format: "Werte je Paar: Median %.3f, 90 %% %.3f, 99 %% %.3f, max %.3f", q(0.5), q(0.9), q(0.99), sortiert.last ?? 0))
-    let urteile = werte.filter { $0.u != .interpolieren }
-    for w in urteile {
-        print(String(format: "SCHNITT %-17@ %9.3f s  Wert %.3f (Median davor %.3f)  Histogramm %.3f  Bloecke %.3f  Helligkeit %.3f",
-                     w.u.rawValue, folge[w.i].pts, w.v.wert, w.median, w.v.histogramm, w.v.bloecke, w.v.helligkeit))
+    let sorted = values.map(\.v.value).sorted()
+    func q(_ p: Double) -> Float { sorted.isEmpty ? 0 : sorted[min(sorted.count - 1, Int(Double(sorted.count) * p))] }
+    print(String(format: "Values per pair: median %.3f, 90 %% %.3f, 99 %% %.3f, max %.3f", q(0.5), q(0.9), q(0.99), sorted.last ?? 0))
+    let verdicts = values.filter { $0.u != .interpolate }
+    for w in verdicts {
+        print(String(format: "CUT %-17@ %9.3f s  value %.3f (median before %.3f)  histogram %.3f  blocks %.3f  brightness %.3f",
+                     w.u.rawValue, episode[w.i].pts, w.v.value, w.median, w.v.histogram, w.v.blocks, w.v.brightness))
     }
-    let grenz = werte.filter { $0.u == .interpolieren }.sorted { $0.v.wert / max($0.median, 0.02) > $1.v.wert / max($1.median, 0.02) }.prefix(5)
-    for w in grenz {
-        print(String(format: "GRENZFALL interpoliert %9.3f s  Wert %.3f (Median davor %.3f, x%.1f)  Histogramm %.3f  Bloecke %.3f  Helligkeit %.3f",
-                     folge[w.i].pts, w.v.wert, w.median, w.v.wert / max(w.median, 0.02), w.v.histogramm, w.v.bloecke, w.v.helligkeit))
+    let borderline = values.filter { $0.u == .interpolate }.sorted { $0.v.value / max($0.median, 0.02) > $1.v.value / max($1.median, 0.02) }.prefix(5)
+    for w in borderline {
+        print(String(format: "BORDERLINE interpolated %9.3f s  value %.3f (median before %.3f, x%.1f)  histogram %.3f  blocks %.3f  brightness %.3f",
+                     episode[w.i].pts, w.v.value, w.median, w.v.value / max(w.median, 0.02), w.v.histogram, w.v.blocks, w.v.brightness))
     }
-    print("ERGEBNIS schnitte=\(urteile.filter { $0.u == .schnitt }.count) helligkeitsspruenge=\(urteile.filter { $0.u == .helligkeitssprung }.count) nachlauf=\(urteile.filter { $0.u == .nachlauf }.count) paare=\(werte.count)")
-    // Kontaktbogen: je Zeile altes und neues Bild, Schnitte zuerst, dann Grenzfaelle
-    if let pfad = ProcessInfo.processInfo.environment["SCHNITTE_BILDER"] {
-        let zeilen = Array(urteile.prefix(24)) + Array(grenz)
-        guard !zeilen.isEmpty else { print("Kontaktbogen: nichts zu zeigen"); return }
-        let rand = 4, kw = vw * 2 + rand * 3, kh = zeilen.count * (vh + rand) + rand
+    print("RESULT cuts=\(verdicts.filter { $0.u == .cut }.count) helligkeitsspruenge=\(verdicts.filter { $0.u == .brightnessJump }.count) nachlauf=\(verdicts.filter { $0.u == .tail }.count) paare=\(values.count)")
+    // Contact sheet: per row the old and the new frame, cuts first, then borderline cases
+    if let path = ProcessInfo.processInfo.environment["CUTS_FRAMES"] {
+        let lines = Array(verdicts.prefix(24)) + Array(borderline)
+        guard !lines.isEmpty else { print("Contact sheet: nothing to show"); return }
+        let rand = 4, kw = vw * 2 + rand * 3, kh = lines.count * (vh + rand) + rand
         var pix = [UInt8](repeating: 0, count: kw * kh * 4)
-        func setze(_ x: Int, _ y: Int, _ r: UInt8, _ g: UInt8, _ b: UInt8) {
+        func set(_ x: Int, _ y: Int, _ r: UInt8, _ g: UInt8, _ b: UInt8) {
             let o = (y * kw + x) * 4; pix[o] = r; pix[o + 1] = g; pix[o + 2] = b; pix[o + 3] = 255
         }
-        for (z, w) in zeilen.enumerated() {
+        for (z, w) in lines.enumerated() {
             let y0 = rand + z * (vh + rand)
-            // Rand rot bei Schnitt, gelb bei Grenzfall
-            let (r, g, b): (UInt8, UInt8, UInt8) = w.u == .interpolieren ? (200, 200, 0) : (200, 0, 0)
-            for y in (y0 - 2)..<(y0 + vh + 2) where y >= 0 && y < kh { for x in 0..<kw where x < 2 || x >= kw - 2 { setze(x, y, r, g, b) } }
-            for (k, e) in [folge[w.i - 1], folge[w.i]].enumerated() {
+            // Border red for a cut, yellow for a borderline case
+            let (r, g, b): (UInt8, UInt8, UInt8) = w.u == .interpolate ? (200, 200, 0) : (200, 0, 0)
+            for y in (y0 - 2)..<(y0 + vh + 2) where y >= 0 && y < kh { for x in 0..<kw where x < 2 || x >= kw - 2 { set(x, y, r, g, b) } }
+            for (k, e) in [episode[w.i - 1], episode[w.i]].enumerated() {
                 let x0 = rand + k * (vw + rand)
-                for y in 0..<vh { for x in 0..<vw { let l = e.vorschau[y * vw + x]; setze(x0 + x, y0 + y, l, l, l) } }
+                for y in 0..<vh { for x in 0..<vw { let l = e.preview[y * vw + x]; set(x0 + x, y0 + y, l, l, l) } }
             }
         }
         let ctx = CGContext(data: &pix, width: kw, height: kh, bitsPerComponent: 8, bytesPerRow: kw * 4,
                             space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
-        if let bild = ctx?.makeImage(), let ziel = CGImageDestinationCreateWithURL(URL(fileURLWithPath: pfad) as CFURL, "public.png" as CFString, 1, nil) {
-            CGImageDestinationAddImage(ziel, bild, nil)
-            print(CGImageDestinationFinalize(ziel) ? "Kontaktbogen \(pfad): \(zeilen.count) Zeilen (rot Schnitt, gelb Grenzfall)" : "Kontaktbogen nicht geschrieben")
+        if let image = ctx?.makeImage(), let target = CGImageDestinationCreateWithURL(URL(fileURLWithPath: path) as CFURL, "public.png" as CFString, 1, nil) {
+            CGImageDestinationAddImage(target, image, nil)
+            print(CGImageDestinationFinalize(target) ? "Contact sheet \(path): \(lines.count) rows (red cut, yellow borderline)" : "Contact sheet not written")
         }
     }
 }
 
-/// Dekodiert `samples` wie die Display-Layer (eigene Session, 10 Bit -> x420) und liefert (PTS, Bild) in PTS-Reihenfolge.
-func referenzBilder(format: VideoFormat, samples: [CMSampleBuffer]) async throws -> [(CMTime, CVPixelBuffer)] {
+/// Decodes `samples` like the display layer (own session, 10 bits -> x420) and returns (PTS, frame) in PTS order.
+func referenceFrames(format: VideoFormat, samples: [CMSampleBuffer]) async throws -> [(CMTime, CVPixelBuffer)] {
     let tenBit = (format.configuration?.bitDepthLuma ?? 8) > 8
     var attrs: [CFString: Any] = [kCVPixelBufferIOSurfacePropertiesKey: [:] as CFDictionary]
     attrs[kCVPixelBufferPixelFormatTypeKey] = tenBit ? kCVPixelFormatType_420YpCbCr10BiPlanarVideoRange : kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange
     var session: VTDecompressionSession?
     let st = VTDecompressionSessionCreate(allocator: kCFAllocatorDefault, formatDescription: format.formatDescription, decoderSpecification: nil,
                                           imageBufferAttributes: attrs as CFDictionary, outputCallback: nil, decompressionSessionOut: &session)
-    guard st == noErr, let session else { throw GlaettungFehler.decoder(st) }
+    guard st == noErr, let session else { throw SmoothingError.decoder(st) }
     defer { VTDecompressionSessionInvalidate(session) }
     let lock = NSLock()
     nonisolated(unsafe) var out: [(CMTime, CVPixelBuffer)] = []
@@ -751,8 +752,8 @@ func referenzBilder(format: VideoFormat, samples: [CMSampleBuffer]) async throws
     return lock.withLock { out.sorted { CMTimeCompare($0.0, $1.0) < 0 } }
 }
 
-/// Prozesswerte von aussen: CPU-Anteil und RSS aus `ps`, GPU-Auslastung aus `ioreg` (ohne sudo moeglich).
-func prozesswerte() -> (cpu: Double, rssMB: Double, gpu: Int?) {
+/// Process values from outside: CPU share and RSS from `ps`, GPU utilization from `ioreg` (possible without sudo).
+func processMetrics() -> (cpu: Double, rssMB: Double, gpu: Int?) {
     func run(_ path: String, _ args: [String]) -> String {
         let p = Process(); p.executableURL = URL(fileURLWithPath: path); p.arguments = args
         let out = Pipe(); p.standardOutput = out; p.standardError = FileHandle.nullDevice
@@ -770,198 +771,198 @@ func prozesswerte() -> (cpu: Double, rssMB: Double, gpu: Int?) {
     return (parts.first ?? 0, (parts.count > 1 ? parts[1] : 0) / 1024, gpu)
 }
 
-/// Spike 7 live: PlaybackEngine ohne Fenster mit Glaettung; je Sekunde Ausgabebildrate (an den Renderer gereichte Bilder),
-/// Wandler-Zahlen, CPU/GPU/Speicher. Der Renderer verbraucht die Bilder nach Takt des Synchronizers, auch ohne Fenster.
+/// Spike 7 live: PlaybackEngine without a window with smoothing; per second the output frame rate (frames handed to the renderer),
+/// converter numbers, CPU/GPU/memory. The renderer consumes the frames by the synchronizer's clock, even without a window.
 @MainActor
-func glaettungLive(_ arg: String, wunsch: GlaettungsWunsch, seconds: Double) async throws {
+func smoothingLive(_ arg: String, wish: SmoothingPreference, seconds: Double) async throws {
     let engine = PlaybackEngine()
-    let modus = wunsch.fest ?? .aus
-    if wunsch == .automatisch {
-        // Automatik wie in der App: Probe aus GLAETTUNG_PROBE (JSON von `glaettungsprobe echtzeit`) oder jetzt messen
-        let probe: GlaettungsProbeErgebnis
-        if let pfad = ProcessInfo.processInfo.environment["GLAETTUNG_PROBE"], let d = FileManager.default.contents(atPath: pfad),
-           let p = try? JSONDecoder().decode(GlaettungsProbeErgebnis.self, from: d) {
+    let mode = wish.fixed ?? .off
+    if wish == .automatic {
+        // Automatic like in the app: probe from SMOOTHING_PROBE (JSON from `smoothing_probe realtime`, SMOOTHING_PROBE_JSON) or measure now
+        let probe: SmoothingProbeResult
+        if let path = ProcessInfo.processInfo.environment["SMOOTHING_PROBE"], let d = FileManager.default.contents(atPath: path),
+           let p = try? JSONDecoder().decode(SmoothingProbeResult.self, from: d) {
             probe = p
         } else {
-            print("Glaettungsprobe laeuft …")
-            probe = await Task.detached { GlaettungsEchtzeitProbe.laufen() }.value
+            print("Smoothing probe running …")
+            probe = await Task.detached { SmoothingRealtimeProbe.runLoop() }.value
         }
-        engine.automatik = GlaettungsAutomatik(probe: probe)
+        engine.autoSmoothing = AutoSmoothing(probe: probe)
     } else {
-        engine.glaettung = modus
+        engine.smoothing = mode
     }
     engine.open(url: url(arg))
     func wait(_ s: Double) async { try? await Task.sleep(for: .milliseconds(Int(s * 1000))) }
     for _ in 0..<600 where engine.state == .loading || engine.state == .idle { await wait(0.1) }
-    if case let .failed(m) = engine.state { print("FEHLER \(m)"); return }
-    print("Quelle: \(engine.tracks.first { $0.kind == "video" }?.detail ?? "?"); Glaettung gewuenscht=\(wunsch.rawValue) aktiv=\(engine.glaettungAktiv.rawValue)\(engine.glaettungProblem.map { " Problem: \($0)" } ?? "")")
-    if let e = engine.glaettungEntscheidung { print("WAHL \(e.modus.rawValue) (\(e.automatisch ? "automatisch" : "fest")): \(e.grund)") }
-    let basis = prozesswerte()
-    print(String(format: "Vor dem Start: CPU %.0f%% RSS %.0f MB GPU %@", basis.cpu, basis.rssMB, basis.gpu.map(String.init) ?? "-"))
+    if case let .failed(m) = engine.state { print("ERROR \(m)"); return }
+    print("Source: \(engine.tracks.first { $0.kind == "video" }?.detail ?? "?"); smoothing requested=\(wish.rawValue) active=\(engine.activeSmoothing.rawValue)\(engine.smoothingProblem.map { " problem: \($0)" } ?? "")")
+    if let e = engine.smoothingDecision { print("CHOICE \(e.mode.rawValue) (\(e.automatic ? "automatic" : "fixed")): \(e.reason)") }
+    let base = processMetrics()
+    print(String(format: "Before start: CPU %.0f%% RSS %.0f MB GPU %@", base.cpu, base.rssMB, base.gpu.map(String.init) ?? "-"))
     engine.play()
     var last = await engine.diagnostics()
     var lastWall = Date()
-    var fpsList: [Double] = [], cpuList: [Double] = [], gpuList: [Int] = [], rssMax = 0.0, fussMax = 0.0, fussListe: [Double] = []
-    let ende = Date().addingTimeInterval(seconds)
-    // GLAETTUNG_SPULEN=<sek>: nach 4 s dorthin spulen (prueft reset des Wandlers)
-    let spulziel = ProcessInfo.processInfo.environment["GLAETTUNG_SPULEN"].flatMap(Double.init)
-    var gespult = false
-    // GLAETTUNG_WECHSEL=<sek>: nach so vielen Sekunden ueber die Weiche auf denselben Modus wechseln (ohne Neustart)
-    let wechselNach = ProcessInfo.processInfo.environment["GLAETTUNG_WECHSEL"].flatMap(Double.init)
-    var gewechselt = false
-    print("  t[s]  Takt  Bilder/s  verspaetet  Renderer  Wandler: ms/Aufruf max  Latenz ms  zuSpaet  Fehler  wartend(A/P)  | CPU %  GPU %  RSS MB  Anzeige")
-    while Date() < ende {
+    var fpsList: [Double] = [], cpuList: [Double] = [], gpuList: [Int] = [], rssMax = 0.0, footprintMax = 0.0, footprintList: [Double] = []
+    let end = Date().addingTimeInterval(seconds)
+    // SMOOTHING_SEEK=<sek>: seek there after 4 s (checks the converter reset)
+    let envSeekTarget = ProcessInfo.processInfo.environment["SMOOTHING_SEEK"].flatMap(Double.init)
+    var seeked = false
+    // SMOOTHING_SWITCH=<sek>: after this many seconds switch via the switch-over to the same mode (without restart)
+    let switchAfter = ProcessInfo.processInfo.environment["SMOOTHING_SWITCH"].flatMap(Double.init)
+    var switched = false
+    print("  t[s]  clock  frames/s  late  renderer  converter: ms/call max  latency ms  tooLate  errors  pending(O/P)  | CPU %  GPU %  RSS MB  display")
+    while Date() < end {
         await wait(1)
-        if let z = spulziel, !gespult, Date().timeIntervalSince(lastWall) >= 0, fpsList.count >= 4 {
-            gespult = true
-            print("  SPULEN auf \(z) s")
+        if let z = envSeekTarget, !seeked, Date().timeIntervalSince(lastWall) >= 0, fpsList.count >= 4 {
+            seeked = true
+            print("  SEEK to \(z) s")
             engine.seek(to: z)
         }
-        if let w = wechselNach, !gewechselt, Double(fpsList.count) >= w {
-            gewechselt = true
-            print("  WECHSEL ueber die Weiche auf \(engine.glaettungAktiv.rawValue)")
-            engine.glaettungWechselnZumTest(engine.glaettungAktiv)
+        if let w = switchAfter, !switched, Double(fpsList.count) >= w {
+            switched = true
+            print("  SWITCH via the switch-over to \(engine.activeSmoothing.rawValue)")
+            engine.switchSmoothingForTesting(engine.activeSmoothing)
         }
         let d = await engine.diagnostics()
         let now = Date()
         let dt = now.timeIntervalSince(lastWall)
         let fps = Double(d.videoEnqueued - last.videoEnqueued) / dt
-        let pw = prozesswerte()
+        let pw = processMetrics()
         if d.state == "playing", d.rate > 0 { fpsList.append(fps); cpuList.append(pw.cpu); if let g = pw.gpu { gpuList.append(g) } }
         rssMax = max(rssMax, pw.rssMB)
-        // Fussabdruck (IOSurfaces zaehlen hier, im RSS nicht): Speichergrenze des Apple TV (Auftrag Engine 33)
-        let fuss = BildratenWandler.fussabdruckMB
-        fussMax = max(fussMax, fuss)
-        if d.state == "playing" { fussListe.append(fuss) }
-        let w = d.wandler
+        // Footprint (IOSurfaces count here, not in the RSS): memory limit of the Apple TV (task Engine 33)
+        let fuss = FrameRateConverter.currentFootprintMB
+        footprintMax = max(footprintMax, fuss)
+        if d.state == "playing" { footprintList.append(fuss) }
+        let w = d.converter
         print(String(format: "%6.1f  %4.2f  %7.1f  %9d  %-9@ %7.1f %6.1f  %9.0f  %7d  %6d  %5d/%-5d | %5.0f  %5@  %6.0f  %@ %@",
-                     d.time, d.rate, fps, d.videoLate, d.videoRendererStatus, w?.prozessorMsMittel ?? 0, w?.prozessorMsMax ?? 0, w?.latenzMsMittel ?? 0,
-                     w?.zuSpaet ?? 0, (w?.prozessorFehler ?? 0) + (w?.decoderFehler ?? 0), w?.wartendAusgabe ?? 0, w?.wartendPaare ?? 0,
+                     d.time, d.rate, fps, d.videoLate, d.videoRendererStatus, w?.processorMsMean ?? 0, w?.processorMsMax ?? 0, w?.latencyMsMean ?? 0,
+                     w?.tooLate ?? 0, (w?.processorErrors ?? 0) + (w?.decoderErrors ?? 0), w?.pendingOutput ?? 0, w?.pendingPairs ?? 0,
                      pw.cpu, pw.gpu.map(String.init) ?? "-", pw.rssMB, d.displayedPixelFormat ?? "-", d.displayedTransfer ?? "-")
-              + String(format: "  Fuss %.0f MB", fuss) + (d.glaettungRuht == true ? "  RUHT (Originalrate)" : ""))
-        if let e = d.videoRendererError { print("  Renderer-Fehler: \(e)") }
+              + String(format: "  footprint %.0f MB", fuss) + (d.smoothingIdle == true ? "  IDLE (original rate)" : ""))
+        if let e = d.videoRendererError { print("  Renderer error: \(e)") }
         if let f = d.feederFailure { print("  Feeder: \(f)") }
         last = d; lastWall = now
         if d.state == "ended" { break }
     }
     let d = await engine.diagnostics()
-    let w = d.wandler
-    let fpsMittel = fpsList.isEmpty ? 0 : fpsList.reduce(0, +) / Double(fpsList.count)
-    let cpuMittel = cpuList.isEmpty ? 0 : cpuList.reduce(0, +) / Double(cpuList.count)
-    let gpuMittel = gpuList.isEmpty ? -1 : Double(gpuList.reduce(0, +)) / Double(gpuList.count)
-    print(String(format: "ERGEBNIS %@ aktiv=%@ Bilder/s %.1f (Soll %.2f) verspaetet %d von %d CPU %.0f%% GPU %.0f%% RSS max %.0f MB | Wandler: eingereicht %d dekodiert %d raus %d (%d durch, %d zwischen) ms/Aufruf %.1f max %.1f Latenz %.0f ms max %.0f zuSpaet %d Fehler %d ohneReferenz %d Einrichtung %.0f ms Stalls %d",
-                 modus.rawValue, engine.glaettungAktiv.rawValue, fpsMittel, w?.zielrate ?? 0, d.videoLate, d.videoEnqueued, cpuMittel, gpuMittel, rssMax,
-                 w?.eingereicht ?? 0, w?.dekodiert ?? 0, w?.ausgegeben ?? 0, w?.durchgereicht ?? 0, w?.zwischenbilder ?? 0,
-                 w?.prozessorMsMittel ?? 0, w?.prozessorMsMax ?? 0, w?.latenzMsMittel ?? 0, w?.latenzMsMax ?? 0, w?.zuSpaet ?? 0,
-                 (w?.prozessorFehler ?? 0) + (w?.decoderFehler ?? 0), w?.referenzFehlt ?? 0, w?.einrichtungMs ?? 0, d.stalls))
+    let w = d.converter
+    let fpsMean = fpsList.isEmpty ? 0 : fpsList.reduce(0, +) / Double(fpsList.count)
+    let cpuMean = cpuList.isEmpty ? 0 : cpuList.reduce(0, +) / Double(cpuList.count)
+    let gpuMean = gpuList.isEmpty ? -1 : Double(gpuList.reduce(0, +)) / Double(gpuList.count)
+    print(String(format: "RESULT %@ active=%@ frames/s %.1f (expected %.2f) late %d of %d CPU %.0f%% GPU %.0f%% RSS max %.0f MB | converter: submitted %d decoded %d out %d (%d through, %d between) ms/call %.1f max %.1f latency %.0f ms max %.0f tooLate %d errors %d withoutReference %d setup %.0f ms stalls %d",
+                 mode.rawValue, engine.activeSmoothing.rawValue, fpsMean, w?.targetRate ?? 0, d.videoLate, d.videoEnqueued, cpuMean, gpuMean, rssMax,
+                 w?.submitted ?? 0, w?.decoded ?? 0, w?.emitted ?? 0, w?.passedThrough ?? 0, w?.interpolatedFrames ?? 0,
+                 w?.processorMsMean ?? 0, w?.processorMsMax ?? 0, w?.latencyMsMean ?? 0, w?.latencyMsMax ?? 0, w?.tooLate ?? 0,
+                 (w?.processorErrors ?? 0) + (w?.decoderErrors ?? 0), w?.referenceMissing ?? 0, w?.setupDurationMs ?? 0, d.stalls))
     if let w {
-        print("SCHNITTE erkannt \(w.schnitteErkannt) Helligkeitsspruenge \(w.helligkeitsspruenge) Nachlauf \(w.nachlauf) wiederholt \(w.wiederholt) interpoliert \(w.zwischenbilder) Signatur \(String(format: "%.0f", w.signaturUsMittel)) us ohne Signatur \(w.ohneSignatur)\(w.letzterSchnittS.map { String(format: " letzter bei %.3f s", $0) } ?? "")")
+        print("CUTS detected \(w.cutsDetected) brightness jumps \(w.brightnessJumps) after-run \(w.tail) repeated \(w.retried) interpolated \(w.interpolatedFrames) signature \(String(format: "%.0f", w.signatureUsMean)) us without signature \(w.withoutSignature)\(w.lastCutS.map { String(format: " last at %.3f s", $0) } ?? "")")
     }
-    if let p = engine.glaettungProblem { print("PROBLEM \(p)") }
-    if let f = w?.letzterFehler { print("LETZTER FEHLER \(f)") }
-    let fussMittel = fussListe.isEmpty ? 0 : fussListe.reduce(0, +) / Double(fussListe.count)
-    print(String(format: "SPEICHER Fussabdruck im Mittel %.0f MB, hoechstens %.0f MB", fussMittel, fussMax)
+    if let p = engine.smoothingProblem { print("PROBLEM \(p)") }
+    if let f = w?.lastError { print("LAST ERROR \(f)") }
+    let footprintMean = footprintList.isEmpty ? 0 : footprintList.reduce(0, +) / Double(footprintList.count)
+    print(String(format: "MEMORY footprint mean %.0f MB, at most %.0f MB", footprintMean, footprintMax)
           + (w.map { w in
-              " | Rahmen \(w.ausgabeGrenze) Bilder, Vorlauf \(Int(w.vorlaufMs)) ms, \(w.bildMB) MB je Bild; Quelle \(w.quelle ?? "-"), "
-              + "Arbeitsgroesse \(w.arbeitsgroesse ?? "-"), Hochskalierung \(w.hochskalierung ?? "-"); je Paar mit Skalierung "
-              + "\(w.msJePaarMitSkalierung.map { String(format: "%.1f", $0) } ?? "-") ms (Eingang \(w.eingangMsMittel), Hochskalieren \(w.kompaktMsMittel)); Halter "
-              + w.speicher.halter.map { "\($0.name) \($0.anzahl) \(String(format: "%.0f", $0.mb))" }.joined(separator: ", ")
-              + "; Pools " + w.speicher.pools.map { "\($0.name) \($0.anzahl) \(String(format: "%.0f", $0.mb))" }.joined(separator: ", ")
+              " | frame limit \(w.outputLimit) frames, preroll \(Int(w.prerollMs)) ms, \(w.frameMB) MB per frame; source \(w.source ?? "-"), "
+              + "working size \(w.workingSize ?? "-"), upscaling \(w.upscaling ?? "-"); per pair with scaling "
+              + "\(w.msPerPairWithScaling.map { String(format: "%.1f", $0) } ?? "-") ms (input \(w.inputMsMean), upscale \(w.compactMsMean)); holders "
+              + w.memory.holders.map { "\($0.name) \($0.count) \(String(format: "%.0f", $0.mb))" }.joined(separator: ", ")
+              + "; Pools " + w.memory.pools.map { "\($0.name) \($0.count) \(String(format: "%.0f", $0.mb))" }.joined(separator: ", ")
           } ?? ""))
-    // Start und Spulen (Auftrag Engine 20, Punkt 3): je Start eine Zeile, dazu die Aufsetzvorgaenge und der Anlauf
-    for st in d.wiedergabestart ?? [] {
-        print("START " + st.kurz + String(format: " | bereit %@ Bild beim Renderer %@ Takt %@ Zwischenbild beim Renderer %@ Weg %@",
-              st.bereitMs.map { String(format: "%.0f", $0) } ?? "-", st.erstesBildMs.map { String(format: "%.0f", $0) } ?? "-",
-              st.spielenMs.map { String(format: "%.0f", $0) } ?? "-", st.paarEingereihtMs.map { String(format: "%.0f", $0) } ?? "-", st.weg))
-        for a in st.aufsetzen {
-            print(String(format: "  AUFSETZEN %@ %.1f s ab %.0f ms: Wandler %@ ms%@, Spulen %@ ms, Vorrat bei %@ ms", a.grund, a.zielS, a.beginnMs,
-                         a.wandlerMs.map { String(format: "%.1f", $0) } ?? "-",
-                         a.einrichtenMs.map { String(format: " (Einrichten %.0f ms%@)", $0, a.wandlerParallel == true ? ", neben dem Vorrat" : "") } ?? "",
-                         a.spulenMs.map { String(format: "%.1f", $0) } ?? "-", a.vorratMs.map { String(format: "%.0f", $0) } ?? "-"))
+    // Start and seeking (task Engine 20, item 3): one line per start, plus the re-setup operations and the startup
+    for st in d.playbackStarts ?? [] {
+        print("START " + st.short + String(format: " | ready %@ frame at renderer %@ clock %@ interpolated frame at renderer %@ path %@",
+              st.readyMs.map { String(format: "%.0f", $0) } ?? "-", st.firstFrameMs.map { String(format: "%.0f", $0) } ?? "-",
+              st.playMs.map { String(format: "%.0f", $0) } ?? "-", st.pairQueuedMs.map { String(format: "%.0f", $0) } ?? "-", st.method))
+        for a in st.resumes {
+            print(String(format: "  RESETUP %@ %.1f s from %.0f ms: converter %@ ms%@, seek %@ ms, buffer at %@ ms", a.reason, a.targetS, a.beginMs,
+                         a.converterMs.map { String(format: "%.1f", $0) } ?? "-",
+                         a.setupMs.map { String(format: " (setup %.0f ms%@)", $0, a.converterParallel == true ? ", alongside the buffer" : "") } ?? "",
+                         a.seekMs.map { String(format: "%.1f", $0) } ?? "-", a.reserveMs.map { String(format: "%.0f", $0) } ?? "-"))
         }
-        if let l = st.anlauf {
-            print(String(format: "  ANLAUF %@: %d versteckt, erstes dekodiert %@ ms, erste Ausgabe %@ ms, %d Quellbilder%@, erster Aufruf ab %@ ms %@ ms%@, erstes Zwischenbild %@ ms",
-                         l.modus, l.versteckt, l.erstesDekodiertMs.map { String(format: "%.0f", $0) } ?? "-",
-                         l.ersteAusgabeMs.map { String(format: "%.0f", $0) } ?? "-", l.quellbilder,
-                         l.wartenAbMs.map { String(format: " (dann gewartet ab %.0f ms)", $0) } ?? "",
-                         l.ersterAufrufBeginnMs.map { String(format: "%.0f", $0) } ?? "-", l.ersterAufrufMs.map { String(format: "%.1f", $0) } ?? "-",
-                         l.ersterAufrufFehler.map { " (Fehler \($0))" } ?? "", l.erstesZwischenbildMs.map { String(format: "%.0f", $0) } ?? "-"))
+        if let l = st.warmup {
+            print(String(format: "  STARTUP %@: %d hidden, first decoded %@ ms, first output %@ ms, %d source frames%@, first call from %@ ms %@ ms%@, first interpolated frame %@ ms",
+                         l.mode, l.hidden, l.firstDecodedMs.map { String(format: "%.0f", $0) } ?? "-",
+                         l.firstOutputMs.map { String(format: "%.0f", $0) } ?? "-", l.sourceFrames,
+                         l.waitStartMs.map { String(format: " (then waited from %.0f ms)", $0) } ?? "",
+                         l.firstCallStartMs.map { String(format: "%.0f", $0) } ?? "-", l.firstCallMs.map { String(format: "%.1f", $0) } ?? "-",
+                         l.firstCallError.map { " (error \($0))" } ?? "", l.firstInterpolatedFrameMs.map { String(format: "%.0f", $0) } ?? "-"))
         }
     }
-    let wz = w ?? d.wandlerZuletzt
-    print("RUHE ruht=\(d.glaettungRuht ?? false) Bilder in Ruhe \(wz?.ruheBilder ?? 0) Neustarts \(d.restartReasons) Protokoll \(d.glaettungProtokoll ?? [])"
-          + (d.glaettungNetz.map { " Netz \($0.urteil) Rueckfaelle \($0.rueckfaelle) Wiederanlaeufe \($0.wiederanlaeufe)" } ?? ""))
+    let wz = w ?? d.lastConverter
+    print("IDLE idle=\(d.smoothingIdle ?? false) frames while idle \(wz?.idleFrames ?? 0) restarts \(d.restartReasons) log \(d.smoothingLog ?? [])"
+          + (d.smoothingSafetyNet.map { " safety net \($0.verdict) fallbacks \($0.fallbacks) restarts \($0.restarts)" } ?? ""))
     engine.close()
     await wait(0.3)
 }
 
-/// Glaettungsprobe der Automatik (wie die App beim ersten Start): je Modus und Groessenklasse ms je Bildpaar, Echtzeit,
-/// 10 Bit; danach die Wahl fuer typische Quellen. JSON in die Datei aus GLAETTUNG_PROBE_JSON (fuer `glaettung … automatisch`).
-func echtzeitProbe() {
-    // GLAETTUNG_PROBE_MODI=niedrigeLatenz[,hoheQualitaet]: nur diese, in dieser Reihenfolge
-    let nur = ProcessInfo.processInfo.environment["GLAETTUNG_PROBE_MODI"].map { $0.split(separator: ",").compactMap { Glaettung(rawValue: String($0)) } }
-    let p = GlaettungsEchtzeitProbe.laufen(modi: nur)
-    print("ECHTZEIT Geraet \(p.geraet) System \(p.system) Version \(p.version) Dauer \(p.dauerS) s vollstaendig=\(p.vollstaendig)")
-    for e in p.eintraege {
-        print("ECHTZEIT \(e.modus) \(e.klasse): lauffaehig=\(e.lauffaehig) echtzeit24=\(e.echtzeit24)"
-              + " ms \(e.msMittel.map { String(format: "%.1f", $0) } ?? "-")/\(e.msMax.map { String(format: "%.1f", $0) } ?? "-")"
-              + " Aufrufe \(e.aufrufe) Fehler \(e.fehler) Einrichtung \(e.einrichtungMs.map { "\(Int($0)) ms" } ?? "-")"
-              + " Format \(e.pixelformat ?? "-") 10Bit=\(e.zehnBit)\(e.grund.map { " Grund: \($0)" } ?? "")")
+/// Smoothing probe of the automatic mode (like the app at first launch): per mode and size class ms per frame pair, real time,
+/// 10 bits; then the choice for typical sources. JSON into the file from SMOOTHING_PROBE_JSON (for `smoothing … automatic`).
+func realtimeProbe() {
+    // SMOOTHING_PROBE_MODES=lowLatency[,highQuality]: only these, in this order
+    let only = ProcessInfo.processInfo.environment["SMOOTHING_PROBE_MODES"].map { $0.split(separator: ",").compactMap { Smoothing(rawValue: String($0)) } }
+    let p = SmoothingRealtimeProbe.runLoop(modes: only)
+    print("REALTIME device \(p.device) system \(p.system) version \(p.version) duration \(p.durationS) s complete=\(p.complete)")
+    for e in p.items {
+        print("REALTIME \(e.mode) \(e.resolutionClass): runnable=\(e.isRunnable) realtime24=\(e.realtime24)"
+              + " ms \(e.msMean.map { String(format: "%.1f", $0) } ?? "-")/\(e.msMax.map { String(format: "%.1f", $0) } ?? "-")"
+              + " calls \(e.calls) errors \(e.failure) setup \(e.setupDurationMs.map { "\(Int($0)) ms" } ?? "-")"
+              + " format \(e.pixelFormat ?? "-") 10bit=\(e.tenBit)\(e.reason.map { " reason: \($0)" } ?? "")")
     }
-    let a = GlaettungsAutomatik(probe: p)
-    for (name, q) in [("1080p24 SDR", GlaettungsQuelle(breite: 1920, hoehe: 1080, fps: 23.976)),
-                      ("1080p24 HDR10", GlaettungsQuelle(breite: 1920, hoehe: 1080, fps: 23.976, hdr: true)),
-                      ("2160p24 HDR10", GlaettungsQuelle(breite: 3840, hoehe: 2160, fps: 23.976, hdr: true)),
-                      ("576p25 DVD", GlaettungsQuelle(breite: 720, hoehe: 576, fps: 25))] {
-        let w = a.wahl(q)
-        print("WAHL \(name): \(w.modus.rawValue) (\(w.grund))")
+    let a = AutoSmoothing(probe: p)
+    for (name, q) in [("1080p24 SDR", SmoothingSource(width: 1920, height: 1080, fps: 23.976)),
+                      ("1080p24 HDR10", SmoothingSource(width: 1920, height: 1080, fps: 23.976, hdr: true)),
+                      ("2160p24 HDR10", SmoothingSource(width: 3840, height: 2160, fps: 23.976, hdr: true)),
+                      ("576p25 DVD", SmoothingSource(width: 720, height: 576, fps: 25))] {
+        let w = a.choice(q)
+        print("CHOICE \(name): \(w.mode.rawValue) (\(w.reason))")
     }
-    if let pfad = ProcessInfo.processInfo.environment["GLAETTUNG_PROBE_JSON"] {
+    if let path = ProcessInfo.processInfo.environment["SMOOTHING_PROBE_JSON"] {
         let enc = JSONEncoder(); enc.outputFormatting = [.prettyPrinted, .sortedKeys]; enc.dateEncodingStrategy = .iso8601
-        try? enc.encode(p).write(to: URL(fileURLWithPath: pfad))
-        print("JSON \(pfad)")
+        try? enc.encode(p).write(to: URL(fileURLWithPath: path))
+        print("JSON \(path)")
     }
 }
 
-/// Disc-Abbild (UDF oder ISO 9660, ueber FilmhortKern): Baum bis Tiefe 3 mit Groessen und Extents.
-func abbild(_ arg: String, _ pfad: String?) async throws {
+/// Disc image (UDF or ISO 9660, via CineviaCore): tree down to depth 3 with sizes and extents.
+func discImage(_ arg: String, _ path: String?) async throws {
     let src = try ByteSources.make(for: url(arg))
     let t0 = Date()
-    let p = try await AbbildFileProvider.open(src)
+    let p = try await DiscImageFileProvider.open(src)
     print(p.description)
-    func zeige(_ dir: String, _ tiefe: Int) async throws {
-        guard let d = try await p.entry(dir) else { print("nicht gefunden: \(dir)"); return }
+    func show(_ dir: String, _ depth: Int) async throws {
+        guard let d = try await p.entry(dir) else { print("not found: \(dir)"); return }
         for e in try await p.children(d).sorted(by: { $0.name < $1.name }) {
             let q = dir.isEmpty ? e.name : "\(dir)/\(e.name)"
-            print("\(String(repeating: "  ", count: tiefe))\(e.name)\(e.istVerzeichnis ? "/" : " \(e.groesse) B, \(e.extents) Extents")")
-            if e.istVerzeichnis && tiefe < 2 { try await zeige(q, tiefe + 1) }
+            print("\(String(repeating: "  ", count: depth))\(e.name)\(e.isDirectory ? "/" : " \(e.size) B, \(e.extents) extents")")
+            if e.isDirectory && depth < 2 { try await show(q, depth + 1) }
         }
     }
-    try await zeige(pfad ?? "", 0)
-    print(String(format: "Verwaltung gelesen in %.2f s", Date().timeIntervalSince(t0)))
+    try await show(path ?? "", 0)
+    print(String(format: "Management data read in %.2f s", Date().timeIntervalSince(t0)))
 }
 
-/// Ton-Zeitstempel wie der Feeder sie an den Renderer gibt: je Paket PTS und Dauer des erzeugten Puffers (komprimiert
-/// aus Rahmenzahl und Format, DTS-Kern als PCM aus der Zahl der Abtastwerte). Zaehlt Luecken und Ueberlappungen zwischen
-/// dem Ende eines Puffers und dem Anfang des naechsten (Auftrag Engine 9, Punkt 0: Knacken bei allen Filmen).
-/// ENGINE_TONANSCHLUSS=0: PTS des Containers wie vor Engine-Sitzung 11 (zum Vergleich); sonst wie der Feeder.
-func tonPTS(_ arg: String, spur: UInt64?, sekunden: Double) async throws {
-    let mitAnschluss = ProcessInfo.processInfo.environment["ENGINE_TONANSCHLUSS"] != "0"
-    var anschluss = TonAnschluss()
+/// Audio timestamps as the feeder gives them to the renderer: per packet PTS and duration of the generated buffer (compressed
+/// from frame count and format, DTS core as PCM from the number of samples). Counts gaps and overlaps between
+/// the end of one buffer and the start of the next (task Engine 9, item 0: crackling in all movies).
+/// ENGINE_AUDIO_CONNECTION=0: container PTS as before engine session 11 (for comparison); otherwise like the feeder.
+func audioPTS(_ arg: String, track: UInt64?, seconds: Double) async throws {
+    let withAudioHookup = ProcessInfo.processInfo.environment["ENGINE_AUDIO_CONNECTION"] != "0"
+    var connector = AudioContinuity()
     let d = try await open(arg)
     let tracks = await d.tracks.filter { $0.kind == .audio }
-    guard let t = tracks.first(where: { spur == nil || $0.number == spur }) else { print("keine Tonspur"); return }
-    print("Spur #\(t.number) \(t.codecID) \(t.language)")
+    guard let t = tracks.first(where: { track == nil || $0.number == track }) else { print("no audio track"); return }
+    print("Track #\(t.number) \(t.codecID) \(t.language)")
     var format: AudioFormat?
     var decoder: (any AudioPacketDecoder)?
-    var vorigesEnde: Double?, pakete = 0, luecken = 0, ueberlappungen = 0, sprung = 0
-    var abw: [Double: Int] = [:], groesste = 0.0, gezeigt = 0
-    var jePuffer: [String: Int] = [:], rueckwaerts = 0, vorigePTS: CMTime?
-    // ENGINE_TONWAV=<pfad>: dekodierten Ton (selbst dekodierte Spuren, etwa ENGINE_TONWEG=pcm) als WAV schreiben
-    let wavPfad = ProcessInfo.processInfo.environment["ENGINE_TONWAV"]
-    var wavWerte: [Float] = []
-    let grenze = Nanoseconds.from(seconds: sekunden)
-    while let p = try await d.nextPacket(), p.timestamp <= grenze {
+    var previousEnd: Double?, packets = 0, gapList = 0, overlapCount = 0, sprung = 0
+    var deviations: [Double: Int] = [:], largest = 0.0, wasShown = 0
+    var perBuffer: [String: Int] = [:], backwardsCount = 0, previousPTS: CMTime?
+    // ENGINE_AUDIO_WAV=<pfad>: write decoded audio (self-decoded tracks, e.g. ENGINE_AUDIO_PATH=pcm) as WAV
+    let wavPath = ProcessInfo.processInfo.environment["ENGINE_AUDIO_WAV"]
+    var wavValues: [Float] = []
+    let limit = Nanoseconds.from(seconds: seconds)
+    while let p = try await d.nextPacket(), p.timestamp <= limit {
         guard p.track == t.number else { continue }
         if format == nil { format = try AudioFormatFactory.make(for: t, firstFrame: p.frames.first) }
         var q = p
@@ -970,124 +971,124 @@ func tonPTS(_ arg: String, spur: UInt64?, sekunden: Double) async throws {
             let pcm = decoder!.decode(p.frames)
             if pcm.isEmpty { continue }
             q.frames = [pcm]
-            if wavPfad != nil { pcm.withUnsafeBytes { wavWerte.append(contentsOf: $0.bindMemory(to: Float.self)) } }
+            if wavPath != nil { pcm.withUnsafeBytes { wavValues.append(contentsOf: $0.bindMemory(to: Float.self)) } }
         }
         let cpts = SampleBufferFactory.time(p.timestamp)
-        let sb = try SampleBufferFactory.audio(q, format: format!, pts: mitAnschluss ? anschluss.pts(fuer: cpts) : cpts)
-        anschluss.gebaut(sb)
-        let pts = sb.presentationTimeStamp.seconds, dauer = sb.duration.seconds
-        // Spike AC-3 (d): Rahmen je Puffer und Dauer in Samples (AC-3: 1 Rahmen, 1536 Samples)
-        let samples = Int((dauer * (format!.sampleRate)).rounded())
-        jePuffer["\(CMSampleBufferGetNumSamples(sb)) Rahmen, \(samples) Samples", default: 0] += 1
-        if let v = vorigePTS, CMTimeCompare(sb.presentationTimeStamp, v) <= 0 { rueckwaerts += 1 }
-        vorigePTS = sb.presentationTimeStamp
-        pakete += 1
-        if let e = vorigesEnde {
+        let sb = try SampleBufferFactory.audio(q, format: format!, pts: withAudioHookup ? connector.pts(forValue: cpts) : cpts)
+        connector.built(sb)
+        let pts = sb.presentationTimeStamp.seconds, duration = sb.duration.seconds
+        // Spike AC-3 (d): frames per buffer and duration in samples (AC-3: 1 frame, 1536 samples)
+        let samples = Int((duration * (format!.sampleRate)).rounded())
+        perBuffer["\(CMSampleBufferGetNumSamples(sb)) frames, \(samples) samples", default: 0] += 1
+        if let v = previousPTS, CMTimeCompare(sb.presentationTimeStamp, v) <= 0 { backwardsCount += 1 }
+        previousPTS = sb.presentationTimeStamp
+        packets += 1
+        if let e = previousEnd {
             let ms = (pts - e) * 1000
-            if abs(ms) > 50 { sprung += 1 } else if ms > 0.02 { luecken += 1 } else if ms < -0.02 { ueberlappungen += 1 }
+            if abs(ms) > 50 { sprung += 1 } else if ms > 0.02 { gapList += 1 } else if ms < -0.02 { overlapCount += 1 }
             if abs(ms) <= 50 {
-                abw[(ms * 100).rounded() / 100, default: 0] += 1
-                groesste = max(groesste, abs(ms))
+                deviations[(ms * 100).rounded() / 100, default: 0] += 1
+                largest = max(largest, abs(ms))
             }
-            if abs(ms) > 0.02, gezeigt < 12 {
-                gezeigt += 1
-                print(String(format: "  Paket %d: PTS %.6f, Ende voriges %.6f, %@ %.3f ms (Dauer %.3f ms, %d Rahmen)", pakete, pts, e,
-                             ms > 0 ? "Luecke" : "Ueberlappung", abs(ms), dauer * 1000, p.frames.count))
+            if abs(ms) > 0.02, wasShown < 12 {
+                wasShown += 1
+                print(String(format: "  Packet %d: PTS %.6f, end of previous %.6f, %@ %.3f ms (duration %.3f ms, %d frames)", packets, pts, e,
+                             ms > 0 ? "gap" : "overlap", abs(ms), duration * 1000, p.frames.count))
             }
         }
-        vorigesEnde = pts + dauer
+        previousEnd = pts + duration
     }
-    print(String(format: "Pakete %d, Luecken %d, Ueberlappungen %d (je > 0,02 ms), Spruenge > 50 ms %d, groesste Abweichung %.3f ms",
-                 pakete, luecken, ueberlappungen, sprung, groesste))
-    if mitAnschluss {
-        print(String(format: "Anschluss: %d angeglichen (groesste Korrektur %.3f ms), %d echte Spruenge", anschluss.angeglichen,
-                     anschluss.groessteKorrekturMs, anschluss.spruenge))
+    print(String(format: "Packets %d, gaps %d, overlaps %d (each > 0.02 ms), jumps > 50 ms %d, largest deviation %.3f ms",
+                 packets, gapList, overlapCount, sprung, largest))
+    if withAudioHookup {
+        print(String(format: "Connector: %d retimed (largest correction %.3f ms), %d real jumps", connector.retimed,
+                     connector.largestCorrectionMs, connector.jumps))
     }
-    let haeufig = abw.sorted { $0.value > $1.value }.prefix(6).map { String(format: "%+.2f ms: %d", $0.key, $0.value) }
-    print("Haeufigste Abstaende (Anfang - Ende voriges): " + haeufig.joined(separator: ", "))
-    print("Puffer: " + jePuffer.sorted { $0.value > $1.value }.map { "\($0.key): \($0.value)" }.joined(separator: ", ")
-          + ", PTS nicht steigend: \(rueckwaerts)")
-    if let wavPfad, let f = format, !wavWerte.isEmpty {
-        writeWAV(wavWerte, channels: f.channels, rate: Int(f.sampleRate), to: wavPfad)
-        print("WAV: \(wavPfad) (\(wavWerte.count / f.channels) Samples), Knackmass \(knackMass(wavWerte, channels: f.channels).beschreibung)")
+    let isFrequent = deviations.sorted { $0.value > $1.value }.prefix(6).map { String(format: "%+.2f ms: %d", $0.key, $0.value) }
+    print("Most frequent intervals (start - end of previous): " + isFrequent.joined(separator: ", "))
+    print("Buffers: " + perBuffer.sorted { $0.value > $1.value }.map { "\($0.key): \($0.value)" }.joined(separator: ", ")
+          + ", PTS not increasing: \(backwardsCount)")
+    if let wavPath, let f = format, !wavValues.isEmpty {
+        writeWAV(wavValues, channels: f.channels, rate: Int(f.sampleRate), to: wavPath)
+        print("WAV: \(wavPath) (\(wavValues.count / f.channels) samples), crackle measure \(crackleMeasure(wavValues, channels: f.channels).description)")
     }
 }
 
-/// Zwei WAV vergleichen (Verschiebung, SNR je Kanal, Knackmass beider)
-func wavVergleich(_ a: String, _ b: String) {
+/// Compare two WAVs (shift, SNR per channel, crackle measure of both)
+func compareWav(_ a: String, _ b: String) {
     guard let x = WAVFile(url: URL(fileURLWithPath: a)), let y = WAVFile(url: URL(fileURLWithPath: b)), x.channels == y.channels else {
-        print("WAV nicht lesbar oder Kanalzahl verschieden"); return
+        print("WAV not readable or channel count differs"); return
     }
     let (lag, snr, gain) = channelSNR(x.samples, y.samples, channels: x.channels, maxLag: 4096)
-    print("Verschiebung \(lag) Samples, SNR " + snr.map { String(format: "%.1f", $0) }.joined(separator: "/") + " dB, Verstaerkung "
+    print("Shift \(lag) samples, SNR " + snr.map { String(format: "%.1f", $0) }.joined(separator: "/") + " dB, gain "
           + gain.map { String(format: "%.3f", $0) }.joined(separator: "/"))
-    print("Knackmass \(a): \(knackMass(x.samples, channels: x.channels).beschreibung)")
-    print("Knackmass \(b): \(knackMass(y.samples, channels: y.channels).beschreibung)")
+    print("Crackle measure \(a): \(crackleMeasure(x.samples, channels: x.channels).description)")
+    print("Crackle measure \(b): \(crackleMeasure(y.samples, channels: y.channels).description)")
 }
 
 let args = CommandLine.arguments
-setvbuf(stdout, nil, _IOLBF, 0) // zeilenweise auch in Pipes, damit bei einem Absturz nichts verloren geht
-// Messung des Vorauslesens: ENGINE_VORAUSLESEN=<bloecke> (0 = aus)
-if let v = ProcessInfo.processInfo.environment["ENGINE_VORAUSLESEN"].flatMap(Int.init) { IOSettings.httpReadAheadBlocks = v }
+setvbuf(stdout, nil, _IOLBF, 0) // line-buffered also in pipes, so that nothing is lost on a crash
+// Measuring the read-ahead: ENGINE_READ_AHEAD=<blocks> (0 = off)
+if let v = ProcessInfo.processInfo.environment["ENGINE_READ_AHEAD"].flatMap(Int.init) { IOSettings.httpReadAheadBlocks = v }
 do {
     switch (args.count > 1 ? args[1] : "", args.count) {
     case ("info", 3): try await info(args[2])
-    case ("pakete", 3): try await packets(args[2])
-    case ("spulen", 4): try await seek(args[2], Double(args[3]) ?? 0)
-    case ("dekodieren", 3): try await decode(args[2])
+    case ("packets", 3): try await packets(args[2])
+    case ("seek", 4): try await seek(args[2], Double(args[3]) ?? 0)
+    case ("decode", 3): try await decode(args[2])
     case ("vt", _): vt()
-    case ("schnitte", 3...5):
-        try await schnitte(args[2], ab: args.count > 3 ? Double(args[3]) ?? 0 : 0, anzahl: args.count > 4 ? Int(args[4]) ?? 1200 : 1200)
-    case ("tongeraet", _):
-        // Auftrag Engine 22, Punkt 4: Ton-Geraet pruefen (Sample-Zeit schreitet fort?), wie die Engine vor "ohne Ton"
-        if let p = TonGeraetPruefer.standard() {
-            // Stille ueber AVAudioEngine, damit das Geraet fuer diesen Prozess laeuft (wie waehrend der Wiedergabe); der
-            // Start kann bei haengendem Tonsystem selbst blockieren, darum auf einem eigenen Thread mit Zeitgrenze
-            let ton = AVAudioEngine()
-            let quelle = AVAudioSourceNode { @Sendable _, _, _, liste in
-                for b in UnsafeMutableAudioBufferListPointer(liste) { memset(b.mData, 0, Int(b.mDataByteSize)) }
+    case ("cuts", 3...5):
+        try await cutDetector(args[2], fromPoint: args.count > 3 ? Double(args[3]) ?? 0 : 0, count: args.count > 4 ? Int(args[4]) ?? 1200 : 1200)
+    case ("audio_device", _):
+        // Task Engine 22, item 4: check the audio device (does the sample time advance?), like the engine before "without audio"
+        if let p = AudioDeviceChecker.standard() {
+            // Silence via AVAudioEngine so that the device runs for this process (as during playback); the
+            // start can itself block with a hanging audio system, so on its own thread with a time limit
+            let audio = AVAudioEngine()
+            let source = AVAudioSourceNode { @Sendable _, _, _, list in
+                for b in UnsafeMutableAudioBufferListPointer(list) { memset(b.mData, 0, Int(b.mDataByteSize)) }
                 return noErr
             }
-            ton.attach(quelle)
-            ton.connect(quelle, to: ton.mainMixerNode, format: nil)
-            let gestartet = OSAllocatedUnfairLock(initialState: false)
-            Thread.detachNewThread { try? ton.start(); gestartet.withLock { $0 = true } }
-            var gewartet = 0
-            while !gestartet.withLock({ $0 }) && gewartet < 30 { try? await Task.sleep(for: .milliseconds(100)); gewartet += 1 }
-            if !gestartet.withLock({ $0 }) { print("TONGERAET AVAudioEngine.start kam in 3 s nicht zurueck") }
+            audio.attach(source)
+            audio.connect(source, to: audio.mainMixerNode, format: nil)
+            let started = OSAllocatedUnfairLock(initialState: false)
+            Thread.detachNewThread { try? audio.start(); started.withLock { $0 = true } }
+            var waited = 0
+            while !started.withLock({ $0 }) && waited < 30 { try? await Task.sleep(for: .milliseconds(100)); waited += 1 }
+            if !started.withLock({ $0 }) { print("AUDIODEVICE AVAudioEngine.start did not return within 3 s") }
             try? await Task.sleep(for: .milliseconds(300))
-            let r = await p.pruefe(anlass: "engine-probe")
-            ton.stop()
-            print("TONGERAET \(r.befund.rawValue) Geraet \(r.geraet ?? "-") Samples \(r.samples.map { String(format: "%.0f", $0) } ?? "-") in \(r.dauerMs) ms")
-        } else { print("TONGERAET unbekannt (nur am Mac)") }
-    case ("glaettungsprobe", 3) where args[2] == "echtzeit": echtzeitProbe()
-    case ("glaettungsprobe", _): for l in DecoderProbe.glaettungsProbe() { print("PROBE " + l) }
-    case ("glaettung", 4), ("glaettung", 5):
-        guard let w = GlaettungsWunsch(rawValue: args[3]) else { print("Modus: automatisch | aus | niedrigeLatenz | hoheQualitaet"); exit(2) }
-        try await glaettungLive(args[2], wunsch: w, seconds: args.count > 4 ? Double(args[4]) ?? 10 : 10)
-    case ("glaettung-offline", 4), ("glaettung-offline", 5):
-        guard let m = Glaettung(rawValue: args[3]) else { print("Modus: niedrigeLatenz | hoheQualitaet"); exit(2) }
-        try await glaettungOffline(args[2], modus: m, count: args.count > 4 ? Int(args[4]) ?? 48 : 48)
-    case ("durchsatz", 3...5):
-        try await durchsatz(args[2], sekunden: args.count > 3 ? Double(args[3]) ?? 20 : 20, ab: args.count > 4 ? Double(args[4]) ?? 0 : 0)
-    case ("abspielen", 3): try await play(args[2], seconds: 4, seekTarget: 17.5)
-    case ("abspielen", 4), ("abspielen", 5), ("abspielen", 6):
+            let r = await p.check(occasion: "engine-probe")
+            audio.stop()
+            print("AUDIODEVICE \(r.finding.rawValue) device \(r.device ?? "-") samples \(r.samples.map { String(format: "%.0f", $0) } ?? "-") in \(r.durationMs) ms")
+        } else { print("AUDIODEVICE unknown (Mac only)") }
+    case ("smoothing_probe", 3) where args[2] == "realtime": realtimeProbe()
+    case ("smoothing_probe", _): for l in DecoderProbe.smoothingProbe() { print("PROBE " + l) }
+    case ("smoothing", 4), ("smoothing", 5):
+        guard let w = SmoothingPreference(rawValue: args[3]) else { print("Mode: automatic | off | lowLatency | highQuality"); exit(2) }
+        try await smoothingLive(args[2], wish: w, seconds: args.count > 4 ? Double(args[4]) ?? 10 : 10)
+    case ("smoothing-offline", 4), ("smoothing-offline", 5):
+        guard let m = Smoothing(rawValue: args[3]) else { print("Mode: lowLatency | highQuality"); exit(2) }
+        try await smoothingOffline(args[2], mode: m, count: args.count > 4 ? Int(args[4]) ?? 48 : 48)
+    case ("throughput", 3...5):
+        try await throughput(args[2], seconds: args.count > 3 ? Double(args[3]) ?? 20 : 20, fromPoint: args.count > 4 ? Double(args[4]) ?? 0 : 0)
+    case ("play", 3): try await play(args[2], seconds: 4, seekTarget: 17.5)
+    case ("play", 4), ("play", 5), ("play", 6):
         try await play(args[2], seconds: Double(args[3]) ?? 4, seekTarget: args.count > 4 ? Double(args[4]) ?? 17.5 : 17.5,
                        after: args.count > 5 ? Double(args[5]) ?? 1.5 : 1.5)
-    case ("tonpts", 3...5):
-        try await tonPTS(args[2], spur: args.count > 3 ? UInt64(args[3]) : nil, sekunden: args.count > 4 ? Double(args[4]) ?? 60 : 60)
+    case ("audio_pts", 3...5):
+        try await audioPTS(args[2], track: args.count > 3 ? UInt64(args[3]) : nil, seconds: args.count > 4 ? Double(args[4]) ?? 60 : 60)
     case ("playlists", 3): try await playlists(args[2])
-    case ("abbild", 3), ("abbild", 4): try await abbild(args[2], args.count > 3 ? args[3] : nil)
+    case ("disc_image", 3), ("disc_image", 4): try await discImage(args[2], args.count > 3 ? args[3] : nil)
     case ("dts", 3), ("dts", 4): try dtsProbe(args[2], reference: args.count > 3 ? args[3] : nil)
-    case ("wavvergleich", 4): wavVergleich(args[2], args[3])
-    case ("zeitstrecken", 3), ("zeitstrecken", 4): try zeitstreckenProbe(args[2], sekunden: args.count > 3 ? Double(args[3]) ?? 30 : 30)
+    case ("wav_comparison", 4): compareWav(args[2], args[3])
+    case ("time_spans", 3), ("time_spans", 4): try timeSpanProbe(args[2], seconds: args.count > 3 ? Double(args[3]) ?? 30 : 30)
     case ("pgs", 3...5):
         try await pgs(args[2], track: args.count > 3 ? UInt64(args[3]) : nil, until: args.count > 4 ? Double(args[4]) ?? 1e9 : 1e9)
     default:
-        print("Aufruf: engine-probe info|pakete|dekodieren|abspielen <datei|url|bdmv> | spulen <datei|url|bdmv> <sek> | abspielen <…> <sek> <ziel> | playlists <bdmv|abbild> | dts <datei.dts> [referenz.wav] | vt")
+        print("Usage: engine-probe info|packets|decode|play <file|url|bdmv> | seek <file|url|bdmv> <s> | play <…> <s> <target> | playlists <bdmv|disc_image> | dts <file.dts> [reference.wav] | vt (more in the header of main.swift)")
         exit(2)
     }
 } catch {
-    print("FEHLER: \(error)")
+    print("ERROR: \(error)")
     exit(1)
 }

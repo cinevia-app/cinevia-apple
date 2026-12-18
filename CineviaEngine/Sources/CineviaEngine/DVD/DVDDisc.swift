@@ -1,7 +1,7 @@
-import FilmhortKern
+import CineviaCore
 import Foundation
 
-/// Mehrere Quellen als eine (DVD: VTS_xx_1.VOB … VTS_xx_9.VOB, je hoechstens 1 GB).
+/// Several sources as one (DVD: VTS_xx_1.VOB … VTS_xx_9.VOB, each at most 1 GB).
 public struct ConcatenatedByteSource: ByteSource {
     public let parts: [(source: any ByteSource, length: Int64)]
     private let starts: [Int64]
@@ -40,177 +40,177 @@ public struct ConcatenatedByteSource: ByteSource {
     }
 }
 
-/// Fehler beim Oeffnen einer DVD als Program Stream
+/// Errors when opening a DVD as a program stream
 public enum DVDError: Error, CustomStringConvertible, Sendable {
     case noTitle
     case missingVOB(String)
 
     public var description: String {
         switch self {
-        case .noTitle: "DVD ohne abspielbaren Titel"
-        case let .missingVOB(n): "\(n) fehlt"
+        case .noTitle: "DVD without a playable title"
+        case let .missingVOB(n): "\(n) missing"
         }
     }
 }
 
-/// DVD-Video im Dateisystem eines Abbilds (oder Ordners): Haupttitel waehlen und als Program Stream oeffnen.
-/// Den Aufbau (Titel, Programmketten mit Zellen und Sektoren, Winkelbloecke, Kapitel, Spuren mit Kennung im Strom,
-/// Farbtabelle, Zeitkarte, VOBU-Adressen) liest der Disc-Kern (`FilmhortKern.DVDDisc`); hier entsteht daraus nur der
-/// Demuxer ueber die aneinandergehaengten VOB-Dateien des Titelsatzes.
+/// DVD-Video in the file system of an image (or folder): choose the main title and open it as a program stream.
+/// The structure (titles, program chains with cells and sectors, angle blocks, chapters, tracks with their id in the stream,
+/// color table, time map, VOBU addresses) is read by the disc core (`CineviaCore.DVDDisc`); here only the
+/// demuxer over the concatenated VOB files of the title set is created from it.
 public struct DVDDisc: Sendable {
     public let provider: any CineviaEngine.FileProvider
-    /// Pfad des Ordners VIDEO_TS im Provider (Schreibweise wie im Abbild)
+    /// Path of the VIDEO_TS folder in the provider (spelling as in the image)
     public let folder: String
-    public let kern: FilmhortKern.DVDDisc
+    public let core: CineviaCore.DVDDisc
 
-    public var titles: [DVDTitel] { kern.titel }
-    /// Haupttitel nach der Regel des Kerns (laengste Laufzeit, dann mehr Kapitel, dann kleinere Nummer)
-    public var mainTitle: DVDTitel? { kern.hauptTitel }
+    public var titles: [DVDTitle] { core.title }
+    /// Main title per the core's rule (longest running time, then more chapters, then lower number)
+    public var mainTitle: DVDTitle? { core.mainTitle }
 
     public static func open(_ provider: any CineviaEngine.FileProvider) async throws -> DVDDisc {
         let root = try await provider.list("")
         guard let folder = root.first(where: { $0.uppercased() == "VIDEO_TS" }) else { throw DVDError.noTitle }
-        let namen = try await provider.list(folder)
-        let kern = try await FilmhortKern.DVDDisc.open(DVDOrdner(provider: provider, folder: folder, namen: namen))
-        return DVDDisc(provider: provider, folder: folder, kern: kern)
+        let names = try await provider.list(folder)
+        let core = try await CineviaCore.DVDDisc.open(DVDFolder(provider: provider, folder: folder, names: names))
+        return DVDDisc(provider: provider, folder: folder, core: core)
     }
 
-    /// Zahl der Winkel eines Titels (1 ohne Winkelblock)
-    public func winkel(title number: Int? = nil) -> Int {
-        guard let t = number.flatMap({ n in titles.first { $0.nummer == n } }) ?? mainTitle, let satz = kern.titelsaetze[t.titelsatz] else { return 1 }
-        return t.ketten.compactMap { satz.ketten[$0] }.map { DVDWinkel.anzahl($0.zellen) }.max() ?? 1
+    /// Number of angles of a title (1 without an angle block)
+    public func angle(title number: Int? = nil) -> Int {
+        guard let t = number.flatMap({ n in titles.first { $0.number == n } }) ?? mainTitle, let record = core.titleRecords[t.titleRecord] else { return 1 }
+        return t.chains.compactMap { record.chains[$0] }.map { DVDAngle.count($0.cells) }.max() ?? 1
     }
 
-    /// Titel `number` (1-basiert, wie in VIDEO_TS.IFO) oder der Haupttitel; `winkel` ab 1 (ausserhalb des Bereichs:
-    /// je Block die letzte Zelle)
-    public func demuxer(title number: Int? = nil, winkel: Int = 1) async throws -> ProgramStreamDemuxer {
-        guard let t = number.flatMap({ n in titles.first { $0.nummer == n } }) ?? mainTitle,
-              let satz = kern.titelsaetze[t.titelsatz] else { throw DVDError.noTitle }
+    /// Title `number` (1-based, as in VIDEO_TS.IFO) or the main title; `angle` from 1 (outside the range:
+    /// the last cell per block)
+    public func demuxer(title number: Int? = nil, angle: Int = 1) async throws -> ProgramStreamDemuxer {
+        guard let t = number.flatMap({ n in titles.first { $0.number == n } }) ?? mainTitle,
+              let record = core.titleRecords[t.titleRecord] else { throw DVDError.noTitle }
         let names = try await provider.list(folder)
         var parts: [(source: any ByteSource, length: Int64)] = []
         for k in 1...9 {
-            let n = String(format: "VTS_%02d_%d.VOB", t.titelsatz, k)
+            let n = String(format: "VTS_%02d_%d.VOB", t.titleRecord, k)
             guard let name = names.first(where: { $0.uppercased() == n }) else { break }
             let s = try provider.source("\(folder)/\(name)")
             guard let len = try await s.length() else { throw DVDError.missingVOB(n) }
             parts.append((s, len))
         }
-        guard !parts.isEmpty else { throw DVDError.missingVOB(String(format: "VTS_%02d_1.VOB", t.titelsatz)) }
+        guard !parts.isEmpty else { throw DVDError.missingVOB(String(format: "VTS_%02d_1.VOB", t.titleRecord)) }
         let source = ConcatenatedByteSource(parts: parts)
-        // Verschachtelte Zellen, die spielen: ihre ILVUs (sonst laese der Demuxer die Bytes der anderen Winkel mit).
-        // Ohne lesbare Kette bleibt die Zelle ein Bereich (wie vorher).
-        var ilvus: [Int: [DVDWinkel.ILVU]] = [:]
-        for k in t.ketten.compactMap({ satz.ketten[$0] }) {
-            let spielt = DVDWinkel.gespielt(k.zellen, winkel: winkel)
-            for (i, c) in k.zellen.enumerated() where c.verschachtelt && spielt.contains(i) && ilvus[Int(c.ersterSektor)] == nil {
-                let von = Int64(c.ersterSektor) * 2048, bis = min(source.total, (Int64(c.letzterSektor) + 1) * 2048)
-                if let l = try? await DVDWinkel.ilvus(source, von: von, bis: bis) { ilvus[Int(c.ersterSektor)] = l }
+        // Interleaved cells that play: their ILVUs (otherwise the demuxer would also read the bytes of the other angles).
+        // Without a readable chain the cell stays one range (as before).
+        var ilvus: [Int: [DVDAngle.ILVU]] = [:]
+        for k in t.chains.compactMap({ record.chains[$0] }) {
+            let playing = DVDAngle.played(k.cells, angle: angle)
+            for (i, c) in k.cells.enumerated() where c.nested && playing.contains(i) && ilvus[Int(c.firstSector)] == nil {
+                let from = Int64(c.firstSector) * 2048, to = min(source.total, (Int64(c.lastSector) + 1) * 2048)
+                if let l = try? await DVDAngle.ilvus(source, from: from, to: to) { ilvus[Int(c.firstSector)] = l }
             }
         }
-        let o = Self.options(title: t, satz: satz, total: source.total, winkel: winkel, ilvus: ilvus)
+        let o = Self.options(title: t, record: record, total: source.total, angle: angle, ilvus: ilvus)
         return try await ProgramStreamDemuxer.open(source, options: o)
     }
 
-    static func ns(_ sekunden: Double) -> Nanoseconds { Nanoseconds((sekunden * 1e9).rounded()) }
+    static func ns(_ seconds: Double) -> Nanoseconds { Nanoseconds((seconds * 1e9).rounded()) }
 
-    static func options(title t: DVDTitel, satz: DVDTitelsatz, total: Int64, winkel: Int = 1,
-                        ilvus: [Int: [DVDWinkel.ILVU]] = [:]) -> ProgramStreamDemuxer.Options {
+    static func options(title t: DVDTitle, record: DVDTitleRecord, total: Int64, angle: Int = 1,
+                        ilvus: [Int: [DVDAngle.ILVU]] = [:]) -> ProgramStreamDemuxer.Options {
         var o = ProgramStreamDemuxer.Options()
-        let ketten = t.ketten.compactMap { satz.ketten[$0] }
-        // Zeitleiste: die gespielten Zellen aller Ketten des Titels nacheinander
+        let chains = t.chains.compactMap { record.chains[$0] }
+        // Timeline: the played cells of all chains of the title one after another
         var time: Nanoseconds = 0
         var segments: [ProgramStreamDemuxer.Segment] = []
-        var programmStarts: [Nanoseconds] = []
-        for k in ketten {
+        var programStarts: [Nanoseconds] = []
+        for k in chains {
             var start: [Int: Nanoseconds] = [:]
-            let spielt = DVDWinkel.gespielt(k.zellen, winkel: winkel)
-            for (i, c) in k.zellen.enumerated() where spielt.contains(i) {
-                let d = ns(c.dauer)
+            let playing = DVDAngle.played(k.cells, angle: angle)
+            for (i, c) in k.cells.enumerated() where playing.contains(i) {
+                let d = ns(c.duration)
                 start[i + 1] = time
-                if let l = ilvus[Int(c.ersterSektor)], let p0 = l.first?.ptm {
-                    // Je ILVU ein Segment, Zeit aus dem vobu_s_ptm relativ zur ersten ILVU der Zelle; nahtlos aneinander
+                if let l = ilvus[Int(c.firstSector)], let p0 = l.first?.ptm {
+                    // One segment per ILVU, time from vobu_s_ptm relative to the cell's first ILVU; seamlessly joined
                     for (j, u) in l.enumerated() {
-                        let ab = min(d, max(0, (u.ptm - p0) * 100_000 / 9))
-                        let bis = j + 1 < l.count ? min(d, max(ab, (l[j + 1].ptm - p0) * 100_000 / 9)) : d
-                        segments.append(.init(start: u.bereich.lowerBound, end: min(total, u.bereich.upperBound), time: time + ab,
-                                              duration: bis - ab, nahtlos: j > 0 || c.nahtlos))
+                        let fromPoint = min(d, max(0, (u.ptm - p0) * 100_000 / 9))
+                        let to = j + 1 < l.count ? min(d, max(fromPoint, (l[j + 1].ptm - p0) * 100_000 / 9)) : d
+                        segments.append(.init(start: u.range.lowerBound, end: min(total, u.range.upperBound), time: time + fromPoint,
+                                              duration: to - fromPoint, seamless: j > 0 || c.seamless))
                     }
                 } else {
-                    // Nahtlose Zelle (Kategorie Bit 3): die Stroeme laufen ueber die Grenze weiter, auch wenn die Bytes
-                    // nicht anschliessen (vor einem Winkelblock, anderer Winkel als 1)
-                    segments.append(.init(start: Int64(c.ersterSektor) * 2048, end: min(total, (Int64(c.letzterSektor) + 1) * 2048),
-                                          time: time, duration: d, nahtlos: c.nahtlos))
+                    // Seamless cell (category bit 3): the streams continue across the boundary, even if the bytes
+                    // do not connect (before an angle block, angle other than 1)
+                    segments.append(.init(start: Int64(c.firstSector) * 2048, end: min(total, (Int64(c.lastSector) + 1) * 2048),
+                                          time: time, duration: d, seamless: c.seamless))
                 }
                 time += d
             }
-            // Programm beginnt in einem nicht gespielten Winkel: naechste gespielte Zelle
-            programmStarts += k.programmkarte.map { z in start[z] ?? start.filter { $0.key >= z }.min { $0.key < $1.key }?.value ?? time }
+            // Program starts in an angle that is not played: next played cell
+            programStarts += k.programMap.map { z in start[z] ?? start.filter { $0.key >= z }.min { $0.key < $1.key }?.value ?? time }
         }
         o.segments = segments
         o.duration = time
-        o.title = "Titel \(t.nummer)"
-        // Kapitel: wie der Kern sie aus PTT_SRPT bestimmt; ohne die Programme der Ketten
-        let starts = t.kapitelStarts.isEmpty ? programmStarts : t.kapitelStarts.map(ns)
+        o.title = "Title \(t.number)"
+        // Chapters: as the core determines them from PTT_SRPT; without the programs of the chains
+        let starts = t.chapterStarts.isEmpty ? programStarts : t.chapterStarts.map(ns)
         o.chapters = starts.enumerated().map { k, s in
-            Chapter(uid: UInt64(k + 1), start: s, end: k + 1 < starts.count ? starts[k + 1] : time, title: "Kapitel \(k + 1)")
+            Chapter(uid: UInt64(k + 1), start: s, end: k + 1 < starts.count ? starts[k + 1] : time, title: "Chapter \(k + 1)")
         }
-        // Spuren in der Reihenfolge der Attribute (logische Nummern), Kennung im Strom vom Kern
+        // Tracks in the order of the attributes (logical numbers), stream id from the core
         for a in t.audio {
             let number: UInt64
             switch a.format {
-            case .ac3, .dts, .lpcm: number = 0xBD00 + UInt64(a.kennung)
-            case .mpeg1, .mpeg2: number = UInt64(a.kennung)
-            case .sdds, .unbekannt: continue
+            case .ac3, .dts, .lpcm: number = 0xBD00 + UInt64(a.identifier)
+            case .mpeg1, .mpeg2: number = UInt64(a.identifier)
+            case .sdds, .unknown: continue
             }
             var name: String?
-            switch a.zusatz {
-            case 2: name = "fuer Sehbehinderte"
-            case 3, 4: name = "Kommentar"
+            switch a.addition {
+            case 2: name = "for the visually impaired"
+            case 3, 4: name = "Commentary"
             default: break
             }
-            o.declared.append(.init(number: number, language: LanguageCodes.iso6392(a.sprache), name: name))
+            o.declared.append(.init(number: number, language: LanguageCodes.iso6392(a.language), name: name))
         }
-        // In Schritten mit festen Typen: als ein Ausdruck scheiterte die Typpruefung im Release-Test-Bau fuer iphoneos
-        let tabelle: [UInt32] = ketten.first?.farbtabelle ?? []
-        let farben: [(y: UInt8, cr: UInt8, cb: UInt8)] = tabelle.map { (v: UInt32) -> (y: UInt8, cr: UInt8, cb: UInt8) in
+        // In steps with fixed types: as a single expression the type check failed in the release test build for iphoneos
+        let table: [UInt32] = chains.first?.colorTable ?? []
+        let colors: [(y: UInt8, cr: UInt8, cb: UInt8)] = table.map { (v: UInt32) -> (y: UInt8, cr: UInt8, cb: UInt8) in
             let y = UInt8(truncatingIfNeeded: v >> 16)
             let cr = UInt8(truncatingIfNeeded: v >> 8)
             let cb = UInt8(truncatingIfNeeded: v)
             return (y: y, cr: cr, cb: cb)
         }
-        let palette = vobSubIndex(width: t.video.breite, height: t.video.hoehe, palette: farben)
-        for u in t.untertitel {
-            o.declared.append(.init(number: 0xBD00 + UInt64(u.kennung), language: LanguageCodes.iso6392(u.sprache), codecPrivate: palette))
+        let palette = vobSubIndex(width: t.video.width, height: t.video.height, palette: colors)
+        for u in t.subtitles {
+            o.declared.append(.init(number: 0xBD00 + UInt64(u.identifier), language: LanguageCodes.iso6392(u.language), codecPrivate: palette))
         }
         o.onlyDeclared = true
-        // Zeitkarte als Einstiegspunkte (Eintrag k = Zeit (k+1) × Einheit); nur bei einer Kette, sonst passt die
-        // Zeitleiste der Karte nicht zu der des Titels
-        if ketten.count == 1, let nr = t.ketten.first, let m = satz.zeitkarten[nr], m.einheit > 0 {
+        // Time map as entry points (entry k = time (k+1) × unit); only with one chain, otherwise the
+        // time map's timeline does not match the title's
+        if chains.count == 1, let nr = t.chains.first, let m = record.timeMaps[nr], m.unit > 0 {
             o.entryPoints = [(0, o.segments?.first?.start ?? 0)]
-                + m.eintraege.enumerated().map { (Nanoseconds(($0.offset + 1) * m.einheit) * 1_000_000_000, Int64($0.element.sektor) * 2048) }
+                + m.items.enumerated().map { (Nanoseconds(($0.offset + 1) * m.unit) * 1_000_000_000, Int64($0.element.sector) * 2048) }
         }
-        o.vobuOffsets = satz.vobuAdressen.map { Int64($0) * 2048 }
-        // Mit Luecken (anderer Winkel, ILVUs): Einstiege nur in gespielten Bytes. Ein Einstieg in einer Luecke rueckt an
-        // den Anfang des naechsten Segments (die ILVUs der Winkel wechseln sich in der Zeit ab), VOBUs dort fallen weg.
+        o.vobuOffsets = record.vobuAddresses.map { Int64($0) * 2048 }
+        // With gaps (other angle, ILVUs): entries only in played bytes. An entry in a gap moves to
+        // the start of the next segment (the angles' ILVUs alternate in time), VOBUs there are dropped.
         let segs = segments
-        func drin(_ b: Int64) -> Bool { segs.contains { $0.start <= b && b < $0.end } }
+        func isInside(_ b: Int64) -> Bool { segs.contains { $0.start <= b && b < $0.end } }
         if zip(segs, segs.dropFirst()).contains(where: { $0.end != $1.start }) {
             o.entryPoints = o.entryPoints.compactMap { e in
-                drin(e.offset) ? e : segs.first { $0.start > e.offset }.map { (e.time, $0.start) }
+                isInside(e.offset) ? e : segs.first { $0.start > e.offset }.map { (e.time, $0.start) }
             }
-            var gesehen = Set<Int64>()
-            o.entryPoints = o.entryPoints.filter { gesehen.insert($0.offset).inserted }
-            o.vobuOffsets = o.vobuOffsets.filter(drin)
+            var watched = Set<Int64>()
+            o.entryPoints = o.entryPoints.filter { watched.insert($0.offset).inserted }
+            o.vobuOffsets = o.vobuOffsets.filter(isInside)
         }
         return o
     }
 
-    /// CodecPrivate fuer S_VOBSUB wie im .idx (Groesse, Farbtabelle als RGB)
+    /// CodecPrivate for S_VOBSUB as in the .idx (size, color table as RGB)
     static func vobSubIndex(width: Int, height: Int, palette: [(y: UInt8, cr: UInt8, cb: UInt8)]) -> Data {
         let rgb = palette.map { p -> String in
             let y = Double(p.y), cr = Double(p.cr) - 128, cb = Double(p.cb) - 128
             func c(_ v: Double) -> Int { Int(min(255, max(0, v.rounded()))) }
-            // BT.601, Studio-Bereich wie in libdvdread/VobSub
+            // BT.601, studio range as in libdvdread/VobSub
             let yy = 1.164 * (y - 16)
             return String(format: "%02x%02x%02x", c(yy + 1.596 * cr), c(yy - 0.813 * cr - 0.391 * cb), c(yy + 2.018 * cb))
         }
@@ -218,29 +218,29 @@ public struct DVDDisc: Sendable {
     }
 }
 
-/// Der Ordner VIDEO_TS als `FileProvider` des Kerns: der Kern fragt `VIDEO_TS.IFO`, `VTS_nn_0.IFO` und die `.BUP`
-/// in genau dieser Schreibweise, das Abbild bzw. der Server darf sie anders schreiben.
-struct DVDOrdner: FilmhortKern.FileProvider {
+/// The VIDEO_TS folder as the core's `FileProvider`: the core asks for `VIDEO_TS.IFO`, `VTS_nn_0.IFO` and the `.BUP`
+/// in exactly this spelling; the image or the server may spell them differently.
+struct DVDFolder: CineviaCore.FileProvider {
     let provider: any CineviaEngine.FileProvider
     let folder: String
-    let namen: [String]
+    let names: [String]
 
-    private func pfad(_ p: String) -> String? {
-        var teil = Substring(p)
-        if teil.uppercased().hasPrefix("VIDEO_TS/") { teil = teil.dropFirst(9) }
-        guard !teil.contains("/") else { return nil }
-        return namen.first { $0.uppercased() == teil.uppercased() }.map { "\(folder)/\($0)" }
+    private func resolvedPath(_ p: String) -> String? {
+        var part = Substring(p)
+        if part.uppercased().hasPrefix("VIDEO_TS/") { part = part.dropFirst(9) }
+        guard !part.contains("/") else { return nil }
+        return names.first { $0.uppercased() == part.uppercased() }.map { "\(folder)/\($0)" }
     }
 
-    /// Der DVD-Teil des Kerns liest nur ganze IFO-Dateien (`contents`); die VOBs oeffnet die Engine selbst
-    func source(_ path: String) throws -> any Bereichsleser {
-        throw FilmhortKern.FileProviderError.notFound(path)
+    /// The core's DVD part reads only whole IFO files (`contents`); the engine opens the VOBs itself
+    func source(_ path: String) throws -> any RangeReader {
+        throw CineviaCore.FileProviderError.notFound(path)
     }
 
-    func list(_ directory: String) async throws -> [String] { namen }
+    func list(_ directory: String) async throws -> [String] { names }
 
     func contents(of path: String) async throws -> [UInt8]? {
-        guard let p = pfad(path) else { return nil }
+        guard let p = resolvedPath(path) else { return nil }
         return try await provider.contents(of: p).map { [UInt8]($0) }
     }
 

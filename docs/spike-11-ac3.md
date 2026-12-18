@@ -1,88 +1,88 @@
-# Spike 11: AC-3 knackt am Apple TV (Engine-Sitzung 12, 10.11.2026)
+# Spike 11: AC-3 crackles on the Apple TV (engine session 12, 10.11.2026)
 
-Auftrag `docs/auftrag-engine-10.md` Schritt 1. Der Owner hoerte Knacken bei allen Filmen. DTS-Kern (Uebersteuern) und
-Matroska-Zeitstempel (DTS, AAC) sind behoben (Spike 8, `TonAnschluss`). Fuer AC-3 und E-AC-3 fehlte eine Ursache.
+Task `docs/auftrag-engine-10.md` step 1. The owner heard crackling with all movies. DTS core (clipping) and <!-- language-check: german-data (internal file name) -->
+Matroska timestamps (DTS, AAC) are fixed (spike 8, `AudioContinuity`). For AC-3 and E-AC-3 a cause was missing.
 
-Gemessen am Mac mit `engine-probe` und einem Ausschnitt aus Blade Runner (1982) vom Pi (tit-29, dat-29, nur gelesen:
-`ffmpeg -ss 600 -t 180 -c copy`, AC-3 5.1, 448 kbit/s, 48 kHz; Video VC-1, deshalb fuer die Wiedergabe nur die Tonspur
-`br-ac3-ton.mkv`). Dateien in `~/Testdaten/ac3/` (nicht eingecheckt).
+Measured on the Mac with `engine-probe` and an excerpt from Blade Runner (1982) from the Pi (tit-29, dat-29, read only:
+`ffmpeg -ss 600 -t 180 -c copy`, AC-3 5.1, 448 kbit/s, 48 kHz; video VC-1, so for playback only the audio track
+`br-ac3-ton.mkv`). Files in `~/Testdaten/ac3/` (not checked in).
 
-## Ergebnis
+## Result
 
-Am Mac findet sich in der Engine keine Ursache fuer Knacken bei AC-3. Alle vier Verdachte aus dem Auftrag sind gemessen
-und ausgeschlossen. Fuer das Geraet gibt es zwei neue Hilfen: die Zeile "Eingriffe je min" im HUD (auch in
-`diagnose_lesen`) und den Vergleichsweg "Dolby Digital selbst dekodieren".
+On the Mac there is no cause in the engine for crackling with AC-3. All four suspects from the task were measured
+and ruled out. For the device there are two new aids: the line "interventions per min" in the HUD (also in
+`diagnose_read`) and the comparison path "Decode Dolby Digital in the app".
 
-| Verdacht | Messung | Befund |
+| Suspect | Measurement | Finding |
 |---|---|---|
-| (a) `audioTimePitchAlgorithm` bei Rate 1,0 | `engine-probe zeitstrecken ac3-60s.wav 30` | `.spectral` ist bitgenau (s. u.); bleibt |
-| (b) Rate/Takt der Engine | `ENGINE_TONPROTOKOLL=1 engine-probe abspielen` lokal und gedrosselt | im ruhigen Lauf 0 Eingriffe je Minute |
-| (c) Lautstaerke, `audioOffset` | dieselben Laeufe | 0; Aenderungen nur durch Nutzer (Versatz) und Schlummer (Ausblenden) |
-| (d) 1536 Samples je Puffer, PTS steigend | `engine-probe tonpts br-ac3-ton.mkv 2 180` | 5625 Puffer, alle 1 Rahmen/1536 Samples, 0 Luecken, PTS nie rueckwaerts |
+| (a) `audioTimePitchAlgorithm` at rate 1.0 | `engine-probe time_spans ac3-60s.wav 30` | `.spectral` is bit-exact (see below); stays |
+| (b) rate/clock of the engine | `ENGINE_AUDIO_LOG=1 engine-probe abspielen` local and throttled | 0 interventions per minute in a calm run |
+| (c) volume, `audioOffset` | the same runs | 0; changes only by the user (offset) and the sleep timer (fade-out) |
+| (d) 1536 samples per buffer, PTS increasing | `engine-probe audio_pts br-ac3-ton.mkv 2 180` | 5625 buffers, all 1 frame/1536 samples, 0 gaps, PTS never backward |
 
-### (a) Time-Pitch bei Rate 1,0
+### (a) Time-pitch at rate 1.0
 
-Der Renderer gibt seine Ausgabe nicht heraus. Gemessen ist deshalb mit den Audio Units, die hinter den drei Algorithmen
-stehen, offline (AVAudioEngine im Handbetrieb), 30 s AC-3 5.1 (mit ffmpeg dekodiert), Rate 1,0:
+The renderer does not hand out its output. So the measurement used the Audio Units behind the three algorithms,
+offline (AVAudioEngine in manual rendering mode), 30 s AC-3 5.1 (decoded with ffmpeg), rate 1.0:
 
-| Algorithmus (Unit) | Verzoegerung | SNR gegen den Eingang | groesster Fehler | Knackmass (Eingang: 45 Spruenge) |
+| Algorithm (unit) | Delay | SNR against the input | largest error | Crackle measure (input: 45 jumps) |
 |---|---|---|---|---|
-| spectral (AUNewTimePitch) | 0 | 145 bis 153 dB | 0,0000 | 44 Spruenge |
-| timeDomain (AUTimePitch) | 2519 Samples | 24 bis 37 dB, Pegel 0,985 | 0,0208 | 42 Spruenge |
-| varispeed (AUVarispeed) | 48 Samples | 118 bis 125 dB | 0,0000 | 44 Spruenge |
+| spectral (AUNewTimePitch) | 0 | 145 to 153 dB | 0.0000 | 44 jumps |
+| timeDomain (AUTimePitch) | 2519 samples | 24 to 37 dB, level 0.985 | 0.0208 | 42 jumps |
+| varispeed (AUVarispeed) | 48 samples | 118 to 125 dB | 0.0000 | 44 jumps |
 
-`.spectral` reicht bei Rate 1,0 bitgenau durch; `.timeDomain` rechnet auch bei 1,0 und veraendert den Ton hoerbar.
-*Entscheidung:* `.spectral` bleibt (haelt bei 0,75 bis 2 die Tonhoehe und kostet bei 1,0 nichts). Fuer Messungen am
-Geraet `ENGINE_TONALGORITHMUS=timeDomain|varispeed`. Annahme: der Renderer nutzt dieselben Units; belegt ist das nicht.
+`.spectral` passes through bit-exactly at rate 1.0; `.timeDomain` computes even at 1.0 and audibly changes the sound.
+*Decision:* `.spectral` stays (keeps the pitch at 0.75 to 2 and costs nothing at 1.0). For measurements on the
+device: `ENGINE_AUDIO_ALGORITHM=timeDomain|varispeed`. Assumption: the renderer uses the same units; that is not proven.
 
-### (b), (c) Eingriffe der Engine
+### (b), (c) Engine interventions
 
-Jede Aenderung der Synchronizer-Rate (`setzeRate`: spielen, pause, puffern, weiter, Wiedergaberate, Ende, Fehler), jedes
-Setzen des Takts (`setzeTakt`: oeffnen, aufsetzen nach Spulen/Spurwechsel/Neustart), jede Aenderung der
-Renderer-Lautstaerke und des Tonversatzes wird gezaehlt (`TonRegelung`, `PlaybackDiagnostics.tonRegelung`: `gesamt`,
-`minute`, `pufferMinute`, `algorithmus`, `letzte`). Laeufe:
+Every change of the synchronizer rate (`applyRate`: play, pause, buffering, resume, playback rate, end, error), every
+setting of the clock (`setClock`: open, resync after seeking/track switch/restart), every change of the
+renderer volume and of the audio offset is counted (`AudioRegulation`, `PlaybackDiagnostics.audioRegulation`: `total`,
+`minute`, `bufferingPerMinute`, `algorithm`, `last`). Runs:
 
-- lokal, 70 s und Spulen: Takt 1 (oeffnen), Rate 1 (spielen), danach 0 je Minute; Spulen 2 (aufsetzen, aufgesetzt).
-- HTTP gedrosselt (range-server 3000 kbit/s, alle 10 s 3 s Pause), 120 s, Pufferung netz: Vorsprung 8,6 s,
-  0 Unterlaeufe, 0 Puffern, 0 Eingriffe je Minute nach dem Start.
+- local, 70 s and seeking: clock 1 (open), rate 1 (play), then 0 per minute; seeking 2 (resync, resynced).
+- HTTP throttled (range-server 3000 kbit/s, a 3 s pause every 10 s), 120 s, buffering mode network: lead 8.6 s,
+  0 underruns, 0 buffering, 0 interventions per minute after startup.
 
-Die Engine greift also im ruhigen Lauf nicht in Rate, Takt, Lautstaerke oder Versatz ein. Knackt es am Geraet und die
-Zeile zeigt Eingriffe, ist der Anlass in `letzte` (Stelle, Art, Grund).
+So in a calm run the engine does not intervene in rate, clock, volume or offset. If it crackles on the device and the
+line shows interventions, the trigger is in `last` (location, kind, reason).
 
-### (d) Rahmen an den Renderer
+### (d) Frames to the renderer
 
-AC-3 kommt aus Matroska als ein Rahmen je Block. Jeder Sample-Buffer traegt einen Rahmen (1536 Samples, 32 ms), die
-Darstellungszeit schliesst exakt an (Zeitbasis ns, 32 ms passen ins Raster), `TonAnschluss` greift nicht ein
-(0 angeglichen, 0 Spruenge). `CMSampleBufferSetOutputPresentationTimeStamp` nutzt die Engine nicht.
+AC-3 comes out of Matroska as one frame per block. Every sample buffer carries one frame (1536 samples, 32 ms), the
+presentation time follows on exactly (time base ns, 32 ms fits the grid), `AudioContinuity` does not intervene
+(0 adjusted, 0 jumps). The engine does not use `CMSampleBufferSetOutputPresentationTimeStamp`.
 
-## Vergleichsweg: Dolby Digital selbst dekodieren
+## Comparison path: decoding Dolby Digital in the app
 
-`AC3PCM` (`Format/AC3PCM.swift`): AC-3/E-AC-3 laufen durch einen AudioConverter (AudioToolbox) in der Engine, der
-Renderer bekommt Float-LPCM mit der Kanalbelegung des Konverters (5.1: `MPEG_5_1_C`, L C R Ls Rs LFE). Der Konverter
-bleibt je Feeder bestehen (die MDCT-Fenster ueberlappen an den Rahmengrenzen); der erste Rahmen traegt 256 Samples
-Vorlauf (1248 statt 1536), danach 1536 je Rahmen. Gegen ffmpeg (Kanaele umsortiert): gleiche Verschiebung,
-Pegel 1,13 bis 1,16 (AudioToolbox wendet Dialnorm/Dynamik anders an), Knackmass 45 gegen 47.
+`AC3PCM` (`Format/AC3PCM.swift`): AC-3/E-AC-3 run through an AudioConverter (AudioToolbox) in the engine; the
+renderer gets float LPCM with the converter's channel layout (5.1: `MPEG_5_1_C`, L C R Ls Rs LFE). The converter
+persists per feeder (the MDCT windows overlap at frame boundaries); the first frame carries 256 samples of
+preroll (1248 instead of 1536), then 1536 per frame. Against ffmpeg (channels reordered): same shift,
+level 1.13 to 1.16 (AudioToolbox applies dialnorm/dynamics differently), crackle measure 45 vs. 47.
 
-Einschalten: Einstellungen > Allgemein > "Dolby Digital selbst dekodieren" (sichtbar mit Diagnose), Startargument
-`-ton-pcm`, im Werkzeug `ENGINE_TONWEG=pcm`. Gilt ab der naechsten Wiedergabe. Das HUD zeigt dann "AC-3 (selbst
-dekodiert)". Zweck: knackt AC-3 mit dem eigenen Weg nicht mehr, liegt die Ursache im komprimierten Weg des Renderers
-(Dekodieren je Puffer oder Weitergabe an Receiver/Fernseher), nicht in der Engine. Dann waere der eigene Weg die
-Abhilfe (Standard umstellen); vorher nicht, weil er Mehrkanal-Weitergabe (Dolby an den Receiver) aufgibt.
+To turn it on: Settings > General > "Decode Dolby Digital in the app" (visible with diagnostics), launch argument
+`-ton-pcm`, in the tool `ENGINE_AUDIO_PATH=pcm`. Takes effect from the next playback. The HUD then shows "AC-3 (self-decoded)".
+Purpose: if AC-3 no longer crackles with our own path, the cause lies in the renderer's compressed path
+(decoding per buffer or passing it on to the receiver/TV), not in the engine. Then our own path would be the
+remedy (switch the default); not before, because it gives up multichannel passthrough (Dolby to the receiver).
 
-*Entscheidung:* Standard bleibt der komprimierte Weg, solange am Geraet nicht gehoert ist, dass der eigene Weg hilft.
+*Decision:* the default stays the compressed path until it has been heard on the device that our own path helps.
 
-## Werkzeuge
+## Tools
 
-    swift run -c release engine-probe zeitstrecken <x.wav> [sek]      # (a)
-    ENGINE_KURZ=1 ENGINE_TONPROTOKOLL=1 engine-probe abspielen <url|datei> 120 150   # (b), (c)
-    engine-probe tonpts <datei> <spur> [sek]                          # (d): Zeile "Puffer: 1 Rahmen, 1536 Samples: n"
-    ENGINE_TONWEG=pcm ENGINE_TONWAV=x.wav engine-probe tonpts <datei> <spur> 60   # eigener Weg als WAV
-    engine-probe wavvergleich a.wav b.wav                             # Verschiebung, SNR, Knackmass
+    swift run -c release engine-probe time_spans <x.wav> [sec]      # (a)
+    ENGINE_SHORT=1 ENGINE_AUDIO_LOG=1 engine-probe abspielen <url|file> 120 150   # (b), (c)
+    engine-probe audio_pts <file> <track> [sec]                          # (d): line "Puffer: 1 Rahmen, 1536 Samples: n"
+    ENGINE_AUDIO_PATH=pcm ENGINE_AUDIO_WAV=x.wav engine-probe audio_pts <file> <track> 60   # own path as WAV
+    engine-probe wav_comparison a.wav b.wav                             # shift, SNR, crackle measure
 
-## Fuer das Geraet
+## For the device
 
-Checkliste in `geraetetest.md` ("Knacken bei allen Filmen"): HUD-Zeile "Eingriffe je min" muss im ruhigen Lauf ueberall
-0 zeigen; dann AC-3 einmal mit und einmal ohne "Dolby Digital selbst dekodieren" hoeren.
+Checklist in `device-test.md` (section "Knacken bei allen Filmen", crackling with all movies): the HUD line "interventions per min" must show 0 everywhere
+in a calm run; then listen to AC-3 once with and once without "Decode Dolby Digital in the app".
 
-Nebenbefund: `engine-probe abspielen` wartete beim Oeffnen nur 20 s; gegen einen stark gedrosselten Server (900 kbit/s)
-dauerte das Oeffnen der Tonspur-MKV 30 bis 48 s (die Probe wartet jetzt bis 120 s). In der App nicht beobachtet.
+Side finding: `engine-probe abspielen` waited only 20 s when opening; against a heavily throttled server (900 kbit/s)
+opening the audio-track MKV took 30 to 48 s (the probe now waits up to 120 s). Not observed in the app.

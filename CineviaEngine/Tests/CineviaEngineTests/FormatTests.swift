@@ -3,10 +3,10 @@ import Foundation
 import Testing
 @testable import CineviaEngine
 
-@Suite("Format-Beschreibungen")
+@Suite("Format descriptions")
 struct FormatTests {
-    /// Werte wie im Testdatei-Skript (x265 master-display G(13250,34500)B(7500,3000)R(34000,16000)WP(15635,16450)L(10000000,1))
-    @Test func masteringDisplayWieSEI() {
+    /// Values as in the test file script (x265 master-display G(13250,34500)B(7500,3000)R(34000,16000)WP(15635,16450)L(10000000,1))
+    @Test func masteringDisplayLikeSEI() {
         let m = MasteringDisplay(red: (0.68, 0.32), green: (0.265, 0.69), blue: (0.15, 0.06), whitePoint: (0.3127, 0.329),
                                  maxLuminance: 1000, minLuminance: 0.0001)
         let d = VideoFormatFactory.masteringDisplayData(m)
@@ -15,10 +15,10 @@ struct FormatTests {
     }
 
     @Test func contentLightLevel() {
-        #expect(VideoFormatFactory.contentLightLevelData(maxCLL: 1000, maxFALL: 400) == Data([0x03, 0xE8, 0x01, 0x90]))
+        #expect(VideoFormatFactory.contentLightLevelData(maxCLL: 1000, maxCase: 400) == Data([0x03, 0xE8, 0x01, 0x90]))
     }
 
-    @Test func farbcodes() {
+    @Test func colorCodes() {
         let ext = VideoFormatFactory.colourExtensions(ColourInfo(matrixCoefficients: 9, range: 1, transferCharacteristics: 16, primaries: 9))
         #expect(ext[kCMFormatDescriptionExtension_TransferFunction] as? String == kCMFormatDescriptionTransferFunction_SMPTE_ST_2084_PQ as String)
         #expect(ext[kCMFormatDescriptionExtension_ColorPrimaries] as? String == kCMFormatDescriptionColorPrimaries_ITU_R_2020 as String)
@@ -29,17 +29,17 @@ struct FormatTests {
     }
 
     @Test func seiParser() {
-        // Prefix-SEI (NAL 39): Typ 144 (CLL), Groesse 4, mit Emulation Prevention in den Daten (00 00 03 01)
+        // Prefix SEI (NAL 39): type 144 (CLL), size 4, with emulation prevention in the data (00 00 03 01)
         let nal = Data([0x4E, 0x01, 0x90, 0x04, 0x00, 0x00, 0x03, 0x01, 0x80])
         let info = SEIHDRInfo.parse(seiNALs: [nal], codec: .hevc)
-        // 00 00 03 01 -> 00 00 01; die Nutzlast ist danach 00 00 01 80
+        // 00 00 03 01 -> 00 00 01; the payload is then 00 00 01 80
         #expect(info.contentLightLevel == Data([0x00, 0x00, 0x01, 0x80]))
-        let sauber = Data([0x4E, 0x01, 0x90, 0x04, 0x03, 0xE8, 0x01, 0x90, 0x80])
-        #expect(SEIHDRInfo.parse(seiNALs: [sauber], codec: .hevc).contentLightLevel == Data([0x03, 0xE8, 0x01, 0x90]))
+        let clean = Data([0x4E, 0x01, 0x90, 0x04, 0x03, 0xE8, 0x01, 0x90, 0x80])
+        #expect(SEIHDRInfo.parse(seiNALs: [clean], codec: .hevc).contentLightLevel == Data([0x03, 0xE8, 0x01, 0x90]))
         #expect(SEIHDRInfo.removeEmulationPrevention([0, 0, 3, 1, 0, 0, 3, 0]) == [0, 0, 1, 0, 0, 0])
     }
 
-    @Test func pixelSeitenverhaeltnis() {
+    @Test func pixelAspect() {
         var v = VideoSettings(pixelWidth: 720, pixelHeight: 576)
         v.displayWidth = 1024; v.displayHeight = 576
         let par = VideoFormatFactory.pixelAspectRatio(v)
@@ -47,7 +47,7 @@ struct FormatTests {
         #expect(par?[kCMFormatDescriptionKey_PixelAspectRatioVerticalSpacing] == 45)
         v.displayWidth = 720
         #expect(VideoFormatFactory.pixelAspectRatio(v) == nil)
-        // DVD vom Umwandler (ffmpeg -aspect 16:9): DisplayWidth 16, DisplayHeight 9, DisplayUnit 3
+        // DVD from the converter (ffmpeg -aspect 16:9): DisplayWidth 16, DisplayHeight 9, DisplayUnit 3
         v.displayWidth = 16; v.displayHeight = 9; v.displayUnit = 3
         let dvd = VideoFormatFactory.pixelAspectRatio(v)
         #expect(dvd?[kCMFormatDescriptionKey_PixelAspectRatioHorizontalSpacing] == 64)
@@ -56,13 +56,13 @@ struct FormatTests {
         #expect(VideoFormatFactory.pixelAspectRatio(v) == nil)
     }
 
-    @Test func aacKonfiguration() throws {
+    @Test func aacConfiguration() throws {
         // AAC-LC 48 kHz Stereo: 0x11 0x90
         let asc = AudioSpecificConfig.parse(Data([0x11, 0x90]))
         #expect(asc?.objectType == 2 && asc?.sampleRate == 48000 && asc?.channels == 2)
         #expect(AudioFormatFactory.synthesizeASC(codecID: "A_AAC/MPEG4/LC", audio: AudioSettings(samplingFrequency: 48000, channels: 2)) == Data([0x11, 0x90]))
         let cookie = AudioFormatFactory.esdsCookie(asc: Data([0x11, 0x90]))
-        // ES_Descriptor (03) ... DecoderConfig (04, AAC 0x40) ... DecSpecificInfo (05) mit ASC ... SLConfig (06, 02)
+        // ES_Descriptor (03) ... DecoderConfig (04, AAC 0x40) ... DecSpecificInfo (05) with ASC ... SLConfig (06, 02)
         #expect(cookie.prefix(4) == Data([0x03, 0x80, 0x80, 0x80]))
         #expect(cookie.suffix(6) == Data([0x06, 0x80, 0x80, 0x80, 0x01, 0x02]))
         #expect(cookie.range(of: Data([0x05, 0x80, 0x80, 0x80, 0x02, 0x11, 0x90])) != nil)
@@ -76,7 +76,7 @@ struct FormatTests {
         #expect(asbd.mFormatID == kAudioFormatMPEG4AAC && asbd.mSampleRate == 48000 && asbd.mChannelsPerFrame == 2)
     }
 
-    @Test func ac3Kopf() {
+    @Test func ac3Header() {
         // AC-3 Syncframe: 0B77, CRC, fscod=0 (48k) frmsizecod=0x1E, bsid=8 bsmod=0, acmod=7 (3/2), cmix, surmix, lfeon=1
         // Byte 6: acmod(111) cmixlev(00) surmixlev(00) lfeon(1) -> 1110 0001 = 0xE1
         let frame = Data([0x0B, 0x77, 0, 0, 0x1E, 0x40, 0xE1, 0x00])

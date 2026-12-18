@@ -1,40 +1,40 @@
 import TVServices
 
-/// Top Shelf der App: Reihe "Weiterschauen" aus dem Schnappschuss der App (TopShelfSchnappschuss). Ohne Schnappschuss
-/// (nie verbunden, App-Gruppe fehlt) zeigt tvOS das statische Top-Shelf-Bild aus dem Asset-Katalog.
+/// The app's Top Shelf: "Continue Watching" row from the app's snapshot (TopShelfSchnappschuss). Without a snapshot
+/// (never connected, app group missing) tvOS shows the static Top Shelf image from the asset catalog.
 final class ContentProvider: TVTopShelfContentProvider {
     override func loadTopShelfContent(completionHandler: @escaping ((any TVTopShelfContent)?) -> Void) {
-        completionHandler(Self.inhalt())
+        completionHandler(Self.content())
     }
 
-    static func inhalt() -> (any TVTopShelfContent)? {
-        guard let s = TopShelfSchnappschuss.lies(), !s.eintraege.isEmpty || !(s.merkliste ?? []).isEmpty else { return nil }
-        let ordner = TopShelfSchnappschuss.ordner
-        func element(_ e: TopShelfSchnappschuss.Eintrag, praefix: String = "") -> TVTopShelfSectionedItem {
-            // Kennung je Reihe eindeutig (ein Titel kann in beiden stehen)
-            let i = TVTopShelfSectionedItem(identifier: praefix + e.titelID)
-            i.title = e.folge.map { "\(e.titel) · \($0)" } ?? e.titel
+    static func content() -> (any TVTopShelfContent)? {
+        guard let s = TopShelfSnapshot.readInto(), !s.items.isEmpty || !(s.watchlist ?? []).isEmpty else { return nil }
+        let folder = TopShelfSnapshot.folder
+        func element(_ e: TopShelfSnapshot.Entry, prefix: String = "") -> TVTopShelfSectionedItem {
+            // Identifier unique per row (a title can be in both)
+            let i = TVTopShelfSectionedItem(identifier: prefix + e.titleID)
+            i.title = e.episode.map { "\(e.title) · \($0)" } ?? e.title
             i.imageShape = .poster
-            if let b = e.bild, let o = ordner {
+            if let b = e.image, let o = folder {
                 i.setImageURL(o.appending(path: b), for: [.screenScale1x, .screenScale2x])
             }
-            if let p = e.position, let d = e.dauer, d > 0 { i.playbackProgress = min(1, max(0, p / d)) }
-            if let u = URL(string: e.abspielen) { i.playAction = TVTopShelfAction(url: u) }
-            if let u = URL(string: e.anzeigen) { i.displayAction = TVTopShelfAction(url: u) }
+            if let p = e.position, let d = e.duration, d > 0 { i.playbackProgress = min(1, max(0, p / d)) }
+            if let u = URL(string: e.play) { i.playAction = TVTopShelfAction(url: u) }
+            if let u = URL(string: e.show) { i.displayAction = TVTopShelfAction(url: u) }
             return i
         }
-        var reihen: [TVTopShelfItemCollection<TVTopShelfSectionedItem>] = []
-        if !s.eintraege.isEmpty {
-            let r = TVTopShelfItemCollection(items: s.eintraege.map { element($0) })
-            r.title = s.ueberschrift
-            reihen.append(r)
+        var rows: [TVTopShelfItemCollection<TVTopShelfSectionedItem>] = []
+        if !s.items.isEmpty {
+            let r = TVTopShelfItemCollection(items: s.items.map { element($0) })
+            r.title = s.heading
+            rows.append(r)
         }
-        // Zweite Reihe: Merkliste
-        if let m = s.merkliste, !m.isEmpty {
-            let r = TVTopShelfItemCollection(items: m.map { element($0, praefix: "merkliste:") })
-            r.title = s.merklisteUeberschrift
-            reihen.append(r)
+        // Second row: watchlist
+        if let m = s.watchlist, !m.isEmpty {
+            let r = TVTopShelfItemCollection(items: m.map { element($0, prefix: "watchlist:") })
+            r.title = s.watchlistHeading
+            rows.append(r)
         }
-        return TVTopShelfSectionedContent(sections: reihen)
+        return TVTopShelfSectionedContent(sections: rows)
     }
 }

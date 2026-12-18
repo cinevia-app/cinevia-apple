@@ -1,21 +1,21 @@
 import CoreGraphics
 import Foundation
 
-/// Ein Bild-Untertitel zum Darstellen: alle Objekte eines PGS-Bildsatzes in einem Bild, mit Lage im
-/// Koordinatenraum des Stroms (PGS: video_width × video_height, Ursprung oben links). Die Oberflaeche
-/// skaliert `canvas` auf das Bildrechteck des Videos.
+/// A bitmap subtitle to display: all objects of a PGS display set in one image, positioned in the
+/// stream's coordinate space (PGS: video_width × video_height, origin top left). The UI
+/// scales `canvas` to the video's picture rectangle.
 public struct SubtitleImage: @unchecked Sendable, Equatable {
     public let image: CGImage
     public let frame: CGRect
     public let canvas: CGSize
-    /// Beginn des Bildsatzes (zum Erkennen eines Wechsels)
+    /// Start of the display set (to detect a change)
     public let time: Nanoseconds
 
     public static func == (a: SubtitleImage, b: SubtitleImage) -> Bool {
         a.time == b.time && a.frame == b.frame && a.canvas == b.canvas
     }
 
-    /// Fertiges Bild (Server-Bilduntertitel: PNG mit Lage im Raum `canvas`)
+    /// Finished image (server bitmap subtitles: PNG positioned in the `canvas` space)
     public init(image: CGImage, frame: CGRect, canvas: CGSize, time: Nanoseconds) {
         self.image = image
         self.frame = frame
@@ -23,7 +23,7 @@ public struct SubtitleImage: @unchecked Sendable, Equatable {
         self.time = time
     }
 
-    /// nil fuer einen leeren Bildsatz (Loeschen)
+    /// nil for an empty display set (clear)
     public init?(_ set: PGSDisplaySet) {
         let parts = set.bitmaps.filter { $0.width > 0 && $0.height > 0 && $0.rgba.count >= $0.width * $0.height * 4 }
         guard !parts.isEmpty else { return nil }
@@ -40,7 +40,7 @@ public struct SubtitleImage: @unchecked Sendable, Equatable {
                         let si = s0 + col * 4, di = d0 + col * 4
                         let a = Int(s[si + 3])
                         if a == 0 { continue }
-                        // "source over" mit vormultipliziertem Alpha (Objekte ueberlappen selten)
+                        // "source over" with premultiplied alpha (objects rarely overlap)
                         for k in 0..<4 { buf[di + k] = UInt8(min(255, Int(s[si + k]) + Int(buf[di + k]) * (255 - a) / 255)) }
                     }
                 }

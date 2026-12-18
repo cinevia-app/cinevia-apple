@@ -1,4 +1,4 @@
-# Gruppen der automatisch erzeugten Release-Notes (Vorlage: cinevia-app/.github/RELEASE_NOTES_TEMPLATE.md)
+# Groups of the automatically generated release notes (template: cinevia-app/.github/RELEASE_NOTES_TEMPLATE.md)
 changelog:
   exclude:
     labels: [ignore-for-release]

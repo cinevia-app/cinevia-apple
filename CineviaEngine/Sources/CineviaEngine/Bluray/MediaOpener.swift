@@ -1,38 +1,38 @@
 import Foundation
 
-/// Oeffnet, was hinter einer URL steckt: Matroska-, TS- oder PS-Datei (VOB), eine MPLS-Playlist, einen
-/// Blu-ray-Ordner (BDMV, dort die Hauptplaylist), einen DVD-Ordner (VIDEO_TS, Haupttitel) oder ein Disc-Abbild.
+/// Opens whatever is behind a URL: a Matroska, TS or PS file (VOB), an MPLS playlist, a
+/// Blu-ray folder (BDMV, its main playlist), a DVD folder (VIDEO_TS, main title) or a disc image.
 public enum MediaOpener {
-    /// `session`: fuer HTTPS mit festgenageltem Schluessel (Mediathek-Server); sonst `URLSession.shared`.
+    /// `session`: for HTTPS with a pinned key (library server); otherwise `URLSession.shared`.
     public static func open(url: URL, headers: [String: String] = [:], session: URLSession? = nil,
-                            playlist: String? = nil, winkel: Int = 1) async throws -> any MediaDemuxer {
+                            playlist: String? = nil, angle: Int = 1) async throws -> any MediaDemuxer {
         let ext = url.pathExtension.lowercased()
         if ext == "mpls" {
-            // .../BDMV/PLAYLIST/00800.mpls -> Wurzel drei Ebenen hoeher
+            // .../BDMV/PLAYLIST/00800.mpls -> root three levels up
             let root = url.deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-            return try await openDisc(provider(root, headers, session), playlist: url.lastPathComponent, winkel: winkel)
+            return try await openDisc(provider(root, headers, session), playlist: url.lastPathComponent, angle: angle)
         }
-        // Server mit `abbild_inhalt`: .../dateien/{id}/inhalt/ (Ordner des Abbilds, innere Pfade kodiert)
-        if !url.isFileURL, url.absoluteString.hasSuffix("/inhalt/") {
-            return try await openFolder(InhaltFileProvider(root: url, headers: headers, session: session ?? .shared), playlist: playlist, winkel: winkel)
+        // Server with `disc_image_content`: .../files/{id}/content/ (folder of the image, inner paths encoded)
+        if !url.isFileURL, url.absoluteString.hasSuffix("/content/") {
+            return try await openFolder(ContentFileProvider(root: url, headers: headers, session: session ?? .shared), playlist: playlist, angle: angle)
         }
         if isDirectory(url) {
-            // VIDEO_TS selbst: Wurzel ist der Ordner darueber
+            // VIDEO_TS itself: the root is the folder above
             if url.lastPathComponent.uppercased() == "VIDEO_TS" {
-                return try await openFolder(provider(url.deletingLastPathComponent(), headers, session), playlist: playlist, winkel: winkel)
+                return try await openFolder(provider(url.deletingLastPathComponent(), headers, session), playlist: playlist, angle: angle)
             }
-            return try await openFolder(provider(url, headers, session), playlist: playlist, winkel: winkel)
+            return try await openFolder(provider(url, headers, session), playlist: playlist, angle: angle)
         }
         let source = try ByteSources.make(for: url, headers: headers, session: session)
-        // Disc-Abbild (.img/.iso, auch `/dateien/{id}/stream` ohne Endung): UDF-Kennung ab Sektor 16
+        // Disc image (.img/.iso, also `/files/{id}/stream` without extension): UDF identifier from sector 16
         let head = try await source.read(at: 0, count: 1024)
         if Demuxers.sniff([UInt8](head)) == nil, try await isDiscImage(source) {
-            return try await openImage(source, playlist: playlist, winkel: winkel)
+            return try await openImage(source, playlist: playlist, angle: angle)
         }
         return try await Demuxers.open(source)
     }
 
-    /// Erkennt ein Disc-Abbild an der Volume Recognition Sequence (Sektor 16: BEA01, CD001, NSR02/03).
+    /// Detects a disc image by its Volume Recognition Sequence (sector 16: BEA01, CD001, NSR02/03).
     public static func isDiscImage(_ source: any ByteSource) async throws -> Bool {
         let d = try await source.read(at: 16 * 2048, count: 6)
         guard d.count == 6 else { return false }
@@ -40,43 +40,43 @@ public enum MediaOpener {
         return ["BEA01", "CD001", "NSR02", "NSR03"].contains(id)
     }
 
-    /// Disc-Abbild: BDMV oder VIDEO_TS im UDF bzw. ISO 9660 lesen (FilmhortKern).
-    public static func openImage(_ source: any ByteSource, playlist: String? = nil, winkel: Int = 1) async throws -> any MediaDemuxer {
-        try await openFolder(try await AbbildFileProvider.open(source), playlist: playlist, winkel: winkel)
+    /// Disc image: read BDMV or VIDEO_TS in UDF or ISO 9660 (CineviaCore).
+    public static func openImage(_ source: any ByteSource, playlist: String? = nil, angle: Int = 1) async throws -> any MediaDemuxer {
+        try await openFolder(try await DiscImageFileProvider.open(source), playlist: playlist, angle: angle)
     }
 
-    /// Disc-Ordner (Abbild, Verzeichnis, Server-Inhalt): Blu-ray mit Hauptplaylist (oder der genannten), DVD mit
-    /// dem Haupttitel. `playlist` bei DVDs: Titelnummer ("3" bzw. "titel-3" wie in `technik.playlist`) oder nil.
-    /// Ohne Ordnerliste (Server ohne Listing) gilt Blu-ray.
-    public static func openFolder(_ provider: any FileProvider, playlist: String? = nil, winkel: Int = 1) async throws -> any MediaDemuxer {
+    /// Disc folder (image, directory, server content): Blu-ray with the main playlist (or the named one), DVD with
+    /// the main title. `playlist` for DVDs: title number ("3" or "title-3" as in `tech.playlist`) or nil.
+    /// Without a folder listing (server without listing) Blu-ray is assumed.
+    public static func openFolder(_ provider: any FileProvider, playlist: String? = nil, angle: Int = 1) async throws -> any MediaDemuxer {
         let root = (try? await provider.list("")) ?? []
         if root.contains(where: { $0.uppercased() == "VIDEO_TS" }) {
             let disc = try await DVDDisc.open(provider)
-            let titel = playlist.flatMap { Int($0.hasPrefix("titel-") ? String($0.dropFirst(6)) : $0) }
-            let n = disc.winkel(title: titel)
-            let w = max(1, min(winkel, n))
-            let d = try await disc.demuxer(title: titel, winkel: w)
-            await d.setzeWinkel(anzahl: n, gespielt: w)
+            let title = playlist.flatMap { Int($0.hasPrefix("title-") ? String($0.dropFirst(6)) : $0) }
+            let n = disc.angle(title: title)
+            let w = max(1, min(angle, n))
+            let d = try await disc.demuxer(title: title, angle: w)
+            await d.setAngle(count: n, played: w)
             return d
         }
         if root.isEmpty || root.contains(where: { $0.uppercased() == "BDMV" }) {
-            return try await openDisc(provider, playlist: playlist, winkel: winkel)
+            return try await openDisc(provider, playlist: playlist, angle: angle)
         }
         throw MediaOpenerError.unknownImage(root)
     }
 
-    public static func openDisc(_ provider: any FileProvider, playlist name: String? = nil, winkel: Int = 1) async throws -> BlurayPlaylistDemuxer {
+    public static func openDisc(_ provider: any FileProvider, playlist name: String? = nil, angle: Int = 1) async throws -> BlurayPlaylistDemuxer {
         let disc = try await BlurayDisc.open(provider)
         let chosen = name.flatMap { n in disc.playlists.first { $0.name == n } } ?? disc.mainPlaylist
         guard let chosen else { throw BlurayError.noPlaylist }
-        return try await BlurayPlaylistDemuxer.open(disc: disc, playlist: chosen, winkel: winkel)
+        return try await BlurayPlaylistDemuxer.open(disc: disc, playlist: chosen, angle: angle)
     }
 
     static func provider(_ root: URL, _ headers: [String: String], _ session: URLSession?) -> any FileProvider {
         root.isFileURL ? LocalFileProvider(root: root) : HTTPFileProvider(root: root, headers: headers, session: session ?? .shared)
     }
 
-    /// Lokal: echter Ordner. HTTP: Pfad endet auf "/".
+    /// Local: a real folder. HTTP: path ends in "/".
     static func isDirectory(_ url: URL) -> Bool {
         if url.isFileURL {
             var dir: ObjCBool = false
@@ -90,7 +90,7 @@ public enum MediaOpenerError: Error, CustomStringConvertible, Sendable {
     case unknownImage([String])
     public var description: String {
         switch self {
-        case let .unknownImage(r): "Abbild ohne BDMV oder VIDEO_TS (Wurzel: \(r.joined(separator: ", ")))"
+        case let .unknownImage(r): "Image without BDMV or VIDEO_TS (root: \(r.joined(separator: ", ")))"
         }
     }
 }

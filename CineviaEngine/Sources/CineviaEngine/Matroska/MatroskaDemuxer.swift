@@ -1,10 +1,10 @@
 import Foundation
 
-/// Matroska/WebM-Demuxer. Liest ueber eine `ByteSource` (Datei oder HTTP-Range).
+/// Matroska/WebM demuxer. Reads via a `ByteSource` (file or HTTP range).
 ///
-/// Ablauf: `open` liest EBML-Kopf, Segment, SeekHead, Info, Tracks, Kapitel und Cues (die Cues stehen
-/// meist am Dateiende; der SeekHead verweist darauf). Danach liefert `nextPacket()` die Bloecke der
-/// Cluster in Dateireihenfolge; `seek(to:)` springt ueber die Cues zum passenden Cluster.
+/// Flow: `open` reads the EBML header, segment, SeekHead, Info, Tracks, chapters and Cues (the Cues are
+/// usually at the end of the file; the SeekHead points to them). After that `nextPacket()` delivers the blocks of the
+/// clusters in file order; `seek(to:)` jumps to the matching cluster via the Cues.
 public actor MatroskaDemuxer: MediaDemuxer {
     public private(set) var docType = "matroska"
     public private(set) var info = MediaInfo()
@@ -19,18 +19,18 @@ public actor MatroskaDemuxer: MediaDemuxer {
     private var firstClusterOffset: Int64?
     private var tracksByNumber: [UInt64: MediaTrack] = [:]
 
-    // Lesezustand
+    // Read state
     private var position: Int64 = 0
     private var cluster: ClusterState?
 
     private struct ClusterState {
         var start: Int64
-        /// nil bei unbekannter Groesse
+        /// nil for unknown size
         var end: Int64?
         var timestamp: UInt64 = 0
     }
 
-    /// Obergrenze fuer vollstaendig geladene Elemente (Cues grosser Filme liegen bei wenigen MB).
+    /// Upper limit for fully loaded elements (Cues of large movies are a few MB).
     private static let maxLoadedElement: UInt64 = 64 << 20
 
     private init(reader: BufferedReader, description: String) {
@@ -45,7 +45,7 @@ public actor MatroskaDemuxer: MediaDemuxer {
         return demuxer
     }
 
-    /// Kapitel der Standard-Edition (sonst der ersten), flach und ohne versteckte.
+    /// Chapters of the default edition (otherwise the first), flat and without hidden ones.
     public var chapters: [Chapter] {
         let edition = editions.first(where: \.isDefault) ?? editions.first
         func flatten(_ list: [Chapter]) -> [Chapter] {
@@ -61,10 +61,10 @@ public actor MatroskaDemuxer: MediaDemuxer {
 
     public func track(_ number: UInt64) -> MediaTrack? { tracksByNumber[number] }
 
-    /// Statistik fuer Diagnose: Anfragen an die Quelle und gelesene Bytes.
+    /// Statistics for diagnostics: requests to the source and bytes read.
     public var ioStatistics: (reads: Int, bytes: Int64) { (reader.sourceReads, reader.sourceBytes) }
 
-    // MARK: - Kopf
+    // MARK: - Header
 
     private func readHeader(at offset: Int64) async throws -> ElementHeader? {
         let head = try await reader.read(at: offset, count: 12)
@@ -87,13 +87,13 @@ public actor MatroskaDemuxer: MediaDemuxer {
     }
 
     private func readHeaders() async throws {
-        // EBML-Kopf
+        // EBML header
         guard let ebmlHeader = try await readHeader(at: 0), ebmlHeader.id == MKV.ebml else { throw EBMLError.notEBML }
         let ebml = try await loadPayload(ebmlHeader, at: 0)
         for e in try ebml.children() where e.id == MKV.docType { docType = ebml.string(e) }
         guard docType == "matroska" || docType == "webm" else { throw EBMLError.unsupportedDocType(docType) }
 
-        // Segment suchen (Void o. ae. davor ueberspringen)
+        // Find the segment (skip Void or the like before it)
         var offset = Int64(ebmlHeader.headerLength) + Int64(ebmlHeader.size)
         var segmentHeader: ElementHeader?
         while let h = try await readHeader(at: offset) {
@@ -106,7 +106,7 @@ public actor MatroskaDemuxer: MediaDemuxer {
         if !seg.isUnknownSize { segmentEnd = segmentDataStart + Int64(seg.size) }
         else if let len = reader.length { segmentEnd = len }
 
-        // Ebene 1 bis zum ersten Cluster linear lesen
+        // Read level 1 linearly up to the first cluster
         var seekTargets: [UInt32: Int64] = [:]
         var parsed = Set<UInt32>()
         var seekHeadsRead = Set<Int64>()
@@ -121,7 +121,7 @@ public actor MatroskaDemuxer: MediaDemuxer {
             offset += Int64(h.headerLength) + Int64(h.size)
         }
 
-        // Ueber den SeekHead nachladen, was hinter den Clustern liegt (typisch: Cues, manchmal Kapitel).
+        // Load via the SeekHead what lies behind the clusters (typically: Cues, sometimes chapters).
         let wanted: Set<UInt32> = [MKV.info, MKV.tracks, MKV.cues, MKV.chapters, MKV.seekHead]
         var queue = seekTargets.filter { wanted.contains($0.key) }.map { ($0.key, $0.value) }
         var visited = Set<Int64>()
@@ -176,7 +176,7 @@ public actor MatroskaDemuxer: MediaDemuxer {
         }
     }
 
-    // MARK: - Ebene-1-Elemente (rein, testbar)
+    // MARK: - Level 1 elements (pure, testable)
 
     static func parseInfo(_ buf: EBMLBuffer) throws -> MediaInfo {
         var info = MediaInfo()
@@ -265,7 +265,7 @@ public actor MatroskaDemuxer: MediaDemuxer {
             case MKV.transferCharacteristics: col.transferCharacteristics = buf.uint(e)
             case MKV.primaries: col.primaries = buf.uint(e)
             case MKV.maxCLL: col.maxCLL = buf.uint(e)
-            case MKV.maxFALL: col.maxFALL = buf.uint(e)
+            case MKV.maxCase: col.maxCase = buf.uint(e)
             case MKV.masteringMetadata:
                 var v: [UInt32: Double] = [:]
                 for m in try buf.children(in: e.payload) { v[m.id] = buf.float(m) }
@@ -304,7 +304,7 @@ public actor MatroskaDemuxer: MediaDemuxer {
                 switch e.id {
                 case MKV.contentEncodingType: type = buf.uint(e)
                 case MKV.contentCompression:
-                    algo = 0 // Standard laut Spezifikation: zlib
+                    algo = 0 // default per specification: zlib
                     for c in try buf.children(in: e.payload) {
                         if c.id == MKV.contentCompAlgo { algo = buf.uint(c) }
                         if c.id == MKV.contentCompSettings { settings = buf.data(c) }
@@ -312,7 +312,7 @@ public actor MatroskaDemuxer: MediaDemuxer {
                 default: break
                 }
             }
-            if type == 1 { t.unsupportedEncoding = "Verschluesselung"; continue }
+            if type == 1 { t.unsupportedEncoding = "encryption"; continue }
             switch algo {
             case 3: t.strippedHeader = settings
             case 0: t.unsupportedEncoding = "zlib"
@@ -389,9 +389,9 @@ public actor MatroskaDemuxer: MediaDemuxer {
         return editions
     }
 
-    // MARK: - Pakete lesen
+    // MARK: - Reading packets
 
-    /// Naechster Block in Dateireihenfolge, `nil` am Ende.
+    /// Next block in file order, `nil` at the end.
     public func nextPacket() async throws -> MediaPacket? {
         while true {
             if let end = segmentEnd, position >= end { return nil }
@@ -401,12 +401,12 @@ public actor MatroskaDemuxer: MediaDemuxer {
                     continue
                 }
                 guard let h = try await readHeader(at: position) else { return nil }
-                // Bei unbekannter Clustergroesse endet der Cluster am naechsten Ebene-1-Element.
+                // With unknown cluster size the cluster ends at the next level 1 element.
                 if c.end == nil, MKV.topLevel.contains(h.id) {
                     cluster = nil
                     continue
                 }
-                guard !h.isUnknownSize else { throw EBMLError.invalidBlock("Kindelement mit unbekannter Groesse") }
+                guard !h.isUnknownSize else { throw EBMLError.invalidBlock("child element with unknown size") }
                 let elementStart = position
                 let payloadStart = position + Int64(h.headerLength)
                 position = payloadStart + Int64(h.size)
@@ -437,7 +437,7 @@ public actor MatroskaDemuxer: MediaDemuxer {
                     continue
                 }
                 guard !h.isUnknownSize else { return nil }
-                // Cues, Tags, Void usw. zwischen/nach den Clustern ueberspringen
+                // Skip Cues, Tags, Void etc. between/after the clusters
                 position += Int64(h.headerLength) + Int64(h.size)
             }
         }
@@ -493,10 +493,10 @@ public actor MatroskaDemuxer: MediaDemuxer {
                            frames: frames, additions: additions, offset: offset, fromBlockGroup: !simple)
     }
 
-    // MARK: - Spulen
+    // MARK: - Seeking
 
-    /// Springt zum letzten Cluster mit Cue-Punkt <= `time` fuer `track` (sonst beliebige Spur).
-    /// Gibt die Zeit des Cue-Punkts zurueck. Ohne Cues: lineare Suche ueber die Clusterkoepfe.
+    /// Jumps to the last cluster with a cue point <= `time` for `track` (otherwise any track).
+    /// Returns the time of the cue point. Without Cues: linear search over the cluster headers.
     @discardableResult
     public func seek(to time: Nanoseconds, track: UInt64? = nil) async throws -> Nanoseconds {
         cluster = nil
@@ -518,7 +518,7 @@ public actor MatroskaDemuxer: MediaDemuxer {
             if let end = segmentEnd, pos >= end { break }
             if h.id == MKV.cluster {
                 let payload = pos + Int64(h.headerLength)
-                // Timestamp ist laut Spezifikation das erste Kind
+                // Timestamp is by specification the first child
                 if let t = try await readHeader(at: payload), t.id == MKV.timestamp {
                     let b = try await reader.read(at: payload + Int64(t.headerLength), count: Int(t.size))
                     let ts = Int64(b.withUnsafeBytes { EBML.uint($0) }) * scale

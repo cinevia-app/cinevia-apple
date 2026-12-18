@@ -5,12 +5,12 @@ dist/
 xcuserdata/
 DerivedData/
 .DS_Store
-Testdaten/
+TestData/
 build/
 release/build/
 release/dist/
 
-# Store-Bilder aus werkzeuge/screenshots.sh (gross, zeigen Inhalte des Servers; docs/store/LIESMICH.md)
+# Store images from scripts/screenshots.sh (large, show the server's content; docs/store/LIESMICH.md)
 docs/store/*/
 __pycache__/
 *.pyc

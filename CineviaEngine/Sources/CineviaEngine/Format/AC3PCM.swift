@@ -2,115 +2,115 @@ import AudioToolbox
 import CoreMedia
 import Foundation
 
-/// AC-3/E-AC-3 in der Engine dekodieren (AudioToolbox, AudioConverter) und dem Renderer LPCM geben, statt ihm die
-/// komprimierten Rahmen zu ueberlassen (Spike AC-3, Knacken am Apple TV). Vergleichsweg fuer das Geraet: knackt es mit
-/// LPCM nicht mehr, liegt die Ursache im komprimierten Weg des Renderers (Dekodieren je Puffer, Weitergabe an den
-/// Receiver), nicht in den Zeitstempeln oder der Regelung der Engine.
+/// Decode AC-3/E-AC-3 in the engine (AudioToolbox, AudioConverter) and give the renderer LPCM instead of leaving the
+/// compressed frames to it (spike AC-3, crackling on the Apple TV). Comparison path for the device: if it no longer
+/// crackles with LPCM, the cause lies in the renderer's compressed path (decoding per buffer, passing on to the
+/// receiver), not in the engine's timestamps or control loop.
 ///
-/// Ein- und ausschalten: `AC3PCM.aktiv` (App-Startargument `-ton-pcm`) oder `ENGINE_TONWEG=pcm`; gilt beim naechsten
-/// Oeffnen einer Datei.
+/// Switch on and off: `AC3PCM.active` (app launch argument `-audio-pcm`) or `ENGINE_AUDIO_PATH=pcm`; applies the next time
+/// a file is opened.
 public enum AC3PCM {
-    nonisolated(unsafe) public static var aktiv = ProcessInfo.processInfo.environment["ENGINE_TONWEG"] == "pcm"
+    nonisolated(unsafe) public static var active = ProcessInfo.processInfo.environment["ENGINE_AUDIO_PATH"] == "pcm"
 
-    /// Ein- und Ausgabeformat des Konverters und die Kanalbelegung, die AudioToolbox liefert
-    static func formate(rate: Double, kanaele: Int, eac3: Bool, rahmen: Int)
-        -> (ein: AudioStreamBasicDescription, aus: AudioStreamBasicDescription, layout: AudioChannelLayout?)? {
-        let ein = AudioStreamBasicDescription(
+    /// Input and output format of the converter and the channel layout that AudioToolbox delivers
+    static func formats(rate: Double, channels: Int, eac3: Bool, frame: Int)
+        -> (one: AudioStreamBasicDescription, off: AudioStreamBasicDescription, layout: AudioChannelLayout?)? {
+        let one = AudioStreamBasicDescription(
             mSampleRate: rate, mFormatID: eac3 ? kAudioFormatEnhancedAC3 : kAudioFormatAC3, mFormatFlags: 0,
-            mBytesPerPacket: 0, mFramesPerPacket: UInt32(rahmen), mBytesPerFrame: 0,
-            mChannelsPerFrame: UInt32(kanaele), mBitsPerChannel: 0, mReserved: 0)
-        let aus = AudioStreamBasicDescription(
+            mBytesPerPacket: 0, mFramesPerPacket: UInt32(frame), mBytesPerFrame: 0,
+            mChannelsPerFrame: UInt32(channels), mBitsPerChannel: 0, mReserved: 0)
+        let off = AudioStreamBasicDescription(
             mSampleRate: rate, mFormatID: kAudioFormatLinearPCM, mFormatFlags: kAudioFormatFlagIsFloat | kAudioFormatFlagIsPacked,
-            mBytesPerPacket: UInt32(4 * kanaele), mFramesPerPacket: 1, mBytesPerFrame: UInt32(4 * kanaele),
-            mChannelsPerFrame: UInt32(kanaele), mBitsPerChannel: 32, mReserved: 0)
-        var e = ein, a = aus
+            mBytesPerPacket: UInt32(4 * channels), mFramesPerPacket: 1, mBytesPerFrame: UInt32(4 * channels),
+            mChannelsPerFrame: UInt32(channels), mBitsPerChannel: 32, mReserved: 0)
+        var e = one, a = off
         var conv: AudioConverterRef?
         guard AudioConverterNew(&e, &a, &conv) == noErr, let conv else { return nil }
         defer { AudioConverterDispose(conv) }
-        var groesse: UInt32 = 0
+        var size: UInt32 = 0
         var layout: AudioChannelLayout?
-        if AudioConverterGetPropertyInfo(conv, kAudioConverterOutputChannelLayout, &groesse, nil) == noErr,
-           groesse >= UInt32(MemoryLayout<AudioChannelLayout>.size) {
-            let roh = UnsafeMutableRawPointer.allocate(byteCount: Int(groesse), alignment: 8)
-            defer { roh.deallocate() }
-            if AudioConverterGetProperty(conv, kAudioConverterOutputChannelLayout, &groesse, roh) == noErr {
-                let l = roh.assumingMemoryBound(to: AudioChannelLayout.self).pointee
-                // Nur Tags ohne Kanalbeschreibungen lassen sich so kopieren
+        if AudioConverterGetPropertyInfo(conv, kAudioConverterOutputChannelLayout, &size, nil) == noErr,
+           size >= UInt32(MemoryLayout<AudioChannelLayout>.size) {
+            let raw = UnsafeMutableRawPointer.allocate(byteCount: Int(size), alignment: 8)
+            defer { raw.deallocate() }
+            if AudioConverterGetProperty(conv, kAudioConverterOutputChannelLayout, &size, raw) == noErr {
+                let l = raw.assumingMemoryBound(to: AudioChannelLayout.self).pointee
+                // Only tags without channel descriptions can be copied this way
                 if l.mNumberChannelDescriptions == 0 { layout = l }
             }
         }
-        return (ein, aus, layout)
+        return (one, off, layout)
     }
 }
 
-/// Paket fuer Paket durch einen AudioConverter; der Konverter bleibt ueber alle Pakete bestehen (Ueberlappung der
-/// MDCT-Fenster an den Rahmengrenzen), ein neuer Feeder (Spulen) baut einen neuen.
+/// Packet by packet through an AudioConverter; the converter persists across all packets (overlap of the
+/// MDCT windows at the frame boundaries), a new feeder (seeking) builds a new one.
 final class AC3PacketDecoder: AudioPacketDecoder {
     private var conv: AudioConverterRef?
-    private let kanaele: Int
-    private let rahmen: Int
-    private var rahmenGesamt = 0, fehler = 0, letzterFehler: OSStatus = 0
-    /// Eingabe fuer den Rueckruf: eigener Speicher, damit der Zeiger bis zum Ende des Konvertierens gilt
-    private var eingabe = UnsafeMutableRawPointer.allocate(byteCount: 4096, alignment: 16)
-    private var eingabeKapazitaet = 4096
-    private var eingabeLaenge = 0
-    private var beschreibung = AudioStreamPacketDescription()
-    private var eingabeGeliefert = false
+    private let channels: Int
+    private let frame: Int
+    private var totalFrames = 0, failure = 0, lastError: OSStatus = 0
+    /// Input for the callback: own memory, so that the pointer stays valid until the end of the conversion
+    private var input = UnsafeMutableRawPointer.allocate(byteCount: 4096, alignment: 16)
+    private var inputCapacity = 4096
+    private var inputLength = 0
+    private var description = AudioStreamPacketDescription()
+    private var inputDelivered = false
 
-    init?(ein: AudioStreamBasicDescription, aus: AudioStreamBasicDescription) {
-        var e = ein, a = aus
+    init?(one: AudioStreamBasicDescription, off: AudioStreamBasicDescription) {
+        var e = one, a = off
         guard AudioConverterNew(&e, &a, &conv) == noErr else { return nil }
-        kanaele = Int(aus.mChannelsPerFrame)
-        rahmen = Int(ein.mFramesPerPacket)
+        channels = Int(off.mChannelsPerFrame)
+        frame = Int(one.mFramesPerPacket)
     }
 
     deinit {
         if let conv { AudioConverterDispose(conv) }
-        eingabe.deallocate()
+        input.deallocate()
     }
 
-    var status: String { "AC-3 (AudioToolbox) \(rahmenGesamt) Rahmen" + (fehler > 0 ? ", \(fehler) Fehler (\(letzterFehler))" : "") }
+    var status: String { "AC-3 (AudioToolbox) \(totalFrames) frames" + (failure > 0 ? ", \(failure) errors (\(lastError))" : "") }
 
     func decode(_ frames: [Data]) -> Data {
         guard let conv else { return Data() }
-        var aus = Data()
+        var off = Data()
         for f in frames {
-            if f.count > eingabeKapazitaet {
-                eingabe.deallocate()
-                eingabeKapazitaet = f.count
-                eingabe = UnsafeMutableRawPointer.allocate(byteCount: f.count, alignment: 16)
+            if f.count > inputCapacity {
+                input.deallocate()
+                inputCapacity = f.count
+                input = UnsafeMutableRawPointer.allocate(byteCount: f.count, alignment: 16)
             }
-            f.copyBytes(to: eingabe.assumingMemoryBound(to: UInt8.self), count: f.count)
-            eingabeLaenge = f.count
-            eingabeGeliefert = false
-            beschreibung = AudioStreamPacketDescription(mStartOffset: 0, mVariableFramesInPacket: 0, mDataByteSize: UInt32(f.count))
-            // E-AC-3 kann kuerzere Rahmen haben: Platz fuer 1536, tatsaechliche Zahl aus dem Konverter
-            var anzahl = UInt32(max(rahmen, 1536))
-            var puffer = Data(count: Int(anzahl) * kanaele * 4)
-            let st: OSStatus = puffer.withUnsafeMutableBytes { roh in
-                var liste = AudioBufferList(mNumberBuffers: 1, mBuffers: AudioBuffer(
-                    mNumberChannels: UInt32(kanaele), mDataByteSize: UInt32(roh.count), mData: roh.baseAddress))
-                return AudioConverterFillComplexBuffer(conv, { _, ioAnzahl, ioDaten, ioBeschreibung, kontext in
-                    let d = Unmanaged<AC3PacketDecoder>.fromOpaque(kontext!).takeUnretainedValue()
-                    guard !d.eingabeGeliefert else { ioAnzahl.pointee = 0; return 1 } // "keine Daten mehr" fuer diesen Aufruf
-                    d.eingabeGeliefert = true
-                    ioAnzahl.pointee = 1
-                    ioDaten.pointee.mBuffers.mData = d.eingabe
-                    ioDaten.pointee.mBuffers.mDataByteSize = UInt32(d.eingabeLaenge)
-                    ioDaten.pointee.mBuffers.mNumberChannels = 0
-                    if let ioBeschreibung {
-                        withUnsafeMutablePointer(to: &d.beschreibung) { ioBeschreibung.pointee = $0 }
+            f.copyBytes(to: input.assumingMemoryBound(to: UInt8.self), count: f.count)
+            inputLength = f.count
+            inputDelivered = false
+            description = AudioStreamPacketDescription(mStartOffset: 0, mVariableFramesInPacket: 0, mDataByteSize: UInt32(f.count))
+            // E-AC-3 can have shorter frames: room for 1536, actual count from the converter
+            var count = UInt32(max(frame, 1536))
+            var buffer = Data(count: Int(count) * channels * 4)
+            let st: OSStatus = buffer.withUnsafeMutableBytes { raw in
+                var list = AudioBufferList(mNumberBuffers: 1, mBuffers: AudioBuffer(
+                    mNumberChannels: UInt32(channels), mDataByteSize: UInt32(raw.count), mData: raw.baseAddress))
+                return AudioConverterFillComplexBuffer(conv, { _, ioCount, ioData, ioDescription, context in
+                    let d = Unmanaged<AC3PacketDecoder>.fromOpaque(context!).takeUnretainedValue()
+                    guard !d.inputDelivered else { ioCount.pointee = 0; return 1 } // "no more data" for this call
+                    d.inputDelivered = true
+                    ioCount.pointee = 1
+                    ioData.pointee.mBuffers.mData = d.input
+                    ioData.pointee.mBuffers.mDataByteSize = UInt32(d.inputLength)
+                    ioData.pointee.mBuffers.mNumberChannels = 0
+                    if let ioDescription {
+                        withUnsafeMutablePointer(to: &d.description) { ioDescription.pointee = $0 }
                     }
                     return noErr
-                }, Unmanaged.passUnretained(self).toOpaque(), &anzahl, &liste, nil)
+                }, Unmanaged.passUnretained(self).toOpaque(), &count, &list, nil)
             }
-            if st != noErr && st != 1 || anzahl == 0 {
-                fehler += 1; letzterFehler = st
+            if st != noErr && st != 1 || count == 0 {
+                failure += 1; lastError = st
                 continue
             }
-            rahmenGesamt += 1
-            aus.append(puffer.prefix(Int(anzahl) * kanaele * 4))
+            totalFrames += 1
+            off.append(buffer.prefix(Int(count) * channels * 4))
         }
-        return aus
+        return off
     }
 }

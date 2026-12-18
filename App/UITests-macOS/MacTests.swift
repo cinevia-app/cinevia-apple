@@ -1,13 +1,13 @@
 import XCTest
 
-/// Mac mit Tastatur und Maus gegen einen echten Server: Erststart, Seitenleiste, Pfeile/Return/Esc in der Mediathek.
-/// Adresse und Token aus der Umgebung des Testlaufs (`TEST_RUNNER_<NAME>`):
+/// Mac with keyboard and mouse against a real server: first launch, sidebar, arrows/Return/Esc in the library.
+/// Address and token from the test run's environment (`TEST_RUNNER_<NAME>`):
 ///
-///     TEST_RUNNER_FILMHORT_SERVER=https://pi:48443 TEST_RUNNER_FILMHORT_PIN=<spki> TEST_RUNNER_FILMHORT_TOKEN=<lesen> \
+///     TEST_RUNNER_CINEVIA_SERVER=https://pi:48443 TEST_RUNNER_CINEVIA_PIN=<spki> TEST_RUNNER_CINEVIA_TOKEN=<lesen> \
 ///       xcodebuild test -project Cinevia.xcodeproj -scheme Cinevia-macOS -destination 'platform=macOS'
 ///
-/// Die Tastaturauswahl zeigt die Kachel als `isSelected` (Trait der Kachel). Der Erststart schickt eine
-/// Kopplungsanfrage an den Server (verfaellt dort nach 5 Minuten), gekoppelt wird nicht.
+/// The keyboard selection shows the tile as `isSelected` (trait of the tile). The first launch sends a pairing
+/// request to the server (expires there after 5 minutes), no pairing is done.
 @MainActor
 final class MacTests: XCTestCase {
     var env: [String: String] { ProcessInfo.processInfo.environment }
@@ -20,14 +20,14 @@ final class MacTests: XCTestCase {
         XCUIApplication().terminate()
     }
 
-    func starte() throws -> XCUIApplication {
-        guard let server = env["FILMHORT_SERVER"], let token = env["FILMHORT_TOKEN"] else {
-            throw XCTSkip("FILMHORT_SERVER und FILMHORT_TOKEN fehlen (TEST_RUNNER_…)")
+    func start() throws -> XCUIApplication {
+        guard let server = env["CINEVIA_SERVER"], let token = env["CINEVIA_TOKEN"] else {
+            throw XCTSkip("CINEVIA_SERVER and CINEVIA_TOKEN missing (TEST_RUNNER_…)")
         }
         let app = XCUIApplication()
-        // -steuerung-port/-token: Steuerung nur im Speicher, sonst fragt der Schluesselbund nach einem Neubau nach
-        app.launchArguments = ["-app.startseite", "bibliothek", "-server", server, "-server-token", token, "-steuerung-port", "47871", "-steuerung-token", "uitest"]
-            + (env["FILMHORT_PIN"].map { ["-server-pin", $0] } ?? [])
+        // -control-port/-token: control API only in memory, otherwise the keychain asks again after a rebuild
+        app.launchArguments = ["-app.home", "library", "-server", server, "-server-token", token, "-control-port", "47871", "-control-token", "uitest"]
+            + (env["CINEVIA_PIN"].map { ["-server-pin", $0] } ?? [])
         app.launch()
         app.activate()
         return app
@@ -37,108 +37,108 @@ final class MacTests: XCTestCase {
         app.descendants(matching: .any).matching(identifier: id).firstMatch
     }
 
-    /// Kennung der ausgewaehlten Kachel ("" wenn keine)
-    func auswahl(_ app: XCUIApplication) -> String {
+    /// Identifier of the selected tile ("" if none)
+    func selection(_ app: XCUIApplication) -> String {
         let e = app.descendants(matching: .any)
-            .matching(NSPredicate(format: "isSelected == true AND (identifier BEGINSWITH 'titel:' OR identifier BEGINSWITH 'serie:' OR identifier BEGINSWITH 'weiterschauen:')"))
+            .matching(NSPredicate(format: "isSelected == true AND (identifier BEGINSWITH 'title:' OR identifier BEGINSWITH 'series:' OR identifier BEGINSWITH 'continue_watching:')"))
             .firstMatch
         return e.exists ? e.identifier : ""
     }
 
     @discardableResult
-    func taste(_ app: XCUIApplication, _ k: XCUIKeyboardKey, _ name: String) -> String {
+    func key(_ app: XCUIApplication, _ k: XCUIKeyboardKey, _ name: String) -> String {
         app.typeKey(k, modifierFlags: [])
         Thread.sleep(forTimeInterval: 0.4)
-        let a = auswahl(app)
-        print("TASTE \(name): \(a)")
+        let a = selection(app)
+        print("KEY \(name): \(a)")
         return a
     }
 
-    /// Mediathek: erste Pfeiltaste waehlt die erste Kachel, rechts, runter ins Raster, Return oeffnet, Esc zurueck,
-    /// Esc in der Mediathek hebt die Auswahl auf.
-    func testTastaturInDerMediathek() throws {
-        let app = try starte()
-        XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'serie:'")).firstMatch
-            .waitForExistence(timeout: 40), "Mediathek mit Serien")
+    /// Library: the first arrow key selects the first tile, right, down into the grid, Return opens, Esc goes back,
+    /// Esc in the library clears the selection.
+    func testKeyboardInLibrary() throws {
+        let app = try start()
+        XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'series:'")).firstMatch
+            .waitForExistence(timeout: 40), "Library with series")
         Thread.sleep(forTimeInterval: 2)
-        // Tastaturfokus in die Mediathek: einmal auf eine freie Stelle der Ueberschrift klicken
-        // Die Rollflaeche der Mediathek ist die, in der die erste Kachel liegt (die erste ueberhaupt ist die Seitenleiste,
-        // Befund 10.11.: Seitenleiste x 45 bis 255, Mediathek 255 bis 1325; Genre-Leiste und Weiterschauen rollen quer)
-        let kachel = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'serie:' OR identifier BEGINSWITH 'titel:'")).firstMatch
-        let mitte = CGPoint(x: kachel.frame.midX, y: kachel.frame.midY)
-        let raster = try XCTUnwrap(app.scrollViews.allElementsBoundByIndex.filter { $0.frame.contains(mitte) }
-            .max { $0.frame.width * $0.frame.height < $1.frame.width * $1.frame.height }, "Rollflaeche der Mediathek")
-        print("TASTE Raster \(raster.frame), erste Kachel \(kachel.identifier) \(kachel.frame)")
+        // Keyboard focus into the library: click once on an empty spot of the heading
+        // The library's scroll view is the one containing the first tile (the very first one is the sidebar,
+        // finding 10.11.: sidebar x 45 to 255, library 255 to 1325; genre bar and Continue Watching scroll horizontally)
+        let tile = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'series:' OR identifier BEGINSWITH 'title:'")).firstMatch
+        let middle = CGPoint(x: tile.frame.midX, y: tile.frame.midY)
+        let raster = try XCTUnwrap(app.scrollViews.allElementsBoundByIndex.filter { $0.frame.contains(middle) }
+            .max { $0.frame.width * $0.frame.height < $1.frame.width * $1.frame.height }, "Library scroll view")
+        print("KEY grid \(raster.frame), first tile \(tile.identifier) \(tile.frame)")
         raster.coordinate(withNormalizedOffset: CGVector(dx: 0.98, dy: 0.02)).click()
-        let erste = taste(app, .rightArrow, "rechts")
-        XCTAssertFalse(erste.isEmpty, "erste Pfeiltaste waehlt eine Kachel")
-        let zweite = taste(app, .rightArrow, "rechts")
-        XCTAssertNotEqual(zweite, erste, "rechts waehlt die naechste")
-        XCTAssertEqual(taste(app, .leftArrow, "links"), erste, "links zurueck")
-        let unten = taste(app, .downArrow, "runter")
-        XCTAssertNotEqual(unten, erste, "runter waehlt eine andere Kachel")
-        XCTAssertEqual(taste(app, .upArrow, "hoch"), erste, "hoch zurueck auf dieselbe Spalte")
-        taste(app, .downArrow, "runter")
-        // Return oeffnet
+        let first = key(app, .rightArrow, "right")
+        XCTAssertFalse(first.isEmpty, "first arrow key selects a tile")
+        let second = key(app, .rightArrow, "right")
+        XCTAssertNotEqual(second, first, "right selects the next one")
+        XCTAssertEqual(key(app, .leftArrow, "left"), first, "left goes back")
+        let down = key(app, .downArrow, "down")
+        XCTAssertNotEqual(down, first, "down selects another tile")
+        XCTAssertEqual(key(app, .upArrow, "up"), first, "up back to the same column")
+        key(app, .downArrow, "down")
+        // Return opens
         app.typeKey(.return, modifierFlags: [])
         let detail = app.descendants(matching: .any)
-            .matching(NSPredicate(format: "identifier BEGINSWITH 'abspielen:' OR identifier BEGINSWITH 'folge:' OR identifier BEGINSWITH 'weiter:'")).firstMatch
-        XCTAssertTrue(detail.waitForExistence(timeout: 15), "Return oeffnet \(unten)")
-        print("RETURN oeffnet \(unten): \(detail.identifier)")
-        // Esc zurueck
+            .matching(NSPredicate(format: "identifier BEGINSWITH 'play:' OR identifier BEGINSWITH 'episode:' OR identifier BEGINSWITH 'next:'")).firstMatch
+        XCTAssertTrue(detail.waitForExistence(timeout: 15), "Return opens \(down)")
+        print("RETURN opens \(down): \(detail.identifier)")
+        // Esc back
         app.typeKey(.escape, modifierFlags: [])
-        XCTAssertTrue(element(app, unten).waitForExistence(timeout: 5), "Esc zurueck in die Mediathek")
+        XCTAssertTrue(element(app, down).waitForExistence(timeout: 5), "Esc back to the library")
         Thread.sleep(forTimeInterval: 0.5)
-        XCTAssertFalse(detail.exists, "Detailseite zu")
-        XCTAssertEqual(auswahl(app), unten, "Auswahl bleibt nach dem Zurueck")
+        XCTAssertFalse(detail.exists, "Detail page closed")
+        XCTAssertEqual(selection(app), down, "Selection stays after going back")
         app.typeKey(.escape, modifierFlags: [])
         Thread.sleep(forTimeInterval: 0.4)
-        XCTAssertEqual(auswahl(app), "", "Esc in der Mediathek hebt die Auswahl auf")
+        XCTAssertEqual(selection(app), "", "Esc in the library clears the selection")
     }
 
-    /// Seitenleiste: Serien zeigt nur Serien, Filme keine, "Adresse & Dateien" das Adressfeld, Alle wieder alles.
-    func testSeitenleiste() throws {
-        let app = try starte()
-        XCTAssertTrue(element(app, "serie:ser-4087").waitForExistence(timeout: 40))
-        let leiste = app.outlines.firstMatch
-        XCTAssertTrue(leiste.exists, "Seitenleiste")
-        eintrag(leiste, "leiste:serien").click()
-        XCTAssertTrue(element(app, "serie:ser-4087").waitForExistence(timeout: 5))
+    /// Sidebar: Series shows only series, Movies none, "Address & Files" the address field, All everything again.
+    func testSidebar() throws {
+        let app = try start()
+        XCTAssertTrue(element(app, "series:ser-4087").waitForExistence(timeout: 40))
+        let bar = app.outlines.firstMatch
+        XCTAssertTrue(bar.exists, "Sidebar")
+        item(bar, "bar:series").click()
+        XCTAssertTrue(element(app, "series:ser-4087").waitForExistence(timeout: 5))
         Thread.sleep(forTimeInterval: 1)
-        let filme = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'titel:'")).count
-        print("SEITENLEISTE Serien: \(filme) Einzeltitel")
-        XCTAssertEqual(filme, 0, "Serien ohne Filme")
-        eintrag(leiste, "leiste:filme").click()
+        let movies = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'title:'")).count
+        print("SIDEBAR series: \(movies) single titles")
+        XCTAssertEqual(movies, 0, "Series without movies")
+        item(bar, "bar:movies").click()
         Thread.sleep(forTimeInterval: 1)
-        XCTAssertFalse(element(app, "serie:ser-4087").exists, "Filme ohne Serien")
-        XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'titel:'")).firstMatch.exists)
-        eintrag(leiste, "leiste:auswahl").click()
-        XCTAssertTrue(element(app, "adresse").waitForExistence(timeout: 5), "Adressfeld")
-        eintrag(leiste, "leiste:alle").click()
-        XCTAssertTrue(element(app, "serie:ser-4087").waitForExistence(timeout: 5), "wieder alles")
+        XCTAssertFalse(element(app, "series:ser-4087").exists, "Movies without series")
+        XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'title:'")).firstMatch.exists)
+        item(bar, "bar:selection").click()
+        XCTAssertTrue(element(app, "address").waitForExistence(timeout: 5), "Address field")
+        item(bar, "bar:all").click()
+        XCTAssertTrue(element(app, "series:ser-4087").waitForExistence(timeout: 5), "everything again")
     }
 
-    /// Eintrag der Seitenleiste ueber seine Kennung (nicht ueber den Text: der haengt an der Sprache)
-    private func eintrag(_ leiste: XCUIElement, _ id: String) -> XCUIElement {
-        leiste.descendants(matching: .any).matching(identifier: id).firstMatch
+    /// Sidebar entry by its identifier (not by its text: that depends on the language)
+    private func item(_ bar: XCUIElement, _ id: String) -> XCUIElement {
+        bar.descendants(matching: .any).matching(identifier: id).firstMatch
     }
 
-    /// Erststart ohne Kopplung: Server finden, Adresse mit der Tastatur, Return verbindet, Codefeld mit Restzeit.
-    func testErststartOhneKopplung() throws {
-        guard let server = env["FILMHORT_SERVER"] else { throw XCTSkip("FILMHORT_SERVER fehlt") }
+    /// First launch without pairing: find server, address via keyboard, Return connects, code field with remaining time.
+    func testFirstLaunchWithoutPairing() throws {
+        guard let server = env["CINEVIA_SERVER"] else { throw XCTSkip("CINEVIA_SERVER missing") }
         let app = XCUIApplication()
-        app.launchArguments = ["-ohne-server", "-steuerung-port", "47872", "-steuerung-token", "uitest"]
+        app.launchArguments = ["-without-server", "-control-port", "47872", "-control-token", "uitest"]
         app.launch()
         app.activate()
-        let adresse = app.textFields["server_adresse"]
-        XCTAssertTrue(adresse.waitForExistence(timeout: 15), "Erststart zeigt Server finden")
-        XCTAssertTrue(eintrag(app.outlines.firstMatch, "leiste:auswahl").exists, "Seitenleiste")
-        adresse.click()
-        adresse.typeText(server + "\r")
+        let address = app.textFields["server_address"]
+        XCTAssertTrue(address.waitForExistence(timeout: 15), "First launch shows find server")
+        XCTAssertTrue(item(app.outlines.firstMatch, "bar:selection").exists, "Sidebar")
+        address.click()
+        address.typeText(server + "\r")
         let code = app.textFields["code"]
-        XCTAssertTrue(code.waitForExistence(timeout: 20), "Codefeld nach dem Verbinden")
+        XCTAssertTrue(code.waitForExistence(timeout: 20), "Code field after connecting")
         let rest = app.staticTexts["code_rest"]
-        XCTAssertTrue(rest.waitForExistence(timeout: 3), "Restzeit")
-        print("ERSTSTART Mac: Codefeld, \(rest.label.isEmpty ? (rest.value as? String ?? "") : rest.label)")
+        XCTAssertTrue(rest.waitForExistence(timeout: 3), "Remaining time")
+        print("FIRSTLAUNCH Mac: code field, \(rest.label.isEmpty ? (rest.value as? String ?? "") : rest.label)")
     }
 }

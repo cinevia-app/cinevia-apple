@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Cinevia Cockpit</title>
+<link rel="stylesheet" href="cockpit.css">
+</head>
+<body>
+<header>
+  <strong>Cockpit</strong>
+  <span id="device">connecting …</span>
+  <span id="path"></span>
+  <span id="connection" role="status" hidden></span>
+  <span id="message" role="status"></span>
+</header>
+
+<section id="signin" hidden>
+  <h2>Access</h2>
+  <p>This page comes from the app (test mode). The token stays only in this tab (sessionStorage).</p>
+  <p><label>Token <input id="token" type="password" autocomplete="off" spellcheck="false"></label>
+     <button id="use_token">Connect</button></p>
+  <p>Or pair: <button id="pair">Request pairing</button>
+     <label>PIN from the screen <input id="pin" inputmode="numeric" maxlength="6" size="6" autocomplete="off"></label>
+     <button id="send_pin" disabled>Confirm</button></p>
+  <p id="signin_message"></p>
+</section>
+
+<main id="main" hidden>
+  <section id="left">
+    <div id="imagebar">
+      <label>Rate <select id="rate">
+        <option value="auto" selected>automatic (menus 2/s, video 1/s)</option>
+        <option value="0">only after commands</option>
+        <option value="0.5">every 2 s</option><option value="1">1/s</option><option value="2">2/s</option>
+        <option value="5">5/s</option><option value="99">as fast as possible</option></select></label>
+      <label>Width <select id="width"><option>480</option><option selected>960</option><option>1280</option><option value="0">full</option></select></label>
+      <label>Format <select id="format"><option value="auto" selected>automatic</option><option value="png">PNG</option><option value="jpeg">JPEG</option></select></label>
+      <button id="pause_image" aria-pressed="false">Pause image</button>
+      <button id="one_image">One image</button>
+      <button id="system_image" hidden>System image</button>
+      <span id="imagestats"></span>
+    </div>
+    <div id="stage" tabindex="0" aria-label="Image of the app; arrows move the focus, Enter activates">
+      <img id="image" alt="Image of the app">
+      <div id="focusframe" hidden></div>
+      <div id="pointer" hidden></div>
+    </div>
+    <p id="imagehint"></p>
+    <div id="keys">
+      <button data-view='{"screen":"back"}' title="Esc">Back</button>
+      <button data-focus="left" title="Left arrow">←</button>
+      <button data-focus="up" title="Up arrow">↑</button>
+      <button data-focus="down" title="Down arrow">↓</button>
+      <button data-focus="right" title="Right arrow">→</button>
+      <button id="ok" title="Enter">OK</button>
+      <span class="spacer"></span>
+      <button id="pause" title="Space">Pause/Resume</button>
+      <button data-relative="-60">−60 s</button>
+      <button data-relative="-10" title="J">−10 s</button>
+      <button data-relative="10" title="L">+10 s</button>
+      <button data-relative="60">+60 s</button>
+      <span class="spacer"></span>
+      <button data-view='{"screen":"library"}'>Library</button>
+      <button data-view='{"screen":"settings"}'>Settings</button>
+      <button id="hud">HUD</button>
+      <button id="export">Export diagnostics</button>
+    </div>
+    <div id="remote" hidden>
+      <span>Remote (pyatv):</span>
+      <button data-pyatv="left">◀</button><button data-pyatv="up">▲</button><button data-pyatv="down">▼</button>
+      <button data-pyatv="right">▶</button><button data-pyatv="select">Select</button><button data-pyatv="menu">Menu</button>
+      <button data-pyatv="home">Home</button><button data-pyatv="play_pause">Play/Pause</button>
+      <label><input type="checkbox" id="pyatv_keys"> Send the keyboard's arrows, Enter and Esc as real keys</label>
+    </div>
+    <div id="bottom">
+      <div><h2>State</h2><dl id="state"></dl></div>
+      <div><h2>HUD numbers</h2><dl id="hudstats"></dl></div>
+      <div id="logbox"><h2>Log <label><input type="checkbox" id="log_all"> also the cockpit's own requests</label></h2>
+        <ol id="log"></ol></div>
+    </div>
+  </section>
+  <aside id="right">
+    <h2><span id="screen"></span> <span id="title"></span></h2>
+    <p id="viewhint"></p>
+    <p><input id="filter" type="search" placeholder="Filter elements" aria-label="Filter elements">
+       <span class="small">Click = activate, Alt-click = focus</span></p>
+    <ul id="elements"></ul>
+  </aside>
+</main>
+<script src="cockpit.js"></script>
+</body>
+</html>

@@ -1,32 +1,32 @@
 import Foundation
 import os
 
-/// Einstellungen der E/A, fuer Messungen umschaltbar (engine-probe: ENGINE_VORAUSLESEN=0).
+/// I/O settings, switchable for measurements (engine-probe: ENGINE_READ_AHEAD=0).
 public enum IOSettings {
-    /// Wie viele Bloecke hinter dem zuletzt gelesenen per HTTP schon angefordert werden. Gilt auch fuer schon offene
-    /// Leser ab dem naechsten Block (die Engine hebt es an, wenn der Server unter Last steht, `PlaybackEngine.serverLast`).
+    /// How many blocks beyond the last one read are already requested via HTTP. Also applies to readers already open
+    /// from the next block on (the engine raises it when the server is under load, `PlaybackEngine.serverLast`).
     nonisolated(unsafe) public static var httpReadAheadBlocks = 2
 }
 
-/// Prozessweite Zaehler der Blockleser (Diagnose, Messung des Vorauslesens).
+/// Process-wide counters of the block readers (diagnostics, measuring the read-ahead).
 public final class IOMeter: @unchecked Sendable {
     public static let shared = IOMeter()
     private let lock = NSLock()
     private var _wait: UInt64 = 0, _waits = 0, _started = 0, _used = 0, _cancelled = 0
-    /// Wartezeiten der letzten Minute (Zeitpunkt, Dauer in ns), fuer `waitsLastMinute`/`waitMsLastMinute`
+    /// Wait times of the last minute (point in time, duration in ns), for `waitsLastMinute`/`waitMsLastMinute`
     private var recent: [(at: UInt64, ns: UInt64)] = []
 
     public struct Snapshot: Sendable, Codable {
-        /// Zeit, die Leser auf Daten der Quelle gewartet haben (ms), und wie oft
+        /// Time readers spent waiting for data from the source (ms), and how often
         public var waitMs: Double
         public var waits: Int
         public var prefetchStarted: Int
         public var prefetchUsed: Int
         public var prefetchCancelled: Int
-        /// Dasselbe fuer die letzten 60 s (Netz-Wartezeiten je Minute, Lauf AG); nur Wartezeiten ueber 1 ms zaehlen
+        /// The same for the last 60 s (network wait times per minute, run AG); only waits over 1 ms count
         public var waitsLastMinute = 0
         public var waitMsLastMinute = 0.0
-        /// Laengste Wartezeit der letzten Minute (ms)
+        /// Longest wait of the last minute (ms)
         public var longestWaitMsLastMinute = 0.0
     }
 
@@ -40,12 +40,12 @@ public final class IOMeter: @unchecked Sendable {
         }
     }
 
-    /// Wartezeiten der letzten Minute ab `abMs` (Zeitpunkt in Sekunden seit Systemstart wie `CACurrentMediaTime`, Dauer
-    /// in ms), fuer das Ruckel-Protokoll der App: faellt ein Aussetzer auf ein Warten aufs Netz?
-    public func recentWaits(abMs: Double = 20) -> [(at: Double, ms: Double)] {
+    /// Wait times of the last minute from `fromMs` (point in time in seconds since system start like `CACurrentMediaTime`,
+    /// duration in ms), for the app's stutter log: does a dropout coincide with waiting for the network?
+    public func recentWaits(fromMs: Double = 20) -> [(at: Double, ms: Double)] {
         lock.withLock {
             prune(DispatchTime.now().uptimeNanoseconds)
-            return recent.filter { Double($0.ns) / 1e6 >= abMs }.map { (Double($0.at) / 1e9, Double($0.ns) / 1e6) }
+            return recent.filter { Double($0.ns) / 1e6 >= fromMs }.map { (Double($0.at) / 1e9, Double($0.ns) / 1e6) }
         }
     }
 
@@ -53,40 +53,40 @@ public final class IOMeter: @unchecked Sendable {
     func waited(_ ns: UInt64) {
         lock.withLock {
             _wait += ns; _waits += 1
-            // Treffer im Zwischenspeicher kosten Mikrosekunden und sind kein Warten aufs Netz
+            // Cache hits cost microseconds and are no waiting for the network
             guard ns >= 1_000_000 else { return }
             let now = DispatchTime.now().uptimeNanoseconds
             recent.append((now, ns))
             if recent.count > 256 { prune(now) }
         }
     }
-    /// Unter lock
+    /// Under lock
     private func prune(_ now: UInt64) {
-        let grenze = now > 60_000_000_000 ? now - 60_000_000_000 : 0
-        if let i = recent.firstIndex(where: { $0.at >= grenze }) { recent.removeFirst(i) } else { recent.removeAll() }
+        let limit = now > 60_000_000_000 ? now - 60_000_000_000 : 0
+        if let i = recent.firstIndex(where: { $0.at >= limit }) { recent.removeFirst(i) } else { recent.removeAll() }
     }
     func started() { lock.withLock { _started += 1 } }
     func used() { lock.withLock { _used += 1 } }
     func cancelled(_ n: Int) { lock.withLock { _cancelled += n } }
 }
 
-/// Blockweiser Zwischenspeicher vor einer `ByteSource`.
-/// Der Demuxer liest viele kleine Kopfbereiche; ueber HTTP waere jeder davon eine eigene Anfrage.
-/// Hier wird in festen Bloecken (Standard 1 MiB lokal, 4 MiB HTTP) gelesen und eine kleine
-/// LRU-Liste gehalten. Nicht threadsicher: gehoert genau einem Demuxer (Actor).
+/// Block-wise cache in front of a `ByteSource`.
+/// The demuxer reads many small header ranges; over HTTP each of them would be a request of its own.
+/// Here reads happen in fixed blocks (default 1 MiB local, 4 MiB HTTP) and a small
+/// LRU list is kept. Not thread-safe: belongs to exactly one demuxer (actor).
 ///
-/// Vorauslesen (HTTP): bei fortlaufendem Lesen werden die naechsten `readAhead` Bloecke im Hintergrund
-/// angefordert, und zwar nacheinander (jede Anfrage startet erst, wenn die vorige fertig ist): parallel
-/// teilten sie sich die Leitung, und der als naechstes gebrauchte Block kaeme spaeter als ohne Vorauslesen.
-/// Wer einen Block braucht, der schon unterwegs ist, wartet auf diese Anfrage statt eine zweite zu stellen.
-/// Nach einem Sprung werden Anfragen weit ausserhalb des neuen Fensters abgebrochen.
-/// So laufen Uebertragung und Demuxen nebeneinander, und die Leitung steht nicht still, waehrend die
-/// Warteschlangen vor den Renderern voll sind.
+/// Read-ahead (HTTP): with sequential reading the next `readAhead` blocks are requested in the background,
+/// one after another (each request starts only when the previous one is done): in parallel
+/// they would share the line, and the block needed next would arrive later than without read-ahead.
+/// Whoever needs a block that is already on its way waits for that request instead of making a second one.
+/// After a jump, requests far outside the new window are cancelled.
+/// That way transfer and demuxing run side by side, and the pipeline keeps moving while the
+/// queues in front of the renderers are full.
 final class BufferedReader {
     let source: any ByteSource
     let blockSize: Int
     let maxBlocks: Int
-    /// Fest vorgegeben (Tests) oder nil: dann `IOSettings.httpReadAheadBlocks` bei HTTP, lokal 0
+    /// Fixed (tests) or nil: then `IOSettings.httpReadAheadBlocks` for HTTP, 0 locally
     private let fixedReadAhead: Int?
     var readAhead: Int {
         max(0, min(fixedReadAhead ?? (source.isRemote ? IOSettings.httpReadAheadBlocks : 0), maxBlocks / 2))
@@ -94,11 +94,11 @@ final class BufferedReader {
     private var blocks: [Int64: Data] = [:]
     private var order: [Int64] = []
     private var inFlight: [Int64: Task<Data, Error>] = [:]
-    /// Angekommene, noch nicht abgeholte Bloecke unter `inFlight` (Netzpuffer der Messwerte); von den Lese-Tasks gesetzt
-    private let angekommen = OSAllocatedUnfairLock(initialState: Set<Int64>())
+    /// Arrived blocks under `inFlight` not yet picked up (network buffer of the metrics); set by the read tasks
+    private let arrived = OSAllocatedUnfairLock(initialState: Set<Int64>())
     private var lastIndex: Int64?
     private(set) var length: Int64?
-    /// Statistik fuer Diagnose
+    /// Statistics for diagnostics
     private(set) var sourceReads = 0
     private(set) var sourceBytes: Int64 = 0
 
@@ -115,7 +115,7 @@ final class BufferedReader {
         for t in inFlight.values { t.cancel() }
     }
 
-    /// Liest genau `count` Bytes oder weniger am Ende der Quelle.
+    /// Reads exactly `count` bytes, or fewer at the end of the source.
     nonisolated(nonsending) func read(at offset: Int64, count: Int) async throws -> [UInt8] {
         guard count > 0 else { return [] }
         if let length, offset >= length { return [] }
@@ -127,25 +127,25 @@ final class BufferedReader {
             let index = pos / Int64(blockSize)
             let block = try await block(index)
             let inBlock = Int(pos - index * Int64(blockSize))
-            if inBlock >= block.count { break } // Ende der Quelle
+            if inBlock >= block.count { break } // end of the source
             let take = min(block.count - inBlock, Int(end - pos))
             block.withUnsafeBytes { raw in
                 let p = raw.bindMemory(to: UInt8.self)
                 out.append(contentsOf: p[inBlock..<(inBlock + take)])
             }
             pos += Int64(take)
-            if block.count < blockSize { break } // letzter Block
+            if block.count < blockSize { break } // last block
         }
         return out
     }
 
-    /// Grosse Nutzdaten (Videobilder) direkt als Data, ohne Umweg ueber [UInt8], wenn sie Bloecke ueberspannen.
+    /// Large payloads (video frames) directly as Data, without a detour via [UInt8], when they span blocks.
     nonisolated(nonsending) func readData(at offset: Int64, count: Int) async throws -> Data {
         let bytes = try await read(at: offset, count: count)
         return Data(bytes)
     }
 
-    /// Bloecke hinter `offset` verwerfen ist nicht noetig; nach einem Sprung genuegt die LRU.
+    /// Discarding blocks beyond `offset` is not necessary; after a jump the LRU is enough.
     nonisolated(nonsending) private func block(_ index: Int64) async throws -> Data {
         if let b = blocks[index] {
             if order.last != index, let i = order.firstIndex(of: index) {
@@ -153,7 +153,7 @@ final class BufferedReader {
                 order.append(index)
             }
             prefetch(after: index)
-            vorratMelden()
+            reportReserve()
             return b
         }
         let task: Task<Data, Error>
@@ -172,25 +172,25 @@ final class BufferedReader {
             inFlight[index] = nil
             throw error
         }
-        let gewartet = DispatchTime.now().uptimeNanoseconds - begin
-        IOMeter.shared.waited(gewartet)
-        if source.isRemote { WiedergabeZaehler.geteilt.leseWarten(gewartet) }
+        let waited = DispatchTime.now().uptimeNanoseconds - begin
+        IOMeter.shared.waited(waited)
+        if source.isRemote { PlaybackCounter.shared.addReadWait(waited) }
         inFlight[index] = nil
         store(index, data)
-        vorratMelden()
+        reportReserve()
         return data
     }
 
-    /// `after`: erst anfragen, wenn diese Anfrage fertig ist (Vorauslesen nacheinander)
+    /// `after`: only request once this request is done (read-ahead one after another)
     private func start(_ index: Int64, after previous: Task<Data, Error>?) -> Task<Data, Error> {
         let source = self.source
         let offset = index * Int64(blockSize), count = blockSize
-        let angekommen = self.angekommen
+        let arrived = self.arrived
         let t = Task {
             _ = try? await previous?.value
             try Task.checkCancellation()
             let d = try await source.read(at: offset, count: count)
-            angekommen.withLock { _ = $0.insert(index) }
+            arrived.withLock { _ = $0.insert(index) }
             return d
         }
         inFlight[index] = t
@@ -208,28 +208,28 @@ final class BufferedReader {
         }
     }
 
-    /// Netzpuffer fuer die Messwerte der Wiedergabe: gelesene Bloecke hinter dem zuletzt gelesenen und unterwegs (nur HTTP)
-    private func vorratMelden() {
+    /// Network buffer for the playback metrics: blocks read beyond the last one read and in flight (HTTP only)
+    private func reportReserve() {
         guard source.isRemote, let l = lastIndex else { return }
-        let offen = Set(inFlight.keys)
-        let fertig = angekommen.withLock { a in
-            a.formIntersection(offen)   // abgeholte und abgebrochene vergessen
+        let open = Set(inFlight.keys)
+        let done = arrived.withLock { a in
+            a.formIntersection(open)   // forget picked-up and cancelled ones
             return a
         }
-        let voraus = inFlight.keys.filter { $0 > l }
-        let gelesen = blocks.reduce(Int64(0)) { $0 + ($1.key > l ? Int64($1.value.count) : 0) }
-            + Int64(voraus.filter { fertig.contains($0) }.count) * Int64(blockSize)
-        let unterwegs = Int64(voraus.filter { !fertig.contains($0) }.count) * Int64(blockSize)
-        WiedergabeZaehler.geteilt.vorrat(gelesen, unterwegs: unterwegs)
+        let ahead = inFlight.keys.filter { $0 > l }
+        let read = blocks.reduce(Int64(0)) { $0 + ($1.key > l ? Int64($1.value.count) : 0) }
+            + Int64(ahead.filter { done.contains($0) }.count) * Int64(blockSize)
+        let inFlight = Int64(ahead.filter { !done.contains($0) }.count) * Int64(blockSize)
+        PlaybackCounter.shared.burst(read, inFlight: inFlight)
     }
 
-    /// Fenster [index+1, index+readAhead] anfordern. Anfragen weit ausserhalb abbrechen (Sprung); kleine
-    /// Rueckgriffe (Element ueber eine Blockgrenze) lassen das laufende Vorauslesen stehen.
+    /// Request the window [index+1, index+readAhead]. Cancel requests far outside (jump); small
+    /// look-backs (element across a block boundary) leave the running read-ahead alone.
     private func prefetch(after index: Int64) {
         let readAhead = self.readAhead
         guard readAhead > 0 else { return }
-        // Nur bei fortlaufendem Lesen (gleicher oder naechster Block); Spruenge beim Oeffnen
-        // (Kopf, Cues am Dateiende, zurueck) sollen keine Bloecke anfordern, die dann verworfen werden.
+        // Only with sequential reading (same or next block); jumps while opening
+        // (header, cues at the end of the file, back) should not request blocks that are then discarded.
         let sequential = lastIndex.map { index == $0 || index == $0 + 1 } ?? false
         lastIndex = index
         let window = (index - 1)...(index + Int64(readAhead) * 2 + 1)

@@ -11,29 +11,29 @@ public enum EBMLError: Error, CustomStringConvertible, Sendable {
 
     public var description: String {
         switch self {
-        case let .invalidVint(o): "Ungueltige EBML-Zahl bei Byte \(o)"
-        case let .unexpectedEnd(o): "Datei endet unerwartet bei Byte \(o)"
-        case .notEBML: "Keine EBML-Datei"
-        case let .unsupportedDocType(t): "DocType \(t) wird nicht unterstuetzt"
-        case let .elementTooLarge(id, size): "Element 0x\(String(id, radix: 16)) zu gross (\(size) Byte)"
-        case let .invalidBlock(s): "Ungueltiger Block: \(s)"
-        case let .missing(s): "Fehlt: \(s)"
+        case let .invalidVint(o): "Invalid EBML number at byte \(o)"
+        case let .unexpectedEnd(o): "File ends unexpectedly at byte \(o)"
+        case .notEBML: "Not an EBML file"
+        case let .unsupportedDocType(t): "DocType \(t) is not supported"
+        case let .elementTooLarge(id, size): "Element 0x\(String(id, radix: 16)) too large (\(size) bytes)"
+        case let .invalidBlock(s): "Invalid block: \(s)"
+        case let .missing(s): "Missing: \(s)"
         }
     }
 }
 
-/// Grundbausteine von EBML (RFC 8794): Zahlen variabler Laenge und Elementkoepfe.
+/// Basic building blocks of EBML (RFC 8794): variable-length numbers and element headers.
 public enum EBML {
-    /// Groesse "unbekannt" (alle Datenbits 1), z. B. bei Live-Mitschnitten.
+    /// Size "unknown" (all data bits 1), e.g. for live recordings.
     public static let unknownSize = UInt64.max
 
-    /// Laenge eines vint aus seinem ersten Byte, 0 wenn ungueltig (erstes Byte 0).
+    /// Length of a vint from its first byte, 0 if invalid (first byte 0).
     @inline(__always)
     static func vintLength(_ first: UInt8) -> Int {
         first == 0 ? 0 : first.leadingZeroBitCount + 1
     }
 
-    /// Element-ID: Markerbit bleibt erhalten (0x1A45DFA3 usw.). Hoechstens 4 Byte.
+    /// Element ID: the marker bit is kept (0x1A45DFA3 etc.). At most 4 bytes.
     static func readID(_ b: UnsafeRawBufferPointer, at i: Int) -> (id: UInt32, length: Int)? {
         guard i < b.count else { return nil }
         let len = vintLength(b[i])
@@ -43,7 +43,7 @@ public enum EBML {
         return (v, len)
     }
 
-    /// Groesse/Zahl ohne Markerbit. Alle Datenbits 1 -> `unknownSize`.
+    /// Size/number without the marker bit. All data bits 1 -> `unknownSize`.
     static func readVint(_ b: UnsafeRawBufferPointer, at i: Int) -> (value: UInt64, length: Int)? {
         guard i < b.count else { return nil }
         let len = vintLength(b[i])
@@ -57,7 +57,7 @@ public enum EBML {
         return (allOnes ? unknownSize : v, len)
     }
 
-    /// Vorzeichenbehaftete vint (EBML-Lacing): Wert minus (2^(7n-1) - 1).
+    /// Signed vint (EBML lacing): value minus (2^(7n-1) - 1).
     static func readSignedVint(_ b: UnsafeRawBufferPointer, at i: Int) -> (value: Int64, length: Int)? {
         guard i < b.count else { return nil }
         let len = vintLength(b[i])
@@ -95,7 +95,7 @@ public enum EBML {
     }
 }
 
-/// Kopf eines Elements: ID, Laenge des Kopfs, Groesse der Nutzdaten.
+/// Header of an element: ID, length of the header, size of the payload.
 public struct ElementHeader: Sendable, Equatable {
     public var id: UInt32
     public var headerLength: Int
@@ -103,19 +103,19 @@ public struct ElementHeader: Sendable, Equatable {
     public var isUnknownSize: Bool { size == EBML.unknownSize }
 }
 
-/// Ein Kindelement innerhalb eines vollstaendig geladenen Master-Elements.
+/// A child element within a fully loaded master element.
 struct EBMLElement {
     var id: UInt32
-    /// Bereich der Nutzdaten relativ zum Puffer
+    /// Range of the payload relative to the buffer
     var payload: Range<Int>
-    /// Absolute Position des Elementkopfs in der Quelle (falls bekannt)
+    /// Absolute position of the element header in the source (if known)
     var absoluteOffset: Int64
 }
 
-/// Liest Master-Elemente, die vollstaendig im Speicher liegen (Info, Tracks, Cues, Kapitel, BlockGroup).
+/// Reads master elements that lie completely in memory (Info, Tracks, Cues, Chapters, BlockGroup).
 struct EBMLBuffer {
     let bytes: [UInt8]
-    /// Absolute Position von bytes[0] in der Quelle
+    /// Absolute position of bytes[0] in the source
     let baseOffset: Int64
 
     init(_ bytes: [UInt8], baseOffset: Int64 = 0) {
@@ -123,14 +123,14 @@ struct EBMLBuffer {
         self.baseOffset = baseOffset
     }
 
-    /// Alle Kindelemente in `range`. Unbekannte Groesse ist innerhalb geladener Elemente nicht erlaubt.
+    /// All child elements in `range`. Unknown size is not allowed within loaded elements.
     func children(in range: Range<Int>? = nil) throws -> [EBMLElement] {
         let range = range ?? 0..<bytes.count
         return try bytes.withUnsafeBytes { raw in
             var out: [EBMLElement] = []
             var i = range.lowerBound
             while i < range.upperBound {
-                // Fuellbytes (0x00) am Ende tolerieren
+                // Tolerate padding bytes (0x00) at the end
                 if raw[i] == 0 { break }
                 guard let (id, idLen) = EBML.readID(raw, at: i),
                       let (size, sizeLen) = EBML.readVint(raw, at: i + idLen) else {
@@ -138,7 +138,7 @@ struct EBMLBuffer {
                 }
                 let start = i + idLen + sizeLen
                 guard size != EBML.unknownSize, UInt64(range.upperBound - start) >= size else {
-                    // Abgeschnittenes letztes Element: was da ist, nehmen
+                    // Truncated last element: take what is there
                     if size != EBML.unknownSize {
                         out.append(EBMLElement(id: id, payload: start..<range.upperBound, absoluteOffset: baseOffset + Int64(i)))
                     }

@@ -8,31 +8,31 @@ public struct AudioFormat: @unchecked Sendable {
     public let formatID: AudioFormatID
     public let sampleRate: Double
     public let channels: Int
-    /// Abtastwerte je Paket (AC-3 1536, AAC 1024, MP3 1152 oder 576), fuer Dauer und Zeitstempel
+    /// Samples per packet (AC-3 1536, AAC 1024, MP3 1152 or 576), for duration and timestamps
     public let framesPerPacket: Int
     public let codecName: String
-    /// Nur LPCM: Byte je Abtastzeitpunkt ueber alle Kanaele
+    /// LPCM only: bytes per sample instant across all channels
     public var bytesPerFrame = 0
-    /// Spuren, die die Engine selbst dekodiert (DTS-Core): liefert je Feeder einen Decoder, der Pakete in
-    /// LPCM im Format `formatDescription` umwandelt.
+    /// Tracks that the engine decodes itself (DTS core): returns one decoder per feeder that converts packets into
+    /// LPCM in the `formatDescription` format.
     public var makeDecoder: (@Sendable () -> any AudioPacketDecoder)?
 }
 
-/// Software-Decoder fuer eine Tonspur: Paketrahmen hinein, verschraenktes LPCM (wie `AudioFormat`) heraus.
+/// Software decoder for an audio track: packet frames in, interleaved LPCM (like `AudioFormat`) out.
 public protocol AudioPacketDecoder: AnyObject {
-    /// Leeres Ergebnis: nichts Abspielbares im Paket (z. B. nur ein Erweiterungs-Teilstrom)
+    /// Empty result: nothing playable in the packet (e.g. only an extension substream)
     func decode(_ frames: [Data]) -> Data
-    /// Kurzer Zustand fuer die Diagnose
+    /// Short state for diagnostics
     var status: String { get }
 }
 
-/// Ersatz, wenn ein Decoder nicht entsteht: liefert nichts (die Spur bleibt stumm, die Diagnose sagt es)
-final class LeererDecoder: AudioPacketDecoder {
+/// Substitute when a decoder cannot be created: delivers nothing (the track stays silent, the diagnostics say so)
+final class EmptyDecoder: AudioPacketDecoder {
     func decode(_ frames: [Data]) -> Data { Data() }
-    var status: String { "Decoder nicht verfuegbar" }
+    var status: String { "Decoder not available" }
 }
 
-/// DTS-Core als Float32-LPCM. Pakete mit anderer Kanalzahl als beim Oeffnen werden verworfen.
+/// DTS core as Float32 LPCM. Packets with a channel count different from the one at opening are discarded.
 final class DTSPacketDecoder: AudioPacketDecoder {
     let decoder = DTSCoreDecoder()
     let channels: Int
@@ -54,11 +54,11 @@ final class DTSPacketDecoder: AudioPacketDecoder {
     var status: String {
         let s = decoder.statistics
         let cpu = s.samples > 0 ? Double(s.decodeNanoseconds) / 1e9 / (Double(s.samples) / Double(decoder.header?.sampleRate ?? 48000)) : 0
-        var t = String(format: "DTS-Kern: %d Rahmen, %.1f %% CPU", s.frames, cpu * 100)
-        if s.dsyncErrors + s.invalidFrames > 0 { t += ", Fehler \(s.dsyncErrors + s.invalidFrames)" }
-        if s.adpcmWithoutTable > 0 { t += ", ADPCM geschaetzt \(s.adpcmWithoutTable)/\(s.adpcmSubbands)" }
-        if s.hfvqWithoutTable > 0 { t += ", HF-VQ stumm" }
-        if dropped > 0 { t += ", verworfen \(dropped)" }
+        var t = String(format: "DTS core: %d frames, %.1f %% CPU", s.frames, cpu * 100)
+        if s.dsyncErrors + s.invalidFrames > 0 { t += ", errors \(s.dsyncErrors + s.invalidFrames)" }
+        if s.adpcmWithoutTable > 0 { t += ", ADPCM estimated \(s.adpcmWithoutTable)/\(s.adpcmSubbands)" }
+        if s.hfvqWithoutTable > 0 { t += ", HF VQ muted" }
+        if dropped > 0 { t += ", dropped \(dropped)" }
         return t
     }
 }
@@ -71,14 +71,14 @@ public enum AudioFormatFactory {
 
     public static func isSupported(_ track: MediaTrack) -> Bool {
         guard isSupported(track.playbackCodecID) else { return false }
-        // LPCM: Kanalreihenfolge der Blu-ray ist fuer Mehrkanal noch nicht abgebildet
+        // LPCM: the Blu-ray channel order is not mapped yet for multichannel
         if track.playbackCodecID == "A_PCM/INT/BIG" { return (track.audio?.channels ?? 0) <= 2 }
         return true
     }
 
-    /// `firstFrame`: erster Rahmen der Spur; bei AC-3/E-AC-3 werden Kanaele und Rate daraus gelesen,
-    /// weil Matroska-Angaben bei E-AC-3 (abhaengige Teilstroeme, 7.1) oft nur den Kern beschreiben.
-    public static func make(for track: MediaTrack, firstFrame: Data? = nil, ac3SelbstDekodieren: Bool = AC3PCM.aktiv) throws -> AudioFormat {
+    /// `firstFrame`: first frame of the track; for AC-3/E-AC-3 channels and rate are read from it,
+    /// because Matroska values for E-AC-3 (dependent substreams, 7.1) often only describe the core.
+    public static func make(for track: MediaTrack, firstFrame: Data? = nil, ac3DecodeOurselves: Bool = AC3PCM.active) throws -> AudioFormat {
         let a = track.audio ?? AudioSettings()
         switch track.playbackCodecID {
         case "A_PCM/INT/BIG":
@@ -91,23 +91,23 @@ public enum AudioFormatFactory {
                 mChannelsPerFrame: UInt32(a.channels), mBitsPerChannel: UInt32(bytes * 8), mReserved: 0)
             let fd = try create(&asbd, cookie: nil)
             return AudioFormat(formatDescription: fd, formatID: kAudioFormatLinearPCM, sampleRate: a.samplingFrequency,
-                               channels: a.channels, framesPerPacket: 1, codecName: "LPCM \(bits) Bit", bytesPerFrame: bytes * a.channels)
+                               channels: a.channels, framesPerPacket: 1, codecName: "LPCM \(bits)-bit", bytesPerFrame: bytes * a.channels)
         case "A_AC3", "A_EAC3":
             let eac3 = track.playbackCodecID == "A_EAC3"
             let info = firstFrame.flatMap { AC3Header.parse($0) }
             let rate = Double(info?.sampleRate ?? Int(a.samplingFrequency))
             let channels = info?.channels ?? a.channels
             let frames = info?.samplesPerFrame ?? 1536
-            // Vergleichsweg (Spike AC-3): selbst dekodieren und LPCM an den Renderer
-            if ac3SelbstDekodieren, let f = AC3PCM.formate(rate: rate, kanaele: channels, eac3: eac3, rahmen: frames) {
-                var aus = f.aus
+            // Comparison path (spike AC-3): decode ourselves and give LPCM to the renderer
+            if ac3DecodeOurselves, let f = AC3PCM.formats(rate: rate, channels: channels, eac3: eac3, frame: frames) {
+                var off = f.off
                 let fd: CMAudioFormatDescription
-                if var l = f.layout { fd = try create(&aus, cookie: nil, layout: &l) } else { fd = try create(&aus, cookie: nil) }
+                if var l = f.layout { fd = try create(&off, cookie: nil, layout: &l) } else { fd = try create(&off, cookie: nil) }
                 var pcm = AudioFormat(formatDescription: fd, formatID: kAudioFormatLinearPCM, sampleRate: rate, channels: channels,
-                                      framesPerPacket: 1, codecName: (eac3 ? "E-AC-3" : "AC-3") + " (selbst dekodiert)",
+                                      framesPerPacket: 1, codecName: (eac3 ? "E-AC-3" : "AC-3") + " (self-decoded)",
                                       bytesPerFrame: 4 * channels)
-                let ein = f.ein, ausF = f.aus
-                pcm.makeDecoder = { AC3PacketDecoder(ein: ein, aus: ausF).map { $0 as any AudioPacketDecoder } ?? LeererDecoder() }
+                let one = f.one, outF = f.off
+                pcm.makeDecoder = { AC3PacketDecoder(one: one, off: outF).map { $0 as any AudioPacketDecoder } ?? EmptyDecoder() }
                 return pcm
             }
             var asbd = AudioStreamBasicDescription(
@@ -118,9 +118,9 @@ public enum AudioFormatFactory {
             return AudioFormat(formatDescription: fd, formatID: asbd.mFormatID, sampleRate: rate, channels: channels,
                                framesPerPacket: frames, codecName: eac3 ? "E-AC-3" : "AC-3")
         case "A_DTS":
-            // Eigener Decoder: nur der Core; ohne Core (reiner DTS-HD-Teilstrom) nicht abspielbar
+            // Own decoder: core only; without a core (pure DTS-HD substream) not playable
             guard let h = firstFrame.flatMap({ DTSFrameHeader.findCore(in: $0) }), h.primaryChannels != nil else {
-                throw FormatError.unsupportedCodec("A_DTS ohne Core")
+                throw FormatError.unsupportedCodec("A_DTS without core")
             }
             let ch = h.channels
             var asbd = AudioStreamBasicDescription(
@@ -133,16 +133,16 @@ public enum AudioFormatFactory {
                                             mNumberChannelDescriptions: 0, mChannelDescriptions: AudioChannelDescription())
             let fd = try create(&asbd, cookie: nil, layout: &layout)
             var f = AudioFormat(formatDescription: fd, formatID: kAudioFormatLinearPCM, sampleRate: Double(h.sampleRate),
-                                channels: ch, framesPerPacket: 1, codecName: "DTS-Kern (Software)", bytesPerFrame: 4 * ch)
+                                channels: ch, framesPerPacket: 1, codecName: "DTS core (software)", bytesPerFrame: 4 * ch)
             f.makeDecoder = { DTSPacketDecoder(channels: ch) }
             return f
         case "A_MPEG/L3":
-            // MP3 ueber AudioToolbox (Auftrag Engine 37, Punkt 3); Rate und Kanaele aus dem ersten Rahmen, wenn vorhanden
+            // MP3 via AudioToolbox (task Engine 37, item 3); rate and channels from the first frame, if present
             let h = firstFrame.flatMap { MPEGAudioHeader.parse($0) }
             let rate = Double(h?.sampleRate ?? Int(a.samplingFrequency))
             let channels = h?.channels ?? a.channels
             let frames = h?.samplesPerFrame ?? (rate >= 32000 ? 1152 : 576)
-            guard rate > 0, channels > 0 else { throw FormatError.unsupportedCodec("A_MPEG/L3 ohne Rate oder Kanaele") }
+            guard rate > 0, channels > 0 else { throw FormatError.unsupportedCodec("A_MPEG/L3 without rate or channels") }
             var asbd = AudioStreamBasicDescription(
                 mSampleRate: rate, mFormatID: kAudioFormatMPEGLayer3, mFormatFlags: 0,
                 mBytesPerPacket: 0, mFramesPerPacket: UInt32(frames), mBytesPerFrame: 0,
@@ -189,7 +189,7 @@ public enum AudioFormatFactory {
         return fd
     }
 
-    /// Alte Matroska-IDs wie A_AAC/MPEG4/LC tragen kein CodecPrivate; dann AudioSpecificConfig selbst bauen.
+    /// Old Matroska IDs like A_AAC/MPEG4/LC carry no CodecPrivate; then build the AudioSpecificConfig ourselves.
     static func synthesizeASC(codecID: String, audio: AudioSettings) -> Data {
         let rates: [Double] = [96000, 88200, 64000, 48000, 44100, 32000, 24000, 22050, 16000, 12000, 11025, 8000, 7350]
         let idx = UInt8(rates.firstIndex(of: audio.samplingFrequency) ?? 3)
@@ -198,7 +198,7 @@ public enum AudioFormatFactory {
         return Data([type << 3 | idx >> 1, (idx & 1) << 7 | ch << 3])
     }
 
-    /// ES_Descriptor wie im esds-Atom, die Form, die CoreMedia fuer AAC als Magic Cookie erwartet.
+    /// ES_Descriptor as in the esds atom, the form that CoreMedia expects as the magic cookie for AAC.
     static func esdsCookie(asc: Data) -> Data {
         func descriptor(_ tag: UInt8, _ body: Data) -> Data {
             var d = Data([tag])
@@ -209,14 +209,14 @@ public enum AudioFormatFactory {
         }
         var dcd = Data([0x40, 0x15, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]) // objectTypeIndication AAC, streamType Audio
         dcd.append(descriptor(0x05, asc))
-        var es = Data([0, 0, 0]) // ES_ID, Flags
-        es.append(descriptor(0x04, dcd))
-        es.append(descriptor(0x06, Data([0x02])))
-        return descriptor(0x03, es)
+        var it = Data([0, 0, 0]) // ES_ID, Flags
+        it.append(descriptor(0x04, dcd))
+        it.append(descriptor(0x06, Data([0x02])))
+        return descriptor(0x03, it)
     }
 }
 
-/// AudioSpecificConfig (ISO/IEC 14496-3), nur die ersten Felder.
+/// AudioSpecificConfig (ISO/IEC 14496-3), only the first fields.
 struct AudioSpecificConfig {
     var objectType: Int
     var sampleRate: Double
@@ -237,9 +237,9 @@ struct AudioSpecificConfig {
     }
 }
 
-/// AC-3 (A/52 5.4) und E-AC-3 (Anhang E) Syncframe-Kopf: Rate, Kanaele, Abtastwerte je Rahmen.
+/// AC-3 (A/52 5.4) and E-AC-3 (annex E) syncframe header: rate, channels, samples per frame.
 public struct AC3Header: Sendable, Equatable {
-    /// A/52 Tabelle 5.18: 16-Bit-Woerter je Rahmen fuer 48, 44,1 und 32 kHz
+    /// A/52 table 5.18: 16-bit words per frame for 48, 44.1 and 32 kHz
     static let ac3Words: [[Int]] = [
         [64, 64, 80, 80, 96, 96, 112, 112, 128, 128, 160, 160, 192, 192, 224, 224, 256, 256, 320, 320, 384, 384,
          448, 448, 512, 512, 640, 640, 768, 768, 896, 896, 1024, 1024, 1152, 1152, 1280, 1280],
@@ -249,8 +249,8 @@ public struct AC3Header: Sendable, Equatable {
          672, 672, 768, 768, 960, 960, 1152, 1152, 1344, 1344, 1536, 1536, 1728, 1728, 1920, 1920],
     ]
 
-    /// Zerlegt einen Puffer in Syncframes. E-AC-3: abhaengige Teilstroeme haengen am vorigen unabhaengigen
-    /// Rahmen (ein Paket je Zugriffseinheit). Bytes ohne Sync (z. B. TrueHD-Einheiten) werden uebersprungen.
+    /// Splits a buffer into syncframes. E-AC-3: dependent substreams are attached to the preceding independent
+    /// frame (one packet per access unit). Bytes without sync (e.g. TrueHD units) are skipped.
     public static func splitFrames(_ b: [UInt8]) -> [Range<Int>] {
         var out: [Range<Int>] = []
         var i = 0
@@ -270,8 +270,8 @@ public struct AC3Header: Sendable, Equatable {
         return out
     }
 
-    /// Ein Matroska-/TS-Rahmen ist heil: beginnt mit Sync und besteht genau aus ganzen Syncframes. Ein an einer
-    /// Abschnittsfuge abgeschnittener Rahmen (oder dessen Rest ohne Sync) laesst die Ton-Ausgabe sonst automatisch leeren.
+    /// A Matroska/TS frame is intact: it starts with sync and consists exactly of whole syncframes. A frame
+    /// truncated at a section seam (or its remainder without sync) otherwise makes the audio output flush automatically.
     public static func isComplete(_ d: Data) -> Bool {
         let b = [UInt8](d)
         var i = 0
@@ -287,9 +287,9 @@ public struct AC3Header: Sendable, Equatable {
     public var sampleRate: Int
     public var channels: Int
     public var samplesPerFrame: Int
-    /// Rahmengroesse in Byte
+    /// Frame size in bytes
     public var frameSize: Int
-    /// E-AC-3: 0 unabhaengig, 1 abhaengig (gehoert zum vorigen), 2 aus AC-3 gewandelt. AC-3: 0.
+    /// E-AC-3: 0 independent, 1 dependent (belongs to the previous one), 2 converted from AC-3. AC-3: 0.
     public var streamType: Int = 0
 
     public static func parse(_ d: Data) -> AC3Header? {

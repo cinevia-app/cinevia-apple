@@ -1,75 +1,75 @@
 import Foundation
 
-/// Wahl der Tonspur beim Oeffnen: erste spielbare Spur in der Sprache des Systems (Reihenfolge der
-/// bevorzugten Sprachen), sonst die als Standard markierte spielbare, sonst die erste spielbare.
+/// Choice of the audio track when opening: first playable track in the system language (order of the
+/// preferred languages), otherwise the playable one marked as default, otherwise the first playable one.
 public enum AudioTrackChoice {
-    public static let needsConverter = "nicht spielbar, Umwandler noetig"
+    public static let needsConverter = "not playable, needs the converter"
 
     public struct Result: Sendable, Equatable {
         public var track: UInt64?
-        /// Wie gewaehlt wurde, fuer die Diagnose: "Systemsprache de", "Standardspur", "erste spielbare", "keine"
+        /// How the choice was made, for diagnostics: "System language de", "Default track", "first playable", "none"
         public var reason: String
     }
 
-    /// Spielbar heisst: Apple-Decoder (AC-3, E-AC-3, AAC, LPCM), TrueHD mit AC-3-Kern oder DTS mit Core.
+    /// Playable means: Apple decoder (AC-3, E-AC-3, AAC, LPCM), TrueHD with AC-3 core or DTS with core.
     public static func isPlayable(_ t: MediaTrack) -> Bool {
         t.kind == .audio && t.unsupportedEncoding == nil && AudioFormatFactory.isSupported(t)
     }
 
-    /// Hinweis fuer Tonspuren, die die Engine nicht abspielt (TrueHD ohne Kern, DTS ohne Core, Unbekanntes)
+    /// Note for audio tracks the engine does not play (TrueHD without core, DTS without core, unknown)
     public static func note(_ t: MediaTrack) -> String? {
         guard t.kind == .audio, !isPlayable(t) else { return nil }
         return needsConverter
     }
 
-    /// Hinweis fuer DTS, das die Engine mit dem eigenen Kern-Decoder spielt: hoerbar schlechter (Tabellen D.10.1/D.10.2
-    /// fehlen in der Norm, der Praediktor ist geschaetzt; gemessen 6,4 dB Fehlerabstand unter 2 kHz, Auftrag Engine 54).
-    /// Die Oberflaeche zeigt "Ton eingeschraenkt" (String Catalog), nie still schlechter.
-    public static let limited = "Ton eingeschraenkt"
+    /// Note for DTS that the engine plays with its own core decoder: audibly worse (tables D.10.1/D.10.2 are missing
+    /// from the standard, the predictor is estimated; measured 6.4 dB error margin below 2 kHz, task Engine 54).
+    /// The UI shows "Limited audio" (String Catalog), never silently worse.
+    public static let limited = "Limited audio"
 
-    /// Spielbar, aber eingeschraenkt: DTS ueber den eigenen Kern-Decoder (auch der Kern von DTS-HD)
+    /// Playable but limited: DTS via our own core decoder (also the core of DTS-HD)
     public static func isLimited(_ t: MediaTrack) -> Bool {
-        t.kind == .audio && !t.begleitton && t.playbackCodecID == "A_DTS" && isPlayable(t)
+        t.kind == .audio && !t.companionAudio && t.playbackCodecID == "A_DTS" && isPlayable(t)
     }
 
-    /// Die beste aus Spuren gleicher Sprache: Begleitton zuerst (der Server bietet ihn nur, wo das Original in dieser
-    /// Sprache nicht voll spielbar ist), dann nicht eingeschraenkte (AC-3 ...) vor DTS-Kern, sonst in der Reihenfolge
+    /// The best of tracks with the same language: companion audio first (the server only offers it where the original in
+    /// this language is not fully playable), then non-limited ones (AC-3 ...) before DTS core, otherwise in order
     static func best(_ list: [MediaTrack]) -> MediaTrack? {
-        list.first(where: \.begleitton) ?? list.first { !isLimited($0) } ?? list.first
+        list.first(where: \.companionAudio) ?? list.first { !isLimited($0) } ?? list.first
     }
 
     public static func choose(_ tracks: [MediaTrack], preferredLanguages: [String] = Locale.preferredLanguages) -> Result {
         let playable = tracks.filter(isPlayable)
-        func grund(_ t: MediaTrack, _ r: String) -> Result {
-            Result(track: t.number, reason: r + (t.begleitton ? ", Begleitton" : isLimited(t) ? ", \(limited)" : ""))
+        func reason(_ t: MediaTrack, _ r: String) -> Result {
+            Result(track: t.number, reason: r + (t.companionAudio ? ", companion audio" : isLimited(t) ? ", \(limited)" : ""))
         }
         for pref in preferredLanguages {
             let want = languageCode(pref)
             guard want != nil, want != "und" else { continue }
             if let t = best(playable.filter { languageCode(of: $0) == want }) {
-                return grund(t, "Systemsprache \(want!)")
+                return reason(t, "System language \(want!)")
             }
         }
-        // Standardspur; ist sie eingeschraenkt, die beste derselben Sprache (Begleitton der Standardspur)
+        // Default track; if it is limited, the best one of the same language (companion audio of the default track)
         if let d = playable.first(where: \.isDefault) {
             let lang = languageCode(of: d)
             let t = isLimited(d) ? best(playable.filter { languageCode(of: $0) == lang }) ?? d : d
-            return grund(t, "Standardspur")
+            return reason(t, "Default track")
         }
         if let f = playable.first {
             let lang = languageCode(of: f)
-            return grund(best(playable.filter { languageCode(of: $0) == lang }) ?? f, "erste spielbare")
+            return reason(best(playable.filter { languageCode(of: $0) == lang }) ?? f, "first playable")
         }
-        return Result(track: nil, reason: "keine")
+        return Result(track: nil, reason: "none")
     }
 
-    /// Sprache einer Spur als ISO 639-1, wo es eine gibt (BCP 47 vor dem Matroska-/Blu-ray-Code)
+    /// Language of a track as ISO 639-1 where one exists (BCP 47 before the Matroska/Blu-ray code)
     static func languageCode(of t: MediaTrack) -> String? {
         if let b = t.languageBCP47, let c = languageCode(b) { return c }
         return languageCode(t.language)
     }
 
-    /// "de-DE", "deu", "ger" -> "de"; Unbekanntes bleibt wie es ist (klein)
+    /// "de-DE", "deu", "ger" -> "de"; unknown values stay as they are (lowercased)
     static func languageCode(_ s: String) -> String? {
         let base = s.split(separator: "-").first.map { String($0).lowercased() } ?? ""
         guard !base.isEmpty else { return nil }
@@ -77,7 +77,7 @@ public enum AudioTrackChoice {
         return Locale.LanguageCode(terminology).identifier(.alpha2) ?? terminology
     }
 
-    /// ISO 639-2: bibliographische Codes (Matroska erlaubt beide Formen) auf die terminologischen
+    /// ISO 639-2: bibliographic codes (Matroska allows both forms) to the terminological ones
     static let bibliographic = [
         "alb": "sqi", "arm": "hye", "baq": "eus", "bur": "mya", "chi": "zho", "cze": "ces", "dut": "nld", "fre": "fra",
         "geo": "kat", "ger": "deu", "gre": "ell", "ice": "isl", "mac": "mkd", "mao": "mri", "may": "msa", "per": "fas",

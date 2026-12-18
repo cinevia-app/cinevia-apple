@@ -1,0 +1,47 @@
+# Short German words that must not appear as whole words (exact match on lower-case or capitalised tokens;
+# all-caps tokens such as the MIT licence are skipped).
+alle
+auch
+auf
+bitte
+dann
+das
+der
+dort
+ein
+eine
+einen
+fuer
+hier
+ist
+ja
+kein
+keine
+liste
+mit
+nein
+nicht
+noch
+nur
+oder
+ohne
+schon
+sonst
+stand
+ueber
+und
+unter
+wenn
+werden
+wird
+zeit
+# app
+spur
+spuren
+beim
+zum
+zur
+vom
+weil
+damit
+sowie

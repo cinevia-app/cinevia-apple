@@ -1,6 +1,6 @@
-/// Element-IDs aus der Matroska-Spezifikation (RFC 9559), nur die, die die Engine liest.
+/// Element IDs from the Matroska specification (RFC 9559), only those the engine reads.
 enum MKV {
-    // EBML-Kopf
+    // EBML header
     static let ebml: UInt32 = 0x1A45DFA3
     static let docType: UInt32 = 0x4282
     static let docTypeVersion: UInt32 = 0x4287
@@ -8,7 +8,7 @@ enum MKV {
     static let void: UInt32 = 0xEC
     static let crc32: UInt32 = 0xBF
 
-    // Segment und Ebene 1
+    // Segment and level 1
     static let segment: UInt32 = 0x18538067
     static let seekHead: UInt32 = 0x114D9B74
     static let info: UInt32 = 0x1549A966
@@ -83,7 +83,7 @@ enum MKV {
     static let transferCharacteristics: UInt32 = 0x55BA
     static let primaries: UInt32 = 0x55BB
     static let maxCLL: UInt32 = 0x55BC
-    static let maxFALL: UInt32 = 0x55BD
+    static let maxCase: UInt32 = 0x55BD
     static let masteringMetadata: UInt32 = 0x55D0
     static let primaryRX: UInt32 = 0x55D1
     static let primaryRY: UInt32 = 0x55D2
@@ -118,7 +118,7 @@ enum MKV {
     static let cueClusterPosition: UInt32 = 0xF1
     static let cueRelativePosition: UInt32 = 0xF0
 
-    // Kapitel
+    // Chapters
     static let editionEntry: UInt32 = 0x45B9
     static let editionUID: UInt32 = 0x45BC
     static let editionFlagDefault: UInt32 = 0x45DB

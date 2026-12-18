@@ -1,0 +1,134 @@
+{
+ "name": "h264-576p25-pal",
+ "file": "h264-576p25-pal.mkv",
+ "container": "mkv",
+ "duration": 10.0,
+ "video": {
+  "codec": "h264",
+  "width": 720,
+  "height": 576,
+  "frame_rate": "25/1",
+  "frame_rate_value": 25.0,
+  "frames": 250,
+  "scan": "progressive",
+  "hdr": "sdr",
+  "color_space": "bt709",
+  "transfer": "bt709",
+  "bit_depth": 8,
+  "counter": {
+   "height": 40,
+   "cell": 12,
+   "bit_x": 4,
+   "bit_y": 4,
+   "marker": [
+    "white",
+    "black"
+   ],
+   "bits": 24,
+   "order": "msb_first",
+   "flash": [
+    328,
+    4,
+    12,
+    12
+   ],
+   "white": 235,
+   "black": 16,
+   "counts": "frames",
+   "timecode_rate": 25
+  },
+  "aspect_ratio": "16:9",
+  "sar": "64:45"
+ },
+ "audio": [
+  {
+   "track": 1,
+   "codec": "ac3",
+   "file_language": "ger",
+   "language": "ger",
+   "channels": 2,
+   "sample_rate": 48000,
+   "frequencies": [
+    440,
+    450
+   ]
+  },
+  {
+   "track": 2,
+   "codec": "ac3",
+   "file_language": "eng",
+   "language": "eng",
+   "channels": 2,
+   "sample_rate": 48000,
+   "frequencies": [
+    660,
+    670
+   ]
+  }
+ ],
+ "subtitles": [
+  {
+   "codec": "srt",
+   "file_language": "ger",
+   "language": "ger",
+   "forced": false,
+   "entries": [
+    {
+     "start": 1.0,
+     "end": 2.5,
+     "text": "U01 00:00:01.000"
+    },
+    {
+     "start": 4.0,
+     "end": 5.5,
+     "text": "U02 00:00:04.000"
+    },
+    {
+     "start": 7.0,
+     "end": 8.5,
+     "text": "U03 00:00:07.000"
+    }
+   ]
+  },
+  {
+   "codec": "srt",
+   "file_language": "ger",
+   "language": "ger",
+   "forced": true,
+   "entries": [
+    {
+     "start": 5.0,
+     "end": 6.0,
+     "text": "F01 00:00:05.000"
+    }
+   ]
+  }
+ ],
+ "chapters": [
+  {
+   "number": 1,
+   "start": 0.0,
+   "title": "Chapter 1"
+  },
+  {
+   "number": 2,
+   "start": 2.5,
+   "title": "Chapter 2"
+  },
+  {
+   "number": 3,
+   "start": 5.0,
+   "title": "Chapter 3"
+  },
+  {
+   "number": 4,
+   "start": 7.5,
+   "title": "Chapter 4"
+  }
+ ],
+ "click": {
+  "frequency": 3000,
+  "duration": 0.01,
+  "times": "every full second"
+ }
+}

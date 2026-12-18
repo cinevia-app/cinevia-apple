@@ -1,14 +1,12 @@
 # Controlling the app via REST and MCP
 
-*Deutsche Kurzfassung am Ende.*
-
 Every Cinevia app (Apple TV, iPhone, iPad, Mac) can be controlled from outside: by scripts, by `curl`, by an
-AI assistant via MCP. One catalogue of commands drives MCP tools, REST routes and the OpenAPI description,
-so a command means the same on every path. Full reference: [steuerung.md](steuerung.md) (German),
-tools: [steuerung-werkzeuge.md](steuerung-werkzeuge.md), OpenAPI: [steuerung-openapi.json](steuerung-openapi.json).
+AI assistant via MCP. One catalog of commands drives MCP tools, REST routes and the OpenAPI description,
+so a command means the same on every path. Full reference: [control.md](control.md),
+tools: [control-tools.md](control-tools.md), OpenAPI: [control-openapi.json](control-openapi.json).
 
-This is about the **app**. To let an assistant manage your archive (catalogue, matching, diagnosis), connect
-the **server**: [server MCP guide](https://github.com/cinevia-app/cinevia/blob/main/docs/mcp-einstieg.en.md).
+This is about the **app**. To let an assistant manage your archive (catalog, matching, diagnostics), connect
+the **server**: [server MCP guide](https://github.com/cinevia-app/cinevia/blob/main/docs/mcp-getting-started.md).
 
 ## Addresses
 
@@ -22,23 +20,23 @@ Switch it on and manage access in the app's settings under **API & MCP**.
 
 ## Pair and connect
 
-1. Ask for pairing: `curl -k -H 'Content-Type: application/json' -d '{"geraet_name":"Laptop","geraet_art":"rechner","plattform":"macos"}' https://<ip>:47812/api/v1/pairing`
+1. Ask for pairing: `curl -k -H 'Content-Type: application/json' -d '{"device_name":"Laptop","device_kind":"computer","platform":"macos"}' https://<ip>:47812/api/v2/pairing`
    → returns an `id`; **a PIN appears on the app's screen**.
-2. Confirm: `curl -k -H 'Content-Type: application/json' -d '{"code":"<PIN>"}' https://<ip>:47812/api/v1/pairing/<id>/bestaetigen`
+2. Confirm: `curl -k -H 'Content-Type: application/json' -d '{"code":"<PIN>"}' https://<ip>:47812/api/v2/pairing/<id>/confirm`
    → returns the token once (`st1_…`). Or create a token in the settings.
 3. Trust the device's certificate (self-signed; compare the fingerprint with the one in the settings):
-   share the PEM from the settings ("Share certificate (PEM)") or
-   `echo | openssl s_client -connect <ip>:47812 2>/dev/null | openssl x509 > ~/.cinevia/wohnzimmer.pem`.
+   share the PEM from the settings ("Share Certificate (PEM)") or
+   `echo | openssl s_client -connect <ip>:47812 2>/dev/null | openssl x509 > ~/.cinevia/living-room.pem`.
 4. Claude Code:
 
    ```bash
    claude mcp add --transport http cinevia-app http://127.0.0.1:47811/mcp --header "Authorization: Bearer st1_..."   # same Mac
-   claude mcp add --transport http wohnzimmer https://<ip>:47812/mcp --header "Authorization: Bearer st1_..."  # Apple TV
-   NODE_EXTRA_CA_CERTS=~/.cinevia/wohnzimmer.pem claude      # start Claude Code so that it trusts the device
+   claude mcp add --transport http living-room https://<ip>:47812/mcp --header "Authorization: Bearer st1_..." # Apple TV
+   NODE_EXTRA_CA_CERTS=~/.cinevia/living-room.pem claude     # start Claude Code so that it trusts the device
    ```
 
-   Claude Desktop and stdio-only clients: via `mcp-remote` as in the
-   [server guide](https://github.com/cinevia-app/cinevia/blob/main/docs/mcp-einstieg.en.md#claude-desktop).
+   Other clients: type "HTTP" or "Streamable HTTP" with the same address and header, as in the
+   [server guide](https://github.com/cinevia-app/cinevia/blob/main/docs/mcp-getting-started.md#1-connecting).
 
 ## Examples
 
@@ -53,9 +51,3 @@ Switch it on and manage access in the app's settings under **API & MCP**.
 - Requests are accepted only from loopback and the local network. Do not forward the ports.
 - Screenshots via the API show only the app's own screen.
 
----
-
-**Deutsch:** In den Einstellungen unter „API & MCP“ einschalten, koppeln (PIN erscheint auf dem Bildschirm),
-dann `claude mcp add --transport http cinevia-app http://127.0.0.1:47811/mcp --header "Authorization: Bearer st1_..."`
-(Mac) bzw. `https://<ip>:47812/mcp` im Heimnetz mit dem Zertifikat aus den Einstellungen. Ausführlich:
-[steuerung.md](steuerung.md).

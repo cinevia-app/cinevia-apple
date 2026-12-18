@@ -2,8 +2,8 @@ import Foundation
 import Testing
 @testable import CineviaEngine
 
-/// Baut MPLS- und CLPI-Dateien Feld fuer Feld nach dem BD-ROM-Aufbau (wie libbluray ihn liest),
-/// unabhaengig vom Parser der Engine.
+/// Builds MPLS and CLPI files field by field following the BD-ROM layout (as libbluray reads it),
+/// independently of the engine's parser.
 enum BD {
     static func u8(_ v: Int) -> [UInt8] { [UInt8(v & 0xFF)] }
     static func u16(_ v: Int) -> [UInt8] { [UInt8(v >> 8 & 0xFF), UInt8(v & 0xFF)] }
@@ -11,18 +11,18 @@ enum BD {
     static func ascii(_ s: String) -> [UInt8] { Array(s.utf8) }
 
     struct Stream { var pid: Int; var coding: Int; var attr: [UInt8] }
-    static func video(_ pid: Int, _ coding: Int = 0x1B) -> Stream { Stream(pid: pid, coding: coding, attr: [0x61]) } // 1080p, 23,976
+    static func video(_ pid: Int, _ coding: Int = 0x1B) -> Stream { Stream(pid: pid, coding: coding, attr: [0x61]) } // 1080p, 23.976
     static func audio(_ pid: Int, _ coding: Int, _ lang: String) -> Stream { Stream(pid: pid, coding: coding, attr: [0x61] + ascii(lang)) }
     static func pg(_ pid: Int, _ lang: String) -> Stream { Stream(pid: pid, coding: 0x90, attr: ascii(lang)) }
 
     static func stn(video: [Stream], audio: [Stream], pg: [Stream]) -> [UInt8] {
         var body: [UInt8] = [0, 0]                               // reserved
         body += u8(video.count) + u8(audio.count) + u8(pg.count) + u8(0) // IG
-        body += [0, 0, 0] + [0, 0, 0, 0, 0]                       // sek. Audio, sek. Video, PiP-PG, reserved 5
+        body += [0, 0, 0] + [0, 0, 0, 0, 0]                       // sec. audio, sec. video, PiP PG, reserved 5
         for s in video + audio + pg {
-            body += u8(9) + u8(1) + u16(s.pid) + [UInt8](repeating: 0, count: 6) // stream_entry Typ 1
+            body += u8(9) + u8(1) + u16(s.pid) + [UInt8](repeating: 0, count: 6) // stream_entry type 1
             let attr = u8(s.coding) + s.attr
-            body += u8(attr.count + 1) + attr + [0]               // stream_attributes (mit Fuellbyte)
+            body += u8(attr.count + 1) + attr + [0]               // stream_attributes (with padding byte)
         }
         return u16(body.count) + body
     }
@@ -54,13 +54,13 @@ enum BD {
         return Data(head + appInfo + playList + markList)
     }
 
-    /// Ein Einstiegspunkt laut BD-ROM: PTS 33 Bit (90 kHz), SPN 32 Bit
+    /// An entry point per BD-ROM: PTS 33 bits (90 kHz), SPN 32 bits
     static func clpi(packets: Int, start: Int, end: Int, streams: [(pid: Int, coding: Int, attr: [UInt8])],
                      videoPID: Int, entries: [(pts: Int64, spn: Int64)]) -> Data {
         let clipInfo: [UInt8] = { var b: [UInt8] = [0, 0, 1, 1] + u32(0) + u32(0) + u32(packets); return u32(b.count) + b }()
         let seq: [UInt8] = {
             var b: [UInt8] = [0, 1] + u32(0) + u8(1) + u8(0)              // 1 ATC: SPN_ATC_start, 1 STC, offset
-            b += u16(0x1001) + u32(0) + u32(start) + u32(end)             // PCR_PID, SPN_STC_start, Start, Ende
+            b += u16(0x1001) + u32(0) + u32(start) + u32(end)             // PCR_PID, SPN_STC_start, start, end
             return u32(b.count) + b
         }()
         let prog: [UInt8] = {
@@ -71,7 +71,7 @@ enum BD {
             }
             return u32(b.count) + b
         }()
-        // EP_map: Grobeintrag, sobald sich die oberen PTS-Bits oder SPN-Bits aendern
+        // EP_map: coarse entry whenever the upper PTS bits or SPN bits change
         var coarse: [(fine: Int, pts: Int, spn: Int)] = []
         var fine: [UInt8] = []
         for (k, e) in entries.enumerated() {
@@ -102,9 +102,9 @@ enum BD {
     }
 }
 
-@Suite("Blu-ray-Strukturen")
-struct BlurayStrukturTests {
-    @Test func playlistMitSTNUndKapiteln() throws {
+@Suite("Blu-ray structures")
+struct BlurayStructureTests {
+    @Test func playlistWithSTNAndChapters() throws {
         let stn = BD.stn(video: [BD.video(0x1011)],
                          audio: [BD.audio(0x1100, 0x86, "deu"), BD.audio(0x1101, 0x81, "eng")],
                          pg: [BD.pg(0x1200, "deu")])
@@ -118,7 +118,7 @@ struct BlurayStrukturTests {
         #expect(pl.items.map(\.angles) == [1, 2])
         #expect(pl.items[0].connectionCondition == 1)
         #expect(pl.duration == .from(seconds: 660))
-        // Zweites Item mit Winkel: STN steht hinter dem Winkelblock und muss gleich gelesen werden
+        // second item with an angle: STN follows the angle block and must be read the same way
         for item in pl.items {
             #expect(item.streams.map(\.pid) == [0x1011, 0x1100, 0x1101, 0x1200])
             #expect(item.streams.map(\.kind) == [.video, .audio, .audio, .pg])
@@ -126,12 +126,12 @@ struct BlurayStrukturTests {
             #expect(item.streams[0].videoFormat == 6 && item.streams[0].frameRate == 1)
             #expect(item.streams[1].audioPresentation == 6 && item.streams[1].samplingFrequency == 1)
         }
-        // Kapitel nur aus entry marks (Typ 1), auf der Zeitachse der Playlist
+        // chapters only from entry marks (type 1), on the playlist timeline
         #expect(pl.chapters.map(\.start) == [0, .from(seconds: 300), .from(seconds: 630)])
     }
 
-    @Test func clipInfoMitEPMap() throws {
-        // Einstiegspunkte alle 2 s ab PTS 54000000 (600 s), SPN wachsend ueber die 17-Bit-Grenze hinaus
+    @Test func clipInfoWithEPMap() throws {
+        // entry points every 2 s from PTS 54000000 (600 s), SPN growing beyond the 17-bit limit
         let entries: [(pts: Int64, spn: Int64)] = (0..<300).map { k in (54_000_000 + Int64(k) * 180_000, 4 + Int64(k) * 1_500) }
         let data = BD.clpi(packets: 500_000, start: 27_000_000, end: 27_000_000 + 45_000 * 600,
                            streams: [(0x1011, 0x1B, [0x61]), (0x1100, 0x81, [0x61] + BD.ascii("deu")), (0x1200, 0x90, BD.ascii("eng"))],
@@ -144,22 +144,22 @@ struct BlurayStrukturTests {
         let eps = try #require(ci.entryPoints[0x1011])
         #expect(eps.count == 300)
         for (e, want) in zip(eps, entries) {
-            // Feinauflösung der PTS: 512 Ticks
+            // fine resolution of the PTS: 512 ticks
             #expect(abs(e.pts - want.pts) < 512)
             #expect(e.spn == want.spn)
         }
     }
 
-    @Test func falscheKennung() {
+    @Test func wrongIdentifier() {
         #expect(throws: BlurayError.self) { try BlurayPlaylist.parse(Data("HDMV0200".utf8 + [UInt8](repeating: 0, count: 40))) }
         #expect(throws: BlurayError.self) { try BlurayClipInfo.parse(Data([0x4D, 0x50])) }
     }
 }
 
-/// FileProvider im Speicher: Disc-Aufbau ohne echte Dateien.
+/// In-memory FileProvider: disc layout without real files.
 struct MemoryFileProvider: FileProvider {
     var files: [String: Data]
-    var description: String { "Speicher" }
+    var description: String { "Memory" }
     func source(_ path: String) throws -> any ByteSource {
         guard let d = files[path] else { throw FileProviderError.notFound(path) }
         return MemoryByteSource(data: d)
@@ -170,7 +170,7 @@ struct MemoryFileProvider: FileProvider {
     func contents(of path: String) async throws -> Data? { files[path] }
 }
 
-@Suite("Blu-ray-Ordner")
+@Suite("Blu-ray folder")
 struct BlurayDiscTests {
     func playlist(seconds: [Int], chapters: Int = 1) -> Data {
         let stn = BD.stn(video: [BD.video(0x1011)], audio: [], pg: [])
@@ -180,95 +180,95 @@ struct BlurayDiscTests {
         return BD.mpls(items: items, marks: (0..<chapters).map { (1, 0, $0 * 45_000) })
     }
 
-    @Test func hauptplaylist() async throws {
+    @Test func mainPlaylist() async throws {
         var files: [String: Data] = ["BDMV/index.bdmv": Data("INDX0200".utf8)]
-        files["BDMV/PLAYLIST/00000.mpls"] = playlist(seconds: [30])            // Warnhinweis
+        files["BDMV/PLAYLIST/00000.mpls"] = playlist(seconds: [30])            // warning notice
         files["BDMV/PLAYLIST/00001.mpls"] = playlist(seconds: [5400], chapters: 12)
-        files["BDMV/PLAYLIST/00002.mpls"] = playlist(seconds: [5400], chapters: 24) // gleich lang, mehr Kapitel
-        files["BDMV/PLAYLIST/00003.mpls"] = playlist(seconds: [2700, 2700], chapters: 24) // zerstueckelt
-        files["BDMV/PLAYLIST/00004.mpls"] = Data("kaputt".utf8)
+        files["BDMV/PLAYLIST/00002.mpls"] = playlist(seconds: [5400], chapters: 24) // same length, more chapters
+        files["BDMV/PLAYLIST/00003.mpls"] = playlist(seconds: [2700, 2700], chapters: 24) // fragmented
+        files["BDMV/PLAYLIST/00004.mpls"] = Data("broken".utf8)
         let disc = try await BlurayDisc.open(MemoryFileProvider(files: files))
         #expect(disc.playlists.map(\.name) == ["00000.mpls", "00001.mpls", "00002.mpls", "00003.mpls"])
         #expect(disc.mainPlaylist?.name == "00002.mpls")
     }
 
-    // Faelle wie in den Kern-Tests (FilmhortKernTests/BlurayTests.swift, ab3be72)
+    // cases as in the core tests (CineviaCoreTests/BlurayTests.swift, ab3be72)
 
-    /// Playlist aus Stuecken (Clip, von, bis in Sekunden, connection_condition) mit `ton` Tonspuren.
-    func playlist(_ stuecke: [(String, Int, Int, Int)], ton: Int = 2, kapitel: Int = 1) -> Data {
-        let stn = BD.stn(video: [BD.video(0x1011)], audio: (0..<ton).map { BD.audio(0x1100 + $0, 0x81, "eng") }, pg: [])
-        let items = stuecke.map { BD.playItem(clip: $0.0, inTime: $0.1 * 45_000, outTime: $0.2 * 45_000, stn: stn, connection: $0.3) }
-        return BD.mpls(items: items, marks: (0..<kapitel).map { (1, 0, $0 * 45_000) })
+    /// Playlist from pieces (clip, from, to in seconds, connection_condition) with `audio` audio tracks.
+    func playlist(_ pieces: [(String, Int, Int, Int)], audio: Int = 2, chapters: Int = 1) -> Data {
+        let stn = BD.stn(video: [BD.video(0x1011)], audio: (0..<audio).map { BD.audio(0x1100 + $0, 0x81, "eng") }, pg: [])
+        let items = pieces.map { BD.playItem(clip: $0.0, inTime: $0.1 * 45_000, outTime: $0.2 * 45_000, stn: stn, connection: $0.3) }
+        return BD.mpls(items: items, marks: (0..<chapters).map { (1, 0, $0 * 45_000) })
     }
 
-    func hauptfilm(_ playlists: [String: Data]) async throws -> String? {
+    func mainMovie(_ playlists: [String: Data]) async throws -> String? {
         var files: [String: Data] = ["BDMV/index.bdmv": Data("INDX0200".utf8)]
         for (n, d) in playlists { files["BDMV/PLAYLIST/\(n).mpls"] = d }
         return try await BlurayDisc.open(MemoryFileProvider(files: files)).mainPlaylist?.name
     }
 
-    /// Lionsgate (Arbitrage): 00071 haengt 00072 200-mal an und ist mit 3:37 laenger als der Film.
-    @Test func schleifeVerliertGegenFilm() async throws {
-        let schleife = [("00071", 0, 67, 1)] + Array(repeating: ("00072", 0, 65, 1), count: 200)
-        let p = try BlurayPlaylist.parse(playlist(schleife), name: "00071.mpls")
+    /// Lionsgate (Arbitrage): 00071 appends 00072 200 times and at 3:37 is longer than the movie.
+    @Test func loopLosesToMovie() async throws {
+        let loop = [("00071", 0, 67, 1)] + Array(repeating: ("00072", 0, 65, 1), count: 200)
+        let p = try BlurayPlaylist.parse(playlist(loop), name: "00071.mpls")
         #expect(p.duration / 1_000_000_000 > 13_000)
         #expect(p.uniqueDuration / 1_000_000_000 == 132)
-        #expect(try await hauptfilm(["00071": playlist(schleife, kapitel: 201), "00021": playlist([("00021", 0, 6404, 1)], kapitel: 11),
+        #expect(try await mainMovie(["00071": playlist(loop, chapters: 201), "00021": playlist([("00021", 0, 6404, 1)], chapters: 11),
                                      "00600": playlist([("00071", 0, 67, 1)])]) == "00021.mpls")
-        // Ueberlappende Bereiche zaehlen einmal
+        // overlapping ranges count once
         let q = try BlurayPlaylist.parse(playlist([("00001", 0, 600, 1), ("00001", 300, 900, 1), ("00002", 0, 100, 1)]))
         #expect(q.uniqueDuration / 1_000_000_000 == 1000 && q.duration / 1_000_000_000 == 1300)
     }
 
-    /// HBO (Game of Thrones): jedes Stueck dreifach, dazu viele verschiedene Clips.
-    @Test func dreifacheStueckeSindSchleife() async throws {
+    /// HBO (Game of Thrones): every piece three times, plus many different clips.
+    @Test func tripledPiecesAreLoop() async throws {
         let wirr = (0..<40).flatMap { k in Array(repeating: (String(format: "%05d", 400 + k), 0, 300, 1), count: 3) }
-        #expect(try await hauptfilm(["00955": playlist(wirr, ton: 1), "00809": playlist([("00002", 0, 3807, 1)], ton: 5)]) == "00809.mpls")
+        #expect(try await mainMovie(["00955": playlist(wirr, audio: 1), "00809": playlist([("00002", 0, 3807, 1)], audio: 5)]) == "00809.mpls")
     }
 
-    /// Gravity: "alle abspielen" ueber neun Dokumentationen (1:46) ist laenger als der Film (1:30).
-    @Test func sammlungVerliertGegenFilm() async throws {
-        var p: [String: Data] = ["00100": playlist([("00098", 0, 5458, 1)], ton: 6)]
-        let teile = (0..<9).map { (String(format: "%05d", 121 + $0), 0, 700, 1) }
-        p["00201"] = playlist(teile, ton: 6)
-        for (k, t) in teile.enumerated() { p[String(format: "%05d", 202 + k)] = playlist([t], ton: 6) }
-        #expect(try await hauptfilm(p) == "00100.mpls")
+    /// Gravity: "play all" across nine documentaries (1:46) is longer than the movie (1:30).
+    @Test func collectionLosesToMovie() async throws {
+        var p: [String: Data] = ["00100": playlist([("00098", 0, 5458, 1)], audio: 6)]
+        let parts = (0..<9).map { (String(format: "%05d", 121 + $0), 0, 700, 1) }
+        p["00201"] = playlist(parts, audio: 6)
+        for (k, t) in parts.enumerated() { p[String(format: "%05d", 202 + k)] = playlist([t], audio: 6) }
+        #expect(try await mainMovie(p) == "00100.mpls")
     }
 
-    /// Disney (Rogue One): der Film aus 20 nahtlos verbundenen Rollen, jede auch als eigene Playlist.
-    @Test func nahtloseRollenSindKeineSammlung() async throws {
-        let rollen = (0..<20).map { (String(format: "%05d", 800 + $0), 0, 400, $0 == 0 ? 1 : 5) }
-        var p: [String: Data] = ["00800": playlist(rollen, kapitel: 50)]
-        for (k, r) in rollen.enumerated() { p[String(format: "%05d", 810 + k)] = playlist([(r.0, r.1, r.2, 1)]) }
+    /// Disney (Rogue One): the movie made of 20 seamlessly connected reels, each also as a playlist of its own.
+    @Test func seamlessAnglesAreNoCollection() async throws {
+        let scroll = (0..<20).map { (String(format: "%05d", 800 + $0), 0, 400, $0 == 0 ? 1 : 5) }
+        var p: [String: Data] = ["00800": playlist(scroll, chapters: 50)]
+        for (k, r) in scroll.enumerated() { p[String(format: "%05d", 810 + k)] = playlist([(r.0, r.1, r.2, 1)]) }
         p["00830"] = playlist([("00820", 0, 3012, 1)])
-        #expect(try await hauptfilm(p) == "00800.mpls")
+        #expect(try await mainMovie(p) == "00800.mpls")
     }
 
-    /// The Dark Knight Rises: Film plus 13 Minuten Kurzclips; Monsieur Claude: Film plus ein Bild schwarz.
-    @Test func angehaengterBonus() async throws {
-        let film = ("00004", 0, 9872, 1)
-        let anhang = (0..<26).map { (String(format: "%05d", 108 + $0), 0, 30, 1) }
-        #expect(try await hauptfilm(["00091": playlist([film] + anhang, kapitel: 45), "00100": playlist([film], kapitel: 18)]) == "00100.mpls")
+    /// The Dark Knight Rises: movie plus 13 minutes of short clips; Monsieur Claude: movie plus one black frame.
+    @Test func appendedBonus() async throws {
+        let movie = ("00004", 0, 9872, 1)
+        let attachment = (0..<26).map { (String(format: "%05d", 108 + $0), 0, 30, 1) }
+        #expect(try await mainMovie(["00091": playlist([movie] + attachment, chapters: 45), "00100": playlist([movie], chapters: 18)]) == "00100.mpls")
         let claude = ("00003", 0, 5806, 1)
-        #expect(try await hauptfilm(["01003": playlist([claude, ("00010", 0, 1, 1)], kapitel: 11), "00003": playlist([claude])]) == "01003.mpls")
+        #expect(try await mainMovie(["01003": playlist([claude, ("00010", 0, 1, 1)], chapters: 11), "00003": playlist([claude])]) == "01003.mpls")
     }
 
-    /// Inception: Extraction Mode (3:10, eine Tonspur) gegen den Film (2:28, vier Tonspuren).
-    @Test func mehrSpurenVorLaengererBonusfassung() async throws {
-        let film = (0..<10).map { (String(format: "%05d", 1 + $0), 0, 888, 5) }
-        let extraction = zip(film, (0..<10).map { (String(format: "%05d", 38 + $0), 0, 250, 1) }).flatMap { [$1, $0] }
-        #expect(try await hauptfilm(["00100": playlist(film, ton: 4), "00101": playlist(extraction, ton: 1)]) == "00100.mpls")
+    /// Inception: Extraction Mode (3:10, one audio track) vs. the movie (2:28, four audio tracks).
+    @Test func moreTracksBeatLongerBonusCut() async throws {
+        let movie = (0..<10).map { (String(format: "%05d", 1 + $0), 0, 888, 5) }
+        let extraction = zip(movie, (0..<10).map { (String(format: "%05d", 38 + $0), 0, 250, 1) }).flatMap { [$1, $0] }
+        #expect(try await mainMovie(["00100": playlist(movie, audio: 4), "00101": playlist(extraction, audio: 1)]) == "00100.mpls")
     }
 
-    /// Ordnerliste von GET /dateien/{id}/inhalt/<ordner>/ (Antwort wie am Pi, dat-296) und die aeltere Form als Array
-    @Test func inhaltOrdnerliste() throws {
-        let neu = Data(#"{"eintraege":[{"name":"PLAYLIST","verzeichnis":true},{"name":"index.bdmv","verzeichnis":false,"groesse":280},{"name":"CLIPINF","verzeichnis":true}],"pfad":"BDMV/"}"#.utf8)
-        #expect(try InhaltFileProvider.namen(neu) == ["CLIPINF", "PLAYLIST", "index.bdmv"])
-        #expect(try InhaltFileProvider.namen(Data(#"["b","a"]"#.utf8)) == ["a", "b"])
-        #expect(throws: (any Error).self) { try InhaltFileProvider.namen(Data("{}".utf8)) }
+    /// Folder listing from GET /files/{id}/content/<folder>/ (response as on the Pi, dat-296) and the older form as an array
+    @Test func contentFolderList() throws {
+        let new = Data(#"{"items":[{"name":"PLAYLIST","directory":true},{"name":"index.bdmv","directory":false,"size":280},{"name":"CLIPINF","directory":true}],"path":"BDMV/"}"#.utf8)
+        #expect(try ContentFileProvider.names(new) == ["CLIPINF", "PLAYLIST", "index.bdmv"])
+        #expect(try ContentFileProvider.names(Data(#"["b","a"]"#.utf8)) == ["a", "b"])
+        #expect(throws: (any Error).self) { try ContentFileProvider.names(Data("{}".utf8)) }
     }
 
-    @Test func ohneBDMV() async {
+    @Test func withoutBDMV() async {
         await #expect(throws: BlurayError.self) { try await BlurayDisc.open(MemoryFileProvider(files: [:])) }
     }
 }

@@ -4,7 +4,7 @@ import Foundation
 import Observation
 import VideoToolbox
 
-/// Spur fuer die Anzeige.
+/// Track for display.
 public struct TrackSummary: Identifiable, Sendable, Hashable {
     public var number: UInt64
     public var kind: String
@@ -12,28 +12,28 @@ public struct TrackSummary: Identifiable, Sendable, Hashable {
     public var language: String
     public var name: String?
     public var isDefault: Bool
-    /// Kann die Engine diese Spur wiedergeben?
+    /// Can the engine play this track?
     public var isPlayable: Bool
     public var detail: String
-    /// Warum nicht spielbar, fuer die Oberflaeche (Ton: "nicht spielbar, Umwandler noetig")
+    /// Why not playable, for the UI (audio: "not playable, needs the converter")
     public var note: String?
-    /// Bilduntertitel, die der Server als PNG liefert (`addServerSubtitles`), statt des eigenen Dekoders
+    /// Image subtitles that the server delivers as PNG (`addServerSubtitles`), instead of our own decoder
     public var isServerImages = false
-    /// Untertiteldatei neben dem Film, die der Server als Text liefert (`addServerTextSubtitles`, Spur ab 10001)
+    /// Subtitle file next to the movie that the server delivers as text (`addServerTextSubtitles`, track from 10001)
     public var isServerFile = false
-    /// Untertitel fuer Hoergeschaedigte (SDH; bisher nur aus dem Namen einer Untertiteldatei)
+    /// Subtitles for the hearing impaired (SDH; so far only from the name of a subtitle file)
     public var isSDH = false
-    /// Vom Server per Texterkennung aus einer Bildspur gewonnen (`untertitel_erkennen`, Datei `….ocr.vtt`): kann Lesefehler
-    /// enthalten, die Bildspur bleibt die Referenz
+    /// Obtained by the server via text recognition from an image track (`recognize_subtitles`, file `….ocr.vtt`): may contain
+    /// recognition errors, the image track remains the reference
     public var isRecognized = false
-    /// Spielt, aber hoerbar eingeschraenkt (DTS ueber den eigenen Kern-Decoder): Spurliste zeigt "Ton eingeschraenkt"
+    /// Plays, but audibly limited (DTS via our own core decoder): the track list shows "Limited audio"
     public var isLimited = false
-    /// Tonspur aus der Tondatei des Servers (Begleitton, E-AC-3)
-    public var isBegleitton = false
+    /// Audio track from the server's audio file (companion audio, E-AC-3)
+    public var isCompanion = false
     public var id: UInt64 { number }
 }
 
-/// Zahlen fuer Diagnose und Protokoll (Simulator, Mac, spaeter Apple TV).
+/// Numbers for diagnostics and log (Simulator, Mac, later Apple TV).
 public struct PlaybackDiagnostics: Sendable, Codable {
     public var state: String
     public var time: Double
@@ -53,183 +53,184 @@ public struct PlaybackDiagnostics: Sendable, Codable {
     public var readyForDisplay = false
     public var displayedPixelFormat: String?
     public var displayedSize: String?
-    /// Anzeige-Seitenverhaeltnis nach Pixel-Seitenverhaeltnis ("16:9") und das PAR selbst ("64:45", nil = quadratisch);
-    /// displayedAspect aus der Anhaengung des gezeigten Bildes (danach skaliert die Layer), sonst aus dem Format
+    /// Display aspect ratio after pixel aspect ratio ("16:9") and the PAR itself ("64:45", nil = square);
+    /// displayedAspect from the attachment of the displayed frame (the layer scales by it), otherwise from the format
     public var displayedAspect: String?
     public var pixelAspect: String?
     public var displayedTransfer: String?
-    /// Das angezeigte Bild traegt eine Dolby-Vision-RPU (VideoToolbox haengt sie an, wenn es den DV-Weg nimmt)
+    /// The displayed frame carries a Dolby Vision RPU (VideoToolbox attaches it when it takes the DV path)
     public var displayedDolbyVision: Bool?
     public var displayedPrimaries: String?
-    /// Geometrie des gezeigten Bildes und der eingereihten Bilder je Art (quelle, zwischen, bild, strom; Befund Apple TV
-    /// 13): Groesse, PAR, Apertur und Anzeigegroesse, nach der die Ebene skaliert; `wechsel` > 0 heisst, die Form
-    /// aenderte sich innerhalb einer Art
-    public var displayedGeometrie: BildGeometrie?
-    public var bildGeometrie: [BildGeometrie]?
+    /// Geometry of the displayed frame and of the enqueued frames per kind (source, between, image, stream; finding Apple TV
+    /// 13): size, PAR, aperture and display size by which the layer scales; `change` > 0 means the shape
+    /// changed within a kind
+    public var displayedGeometry: FrameGeometry?
+    public var frameGeometry: [FrameGeometry]?
     public var videoFormat: String?
-    /// Leser des Containers ("Matroska", "MP4/MOV (ISO-BMFF, isom)", "MPEG-TS/M2TS", ...; Auftrag Engine 36)
-    public var leser: String?
+    /// Container reader ("Matroska", "MP4/MOV (ISO-BMFF, isom)", "MPEG-TS/M2TS", ...; task Engine 36)
+    public var reader: String?
     public var audioFormat: String?
     public var feederFailure: String?
-    /// Software-Tondecoder (DTS-Kern): Rahmen, CPU, Ersatzverfahren
+    /// Software audio decoder (DTS core): frames, CPU, fallback method
     public var audioDecoder: String?
-    /// Wahl beim Oeffnen ("Systemsprache de", "Standardspur", ...) und Tonspuren ohne Wiedergabe
+    /// Choice when opening ("System language de", "Default track", ...) and audio tracks without playback
     public var audioChoice: String?
-    /// Angezeigtes Bild-Untertitel-Rechteck im Koordinatenraum des Stroms ("x,y w×h / 1920×1080")
+    /// Displayed image subtitle rectangle in the stream's coordinate space ("x,y w×h / 1920×1080")
     public var subtitleImage: String?
     public var audioNotPlayable: [String]?
     public var videoProblem: String?
     public var ioReads = 0
     public var ioBytes: Int64 = 0
-    /// Warten auf die Quelle und Vorauslesen (prozessweit, seit Start)
+    /// Waiting for the source and read-ahead (process-wide, since start)
     public var io: IOMeter.Snapshot?
-    /// Vorsprung der gelesenen Daten vor dem Takt (s), Puffern, Zahl der Aussetzer seit dem Oeffnen
+    /// Lead of the read data ahead of the clock (s), buffering, number of dropouts since opening
     public var ahead: Double?
     public var buffering = false
     public var stalls = 0
-    /// Neustarts seit dem Oeffnen und die letzten Anlaesse ("Ton-Ausgabe geleert 1800.1 s", "Sprung", ...)
+    /// Restarts since opening and the latest reasons ("Audio output flushed 1800.1 s", "Jump", ...)
     public var restarts = 0
     public var restartReasons: [String] = []
-    /// Verworfene Tonrahmen dieses Durchlaufs: kaputt (AC-3 abgeschnitten, ohne Sync) bzw. doppelter Zeitstempel
+    /// Discarded audio frames of this run: broken (AC-3 truncated, without sync) or duplicate timestamp
     public var audioBroken = 0
     public var audioDuplicate = 0
-    /// Takt stand bei "playing" 5 s still und wurde neu aufgesetzt (seit dem Oeffnen)
-    public var haenger = 0
-    /// Befund 3: die ersten Haenger mit Zustand (warum stand der Takt zuerst?) und die Stufe des Waechters
-    public var ersteHaenger: [String]?
-    /// Takt-Queue (setRate, Leeren, Ton-Weg): laeuft/haengt ein Aufruf, Ueberfaellige, laengster Aufruf
-    public var takt: [String: String]?
-    /// Ton-Ausgabe hing dreimal: Wiedergabe ohne Ton (Bild auf der Uhr des Synchronizers); im Testbetrieb ohne Ton
-    /// "Ton aus (Testbetrieb)"
-    public var tonAus: String?
-    /// Testbetrieb ohne Ton (`-ton aus`, `app.ton_aus`, `ENGINE_TON_AUS=1`): kein Audio-Renderer, keine AudioQueue
-    public var tonAusTestbetrieb: Bool?
-    public var tonWegNeu = 0
-    /// Auftrag Engine 22, Punkt 4: Meldung an den Nutzer (antwortet_nicht, steht_wiederholt) und die letzten Pruefungen
-    /// des Ton-Geraets (Anlass: Befund, Geraet, Samples im Fenster, Dauer)
-    public var tonProblem: String?
-    public var tonGeraetPruefungen: [String]?
-    /// Strom fuer die Automatik (iPhone/iPad): Stand, Grund ohne Glaettung, Wandler ruht deswegen
-    public var glaettungStrom: GlaettungsStrom?
-    public var glaettungStromGrund: String?
-    public var glaettungStromRuht = false
-    /// Ruhe ohne Rueckfall (Auftrag Engine 24, Punkt 2): Anzeige, Thermik, Strom; Grund und ob der Wandler deswegen ruht
-    public var glaettungSchonung: GlaettungsSchonung?
-    public var glaettungSchonungGrund: String?
-    public var glaettungSchonungRuht = false
-    /// Gespielter Winkel und Zahl der Winkel der Datei (1 ohne), letzter Fehler beim Wechsel
-    public var winkel = 1
-    public var winkelAnzahl = 1
-    public var winkelFehler: String?
-    /// Mac: Ausgabegeraet des Tons und Wechsel seit dem Start (Ton folgt dem Standardgeraet)
-    public var tonGeraet: String?
-    public var tonGeraetWechsel = 0
-    /// Gewaehlte Wiedergaberate (rate oben ist die tatsaechliche, 0 bei Pause/Puffern) und Lautstaerke
+    /// Clock stood still for 5 s while "playing" and was restarted (since opening)
+    public var stallCount = 0
+    /// Finding 3: the first stalls with state (why did the clock stop first?) and the watchdog's stage
+    public var firstStalls: [String]?
+    /// Clock queue (setRate, flush, audio path): is a call running/hanging, overdue calls, longest call
+    public var tick: [String: String]?
+    /// Audio output hung three times: playback without audio (video on the synchronizer's clock); in the test mode
+    /// without audio "Audio off (test mode)"
+    public var audioOff: String?
+    /// Test mode without audio (`-audio off`, `app.audio_off`, `ENGINE_AUDIO_OFF=1`): no audio renderer, no AudioQueue
+    public var audioOffTestMode: Bool?
+    public var audioPathRenewals = 0
+    /// Task Engine 22, item 4: notice to the user (`AudioProblem`: responding_not, stopped_repeated) and the latest checks
+    /// of the audio device (occasion: finding, device, samples in the window, duration)
+    public var audioProblem: String?
+    public var audioDeviceChecks: [String]?
+    /// Power for the automatic mode (iPhone/iPad): state, reason without smoothing, converter idles because of it
+    public var smoothingPower: SmoothingPower?
+    public var smoothingPowerReason: String?
+    public var smoothingPowerIdle = false
+    /// Idle without fallback (task Engine 24, item 2): display, thermals, power; reason and whether the converter idles
+    /// because of it
+    public var smoothingPowerSaving: SmoothingPowerSaving?
+    public var smoothingPowerSavingReason: String?
+    public var smoothingPowerSavingIdle = false
+    /// Played angle and number of angles of the file (1 without), last error when switching
+    public var angle = 1
+    public var angleCount = 1
+    public var angleError: String?
+    /// Mac: audio output device and switches since start (audio follows the default device)
+    public var audioDevice: String?
+    public var audioDeviceChanges = 0
+    /// Chosen playback rate (rate above is the actual one, 0 when paused/buffering) and volume
     public var playbackRate: Float = 1
     public var volume: Float = 1
-    /// Bis wohin Bild und Ton an die Renderer gegangen sind (Darstellungszeit, Ton mit Versatz), Sekunden
+    /// How far video and audio have gone to the renderers (presentation time, audio with offset), seconds
     public var videoReadUntil: Double?
     public var audioReadUntil: Double?
-    /// Erstes Tonpaket seit dem letzten Start oder Sprung (mit Versatz), Sekunden
+    /// First audio packet since the last start or jump (with offset), seconds
     public var audioStart: Double?
-    /// Ton- und Untertitelversatz in Sekunden (positiv = spaeter)
+    /// Audio and subtitle offset in seconds (positive = later)
     public var audioOffset: Double = 0
     public var subtitleOffset: Double = 0
     public var subtitleTrack: UInt64?
     public var subtitleText: String?
     public var subtitles: SubtitleStore.Statistics?
-    /// Quelle des gewaehlten Bilduntertitels: "eigener Dekoder" oder "Server-Bilder"
+    /// Source of the chosen image subtitle: "own decoder" or "Server images"
     public var subtitleSource: String?
-    /// Server-Bilduntertitel der gewaehlten Spur (Zeitplan, geladen, im Flug, Zwischenspeicher)
-    public var serverSubtitles: ServerBildSpur.Statistik?
-    /// Untertiteldatei vom Server der gewaehlten Spur (Zustand, Cues, Bytes)
-    public var serverSubtitleFile: ServerTextSpur.Statistik?
-    /// Gueltiger PGS-Bildsatz der gewaehlten Spur: "Zeit Breite×Hoehe n Bilder [x,y wxh …]"
+    /// Server image subtitles of the chosen track (schedule, loaded, in flight, cache)
+    public var serverSubtitles: ServerBitmapSubtitleTrack.Stats?
+    /// Subtitle file from the server for the chosen track (state, cues, bytes)
+    public var serverSubtitleFile: ServerTextSubtitleTrack.Stats?
+    /// Valid PGS display set of the chosen track: "time width×height n images [x,y wxh …]"
     public var pgs: String?
-    /// Bewegungsglaettung (Spike 7): gewuenscht, tatsaechlich aktiv, Grund fuer Abweichung, Zahlen des Wandlers
-    public var glaettung: String?
-    public var glaettungAktiv: String?
-    public var glaettungProblem: String?
-    /// Wahl fuer die laufende Datei (Automatik oder fest) mit Grund; Glaettung ruht (Originalrate nach Rueckfall)
-    public var glaettungWahl: GlaettungsEntscheidung?
-    public var glaettungRuht: Bool?
-    /// A/B-Vergleich der Sichtpruefung: Zwischenbilder gerade aus (nil ohne Wandler)
-    public var glaettungVergleichAus: Bool?
-    public var glaettungProtokoll: [String]?
-    public var wandler: BildratenWandler.Statistik?
-    /// Start und Spulen (Auftrag Engine 20, Punkt 3): die letzten Starts, der laufende zuletzt
-    public var wiedergabestart: [Wiedergabestart]?
-    /// Vorgewaermte Prozessor-Konfigurationen (Detailseite) mit Dauer: "niedrigeLatenz 720x576 n=1: 1440 ms"
-    public var vorgewaermt: [String]?
-    /// Zahlen des Wandlers, als ihn das Sicherheitsnetz abschaltete (dann ist `wandler` nil)
-    public var wandlerZuletzt: BildratenWandler.Statistik?
-    /// Sicherheitsnetz der Glaettung: Anlauf, Fenster, Urteil, Grund
-    public var glaettungNetz: GlaettungsNetz.Stand?
-    /// Hard-Telecine als 24p (NTSC-MPEG-2 mit 29,97): Zahlen des Weges, eingerastet oder nicht
-    public var telecine: UmkehrTelecine.Statistik?
-    /// Zeilensprung-MPEG-2 mit 25 Bildern/s (PAL): eigener Weg mit Deinterlacing (Film 25p, Video 50p), Zahlen und Modus
-    public var zeilensprung: Zeilensprung.Statistik?
-    /// Ausgabebilder des Wandlers, die nach ihrer PTS beim Renderer ankamen (zu spaet, werden kaum gezeigt)
+    /// Motion smoothing (spike 7): requested, actually active, reason for deviation, converter numbers
+    public var smoothing: String?
+    public var activeSmoothing: String?
+    public var smoothingProblem: String?
+    /// Choice for the current file (automatic or fixed) with reason; smoothing idles (original rate after fallback)
+    public var smoothingChoice: SmoothingDecision?
+    public var smoothingIdle: Bool?
+    /// A/B comparison of the visual check: interpolated frames currently off (nil without converter)
+    public var smoothingComparisonOff: Bool?
+    public var smoothingLog: [String]?
+    public var converter: FrameRateConverter.Stats?
+    /// Start and seeking (task Engine 20, item 3): the latest starts, the current one last
+    public var playbackStarts: [PlaybackStart]?
+    /// Prewarmed processor configurations (detail page) with duration: "lowLatency 720x576 n=1: 1440 ms"
+    public var prewarmed: [String]?
+    /// Converter numbers when the safety net switched it off (then `converter` is nil)
+    public var lastConverter: FrameRateConverter.Stats?
+    /// Smoothing safety net: startup, window, verdict, reason
+    public var smoothingSafetyNet: SmoothingSafetyNet.Status?
+    /// Hard telecine as 24p (NTSC MPEG-2 at 29.97): numbers of the path, locked or not
+    public var telecine: InverseTelecine.Stats?
+    /// Interlaced MPEG-2 at 25 frames/s (PAL): own path with deinterlacing (film 25p, video 50p), numbers and mode
+    public var interlaced: Deinterlacer.Stats?
+    /// Converter output frames that reached the renderer after their PTS (too late, hardly shown)
     public var videoLate = 0
-    /// Tonpuffer und Unterlaeufe (Ton unter Last, Lauf AG)
+    /// Audio buffer and underruns (audio under load, run AG)
     public var audioBuffer: AudioBufferStatus?
-    /// Eingriffe in Rate, Takt, Lautstaerke und Versatz je Minute (Spike AC-3)
-    public var tonRegelung: TonRegelung?
-    /// HLS-Weg (Auftrag Engine 52): Beschreibung, solange er spielt, sonst der Grund des letzten Rueckfalls
+    /// Interventions in rate, clock, volume and offset per minute (spike AC-3)
+    public var audioRegulation: AudioRegulation?
+    /// HLS path (task Engine 52): description while it plays, otherwise the reason of the last fallback
     public var hls: String?
 }
 
-/// Tonpuffer: wie viel Ton vor dem Takt liegt und ob der Renderer leer lief.
+/// Audio buffer: how much audio lies ahead of the clock and whether the renderer ran empty.
 public struct AudioBufferStatus: Sendable, Codable, Equatable {
-    /// Gelesener Ton vor dem Takt (Warteschlange und Renderer), Sekunden
+    /// Audio read ahead of the clock (queue and renderer), seconds
     public var seconds: Double?
-    /// Davon schon beim Renderer, Sekunden
+    /// Of that already at the renderer, seconds
     public var rendererSeconds: Double?
-    /// Tonpakete, die nach ihrer Zeit beim Renderer ankamen, wie oft das anfing (seit dem Oeffnen), laengste Verspaetung
-    /// (dieser Durchlauf)
+    /// Audio packets that reached the renderer after their time, how often that started (since opening), longest
+    /// lateness (this run)
     public var late = 0
     public var underruns = 0
     public var lateMaxMs = 0.0
-    /// Tonpakete, deren Zeitstempel an das genaue Ende des vorigen angeschlossen wurde (Container gerundet), groesste
-    /// Korrektur, und echte Spruenge (> 2 ms, dieser Durchlauf). Ohne Anschluss waeren das Luecken oder Ueberlappungen.
+    /// Audio packets whose timestamp was joined to the exact end of the previous one (container rounded), largest
+    /// correction, and real jumps (> 2 ms, this run). Without joining these would be gaps or overlaps.
     public var retimed = 0
     public var retimeMaxMs = 0.0
     public var discontinuities = 0
-    /// "Ton-Ausgabe automatisch geleert" seit dem Oeffnen (Ausgabe gewechselt oder Rahmen nicht spielbar)
+    /// "Audio output flushed automatically" since opening (output switched or frame not playable)
     public var autoFlushes = 0
-    /// Angehalten zum Puffern seit dem Oeffnen (Vorrat unter `pufferung.anhalten`)
+    /// Paused for buffering since opening (reserve below `pufferung.anhalten`)
     public var bufferingStops = 0
-    /// Geltende Pufferung ("lokal", "netz", "netz unter Last") mit ihren Zahlen
-    public var pufferung: String = ""
+    /// Buffering profile in effect ("local", "network", "network under load") with its numbers
+    public var bufferingProfile: String = ""
 }
 
-/// Wie viel die Engine vor dem Start liest und wann sie zum Puffern anhaelt. Am Netz mehr als lokal; steht der Server
-/// unter Last (`PlaybackEngine.serverLast`), noch mehr: lieber ein paar Sekunden "Puffere" als Ton mit Luecken.
-public struct Pufferung: Sendable, Equatable, Codable {
+/// How much the engine reads before the start and when it pauses to buffer. More on the network than locally; if the
+/// server is under load (`PlaybackEngine.serverLast`), even more: rather a few seconds of "Buffering" than audio with gaps.
+public struct BufferingProfile: Sendable, Equatable, Codable {
     public var name: String
-    /// So viele Sekunden Bild und Ton hinter dem Start gelesen, bevor der Takt laeuft (0 = nur erste Bilder, etwas Ton)
-    public var vorpuffer: Double
-    /// Unter diesem Vorsprung haelt der Takt an, ab `weiter` laeuft er wieder (Sekunden)
-    public var anhalten: Double
-    public var weiter: Double
-    /// Hoechstens so viele Sekunden in den Warteschlangen vor den Renderern
-    public var vorrat: Double
-    /// Vorauslesen am Netz in Bloecken zu 4 MiB (`IOSettings.httpReadAheadBlocks`)
-    public var netzBloecke: Int
+    /// That many seconds of video and audio read past the start before the clock runs (0 = only first frames, some audio)
+    public var prebuffer: Double
+    /// Below this lead the clock pauses, from `next` on it runs again (seconds)
+    public var pauseControl: Double
+    public var next: Double
+    /// At most this many seconds in the queues ahead of the renderers
+    public var burst: Double
+    /// Network read-ahead in blocks of 4 MiB (`IOSettings.httpReadAheadBlocks`)
+    public var networkBlocks: Int
 
-    public static let lokal = Pufferung(name: "lokal", vorpuffer: 0, anhalten: 0.1, weiter: 1, vorrat: 2, netzBloecke: 2)
-    public static let netz = Pufferung(name: "netz", vorpuffer: 3, anhalten: 0.5, weiter: 3, vorrat: 6, netzBloecke: 3)
-    public static let netzUnterLast = Pufferung(name: "netz unter Last", vorpuffer: 5, anhalten: 0.5, weiter: 5, vorrat: 10,
-                                                netzBloecke: 6)
+    public static let local = BufferingProfile(name: "local", prebuffer: 0, pauseControl: 0.1, next: 1, burst: 2, networkBlocks: 2)
+    public static let network = BufferingProfile(name: "network", prebuffer: 3, pauseControl: 0.5, next: 3, burst: 6, networkBlocks: 3)
+    public static let networkUnderLoad = BufferingProfile(name: "network under load", prebuffer: 5, pauseControl: 0.5, next: 5, burst: 10,
+                                                networkBlocks: 6)
 
-    public var beschreibung: String {
-        String(format: "%@ (vor %.0f s, an %.1f s, weiter %.0f s, Vorrat %.0f s, %d Bloecke)", name, vorpuffer, anhalten, weiter,
-               vorrat, netzBloecke)
+    public var description: String {
+        String(format: "%@ (pre %.0f s, pause %.1f s, resume %.0f s, reserve %.0f s, %d blocks)", name, prebuffer, pauseControl, next,
+               burst, networkBlocks)
     }
 }
 
-/// Wiedergabe-Engine: Matroska demuxen, Video ueber AVSampleBufferDisplayLayer (dekodiert mit VideoToolbox),
-/// Ton ueber AVSampleBufferAudioRenderer, gemeinsamer Takt ueber AVSampleBufferRenderSynchronizer.
+/// Playback engine: Matroska demuxing, video via AVSampleBufferDisplayLayer (decoded with VideoToolbox),
+/// audio via AVSampleBufferAudioRenderer, shared clock via AVSampleBufferRenderSynchronizer.
 @Observable @MainActor
 public final class PlaybackEngine {
     public enum State: Equatable, Sendable {
@@ -243,608 +244,610 @@ public final class PlaybackEngine {
     public private(set) var tracks: [TrackSummary] = []
     public private(set) var chapters: [Chapter] = []
     public private(set) var selectedAudioTrack: UInt64?
-    /// Wie die Tonspur beim Oeffnen gewaehlt wurde (Diagnose)
+    /// How the audio track was chosen when opening (diagnostics)
     @ObservationIgnored private var audioChoice = ""
-    /// Begleitton (Auftrag Engine 54): Tonspuren aus Tondateien des Servers fuer die naechste `open(url:)`, mit Kopf und
-    /// Sitzung der Fassung
-    @ObservationIgnored var begleittonAngebot: (spuren: [BegleittonSpur], kopf: [String: String], sitzung: URLSession?)?
-    /// Begleitton-Spuren, deren Tondatei in dieser Datei ausgefallen ist (nicht wieder von selbst waehlen)
-    @ObservationIgnored private var begleittonAusgefallen: Set<UInt64> = []
-    /// Sichtbarer Hinweis, wenn die Tondatei fehlt oder ausfaellt ("Begleitton ausgefallen: …"); nil, solange alles geht
-    public private(set) var begleittonProblem: String?
-    /// Dasselbe als Art fuer die Oberflaeche
-    public private(set) var begleittonStoerung: BegleittonStoerung?
-    /// Wie der Ton gerade laeuft (Messlauf, Diagnose)
-    public var tonweg: Tonweg {
-        if let h = hls { return h.tonIstBegleitton ? .begleittonHLS : selectedAudioTrack == nil ? .ohne : .hls }
-        guard let n = selectedAudioTrack, tonAus == nil, let t = demuxTracks.first(where: { $0.number == n }) else { return .ohne }
-        if t.begleitton { return .begleittonEigene }
-        return AudioTrackChoice.isLimited(t) ? .dtsKernGeschaetzt : .selbeDatei
+    /// Companion audio (task Engine 54): audio tracks from the server's audio files for the next `open(url:)`, with
+    /// header and session of the version
+    @ObservationIgnored var companionAudioOffer: (tracks: [CompanionAudioTrack], header: [String: String], session: URLSession?)?
+    /// Companion audio tracks whose audio file failed in this file (do not choose them again by itself)
+    @ObservationIgnored private var companionAudioFailed: Set<UInt64> = []
+    /// Visible notice when the audio file is missing or fails ("Companion audio failed: …"); nil while all is well
+    public private(set) var companionAudioProblem: String?
+    /// The same as a kind for the UI
+    public private(set) var companionAudioDisruption: CompanionAudioDisruption?
+    /// How audio is currently playing (measurement run, diagnostics)
+    public var audioPath: AudioPath {
+        if let h = hls { return h.audioIsCompanion ? .companionAudioHLS : selectedAudioTrack == nil ? .without : .hls }
+        guard let n = selectedAudioTrack, audioOff == nil, let t = demuxTracks.first(where: { $0.number == n }) else { return .without }
+        if t.companionAudio { return .companionAudioOwn }
+        return AudioTrackChoice.isLimited(t) ? .dtsCoreEstimated : .sameFile
     }
-    /// Der gewaehlte Ton ist eingeschraenkt (DTS ueber den eigenen Kern-Decoder): die Oberflaeche zeigt es an
-    public var tonEingeschraenkt: Bool { tonweg == .dtsKernGeschaetzt }
+    /// The chosen audio is limited (DTS via our own core decoder): the UI shows it
+    public var isAudioLimited: Bool { audioPath == .dtsCoreEstimated }
     public private(set) var selectedSubtitleTrack: UInt64?
-    /// Gerade sichtbarer Text-Untertitel (nach Takt des Synchronizers, 50-ms-Raster)
+    /// Currently visible text subtitle (by the synchronizer's clock, 50 ms grid)
     public private(set) var subtitleText: String?
-    /// Bild-Untertitel (PGS) der gewaehlten Spur zur aktuellen Zeit
+    /// Image subtitle (PGS) of the chosen track at the current time
     public private(set) var subtitleImage: SubtitleImage?
-    /// Gewaehlte Server-Bildspur wartet, weil der Server sie noch liest (503 untertitel_wird_gelesen): Fortschritt in
-    /// Prozent (-1: ohne Angabe), sonst nil
-    public private(set) var subtitleWartetProzent: Int?
+    /// Chosen server image track is waiting because the server is still reading it (503 subtitle_being_read):
+    /// progress in percent (-1: unspecified), otherwise nil
+    public private(set) var subtitleWaitingPercent: Int?
     public private(set) var videoTrack: UInt64?
     public private(set) var videoFormat: VideoFormat?
     public private(set) var title: String?
     public private(set) var isSeeking = false
-    /// Takt angehalten, weil die Daten nicht nachkommen (Netz); geht bei 1 s Vorsprung weiter
+    /// Clock paused because the data cannot keep up (network); continues at 1 s lead
     public private(set) var isBuffering = false {
         didSet {
-            // Dauer der Stocker fuer die Messwerte der Wiedergabe
+            // Duration of hitches for the playback metrics
             guard isBuffering != oldValue else { return }
-            let jetzt = ProcessInfo.processInfo.systemUptime
-            if isBuffering { stockerBeginn = jetzt } else if let b = stockerBeginn {
-                stockerBeginn = nil
-                stockerLetzterMs = (jetzt - b) * 1000
-                stockerMsSumme += (jetzt - b) * 1000
+            let now = ProcessInfo.processInfo.systemUptime
+            if isBuffering { hitchStart = now } else if let b = hitchStart {
+                hitchStart = nil
+                lastHitchMs = (now - b) * 1000
+                hitchMsSum += (now - b) * 1000
             }
         }
     }
-    @ObservationIgnored private var stockerBeginn: Double?
-    @ObservationIgnored private var stockerLetzterMs: Double?
-    @ObservationIgnored private var stockerMsSumme = 0.0
-    /// Messwerte der Wiedergabe der letzten Sekunde (Auftrag Engine 52): Netz, Demuxer, Puffer, Stocker, verworfene
-    /// Bilder, CPU. Jede Sekunde neu, solange eine Datei offen ist; dazu eine Zeile im Log (Kategorie `wiedergabe`).
-    public private(set) var messwerte: WiedergabeMesswerte?
-    /// Zweiter Weg (Auftrag Engine 52, Teil 2): AVPlayer fuer HLS vom Server, solange er spielt; die Oberflaeche zeigt dann
-    /// dessen Bild (AVPlayerLayer) statt der Display-Layer. nil = eigene Engine.
-    public private(set) var hlsSpieler: AVPlayer?
-    /// Warum der HLS-Weg zuletzt aufgab (Rueckfall auf die eigene Engine), fuer Diagnose
-    public private(set) var hlsRueckfall: String?
-    @ObservationIgnored var hls: HLSWeg?
-    @ObservationIgnored private var messer = WiedergabeMesser()
-    @ObservationIgnored private var messSchleife: Task<Void, Never>?
-    /// Messwerte auch ins Log schreiben (Standard an; `ENGINE_MESSWERTE_LOG=0` aus)
-    nonisolated static let messwerteLog = ProcessInfo.processInfo.environment["ENGINE_MESSWERTE_LOG"] != "0"
-    /// Gewaehlte Wiedergaberate (0,75…2); gilt beim Spielen, auch nach Spulen und Puffern.
-    /// Der Ton behaelt die Tonhoehe (spektrales Time-Stretching des Renderers).
+    @ObservationIgnored private var hitchStart: Double?
+    @ObservationIgnored private var lastHitchMs: Double?
+    @ObservationIgnored private var hitchMsSum = 0.0
+    /// Playback metrics of the last second (task Engine 52): network, demuxer, buffer, hitches, discarded
+    /// frames, CPU. Renewed every second while a file is open; plus a line in the log (category `playback`).
+    public private(set) var measuredValues: PlaybackMetrics?
+    /// Second path (task Engine 52, part 2): AVPlayer for HLS from the server while it plays; the UI then shows
+    /// its video (AVPlayerLayer) instead of the display layer. nil = own engine.
+    public private(set) var hlsPlayer: AVPlayer?
+    /// Why the HLS path last gave up (fallback to the own engine), for diagnostics
+    public private(set) var hlsFallback: String?
+    @ObservationIgnored var hls: HLSPath?
+    @ObservationIgnored private var meter = PlaybackMeter()
+    @ObservationIgnored private var measurementLoop: Task<Void, Never>?
+    /// Also write metrics to the log (default on; `ENGINE_METRICS_LOG=0` off)
+    nonisolated static let metricsLog = ProcessInfo.processInfo.environment["ENGINE_METRICS_LOG"] != "0"
+    /// Chosen playback rate (0.75…2); applies while playing, also after seeking and buffering.
+    /// Audio keeps its pitch (the renderer's spectral time stretching).
     public private(set) var playbackRate: Float = 1
-    /// Unter 0,75 klingt das Time-Stretching hoerbar kuenstlich; daher nicht langsamer
+    /// Below 0.75 the time stretching sounds audibly artificial; hence not slower
     nonisolated public static let playbackRateRange: ClosedRange<Float> = 0.75...2
-    /// Lautstaerke 0…1 (nur dieser Renderer, nicht die Systemlautstaerke)
+    /// Volume 0…1 (only this renderer, not the system volume)
     public var volume: Float = 1 {
         didSet {
             let v = min(max(volume.isFinite ? volume : 1, 0), 1)
             if v != volume { volume = v }
             if oldValue != v {
-                tonRegelung.zaehle(.lautstaerke, bei: currentTime, String(format: "%.3f→%.3f", oldValue, v))
+                audioRegulation.count(.volume, near: currentTime, String(format: "%.3f→%.3f", oldValue, v))
             }
-            // Ueber die Takt-Queue: auch die Lautstaerke erreicht die AudioQueue (Befund 3)
-            let a = Unverschickbar(audioRenderer)
-            if let h = hls { h.spieler.volume = v; return }
-            guard tonAus == nil else { return }   // neuerTonRenderer uebernimmt die Lautstaerke
-            takt.einreihen("lautstaerke") { a.wert.volume = v }
+            // Via the clock queue: the volume also reaches the AudioQueue (finding 3)
+            let a = NonSendableBox(audioRenderer)
+            if let h = hls { h.attachPlayer.volume = v; return }
+            guard audioOff == nil else { return }   // neuerTonRenderer takes over the volume
+            tick.enqueue("volume") { a.value.volume = v }
         }
     }
     public private(set) var stalls = 0
-    /// Server meldet Last (`GET /server` `last`): mehr vorauslesen und vorpuffern. Setzt die App aus der Mediathek.
-    public var serverLast = false {
-        didSet { if serverLast != oldValue { pufferungAnwenden() } }
+    /// Server reports load (`GET /server` `last`): read ahead and prebuffer more. Set by the app from the library.
+    public var serverUnderLoad = false {
+        didSet { if serverUnderLoad != oldValue { applyBufferingProfile() } }
     }
-    /// Feste Pufferung (Messung, engine-probe ENGINE_PUFFERUNG); nil = nach Quelle und `serverLast`
-    public var pufferungVorgabe: Pufferung? {
-        didSet { pufferungAnwenden() }
+    /// Fixed buffering (measurement, engine-probe ENGINE_BUFFERING); nil = by source and `serverUnderLoad`
+    public var bufferingProfileOverride: BufferingProfile? {
+        didSet { applyBufferingProfile() }
     }
-    public private(set) var pufferung: Pufferung = .lokal
-    /// Anzeigegroesse vom Server (`technik.video.anzeige_breite`/`anzeige_hoehe`) der laufenden Datei (`open(… anzeige:)`):
-    /// Rueckfall, wenn Container und VUI kein Seitenverhaeltnis nennen
-    @ObservationIgnored private var anzeigeHinweis: (breite: Int, hoehe: Int)?
-    /// Das Seitenverhaeltnis der laufenden Datei stammt vom Server (Diagnose)
-    public private(set) var seitenverhaeltnisVomServer = false
-    @ObservationIgnored private var quelleImNetz = false
-    @ObservationIgnored private var tonLeerungen = 0
-    /// Eingriffe in Rate, Takt, Lautstaerke und Versatz (Spike AC-3)
-    @ObservationIgnored private var tonRegelung = TonRegelungZaehler()
-    /// Unterlaeufe und verspaetete Tonpakete frueherer Durchlaeufe seit dem Oeffnen (jeder Sprung baut einen neuen Feeder)
-    @ObservationIgnored private var tonFrueher = (unterlaeufe: 0, spaet: 0)
-    /// Tonversatz in Sekunden (positiv = Ton spaeter), -5…5 in 10-ms-Schritten. Wirkt ueber die Zeitstempel der
-    /// Tonpakete (kein Resampling); ein Wechsel setzt an der aktuellen Stelle neu auf. Ist der Ton spaeter, fehlt
-    /// er nach jedem Spulen fuer die Dauer des Versatzes (der Feeder liest ab dem Keyframe der Zielzeit).
+    public private(set) var bufferingProfile: BufferingProfile = .local
+    /// Display size from the server (`tech.video.display_width`/`display_height`) of the current file
+    /// (`open(… display:)`): fallback when container and VUI state no aspect ratio
+    @ObservationIgnored private var displayHint: (width: Int, height: Int)?
+    /// The aspect ratio of the current file comes from the server (diagnostics)
+    public private(set) var aspectRatioFromServer = false
+    @ObservationIgnored private var isSourceOnNetwork = false
+    @ObservationIgnored private var audioFlushes = 0
+    /// Interventions in rate, clock, volume and offset (spike AC-3)
+    @ObservationIgnored private var audioRegulation = AudioRegulationCounter()
+    /// Underruns and late audio packets of earlier runs since opening (every jump builds a new feeder)
+    @ObservationIgnored private var audioBefore = (underrunCount: 0, late: 0)
+    /// Audio offset in seconds (positive = audio later), -5…5 in 10 ms steps. Works via the timestamps of the
+    /// audio packets (no resampling); a change restarts at the current position. If the audio is later, it is
+    /// missing after every seek for the duration of the offset (the feeder reads from the keyframe of the target time).
     public private(set) var audioOffset: Double = 0
-    /// Untertitelversatz in Sekunden (positiv = Untertitel spaeter), -5…5 in 10-ms-Schritten; wirkt sofort.
+    /// Subtitle offset in seconds (positive = subtitles later), -5…5 in 10 ms steps; takes effect immediately.
     public private(set) var subtitleOffset: Double = 0
     nonisolated public static let offsetRange: ClosedRange<Double> = -5...5
-    /// Auf 10 ms gerundet und auf ±5 s begrenzt
+    /// Rounded to 10 ms and limited to ±5 s
     nonisolated public static func normalizedOffset(_ s: Double) -> Double {
         guard s.isFinite else { return 0 }
         return (min(max(s, offsetRange.lowerBound), offsetRange.upperBound) * 100).rounded() / 100
     }
-    /// Videospur vorhanden, aber nicht abspielbar (z. B. kein Decoder); Ton laeuft dann allein.
+    /// Video track present but not playable (e.g. no decoder); audio then runs alone.
     public private(set) var videoProblem: String?
-    /// Bewegungsglaettung (Spike 7), Opt-in: Zwischenbilder auf 59,94 bzw. 50 fps ueber den zweiten Videoweg
-    /// (`BildratenWandler`). Ein Wechsel waehrend der Wiedergabe startet an der aktuellen Stelle neu.
-    public var glaettung: Glaettung = .aus {
+    /// Motion smoothing (spike 7), opt-in: interpolated frames to 59.94 or 50 fps via the second video path
+    /// (`FrameRateConverter`). A change during playback restarts at the current position.
+    public var smoothing: Smoothing = .off {
         didSet {
-            guard glaettung != oldValue, automatik == nil else { return }
-            glaettungGesperrt = false; einrichtungGescheitert = nil
-            netz.neu(); wandlerZuletzt = nil
+            guard smoothing != oldValue, autoSmoothing == nil else { return }
+            isSmoothingLocked = false; setupFailed = nil
+            network.new(); lastConverter = nil
             if demuxer != nil {
-                // Grund im Protokoll der Neustarts (dort mit der Stelle): Befund des Owners, Position nach dem Umschalten
-                // 751 statt um 6020 s
-                restartReason = "Glaettung \(glaettung.rawValue)"
+                // Reason in the restart log (there with the position): Owner's finding, position after switching
+                // 751 instead of around 6020 s
+                restartReason = "Smoothing \(smoothing.rawValue)"
                 seek(to: currentTime)
             }
         }
     }
-    /// Automatik der Glaettung (Auftrag Engine 18): gesetzt, waehlt die Engine den Modus je Datei selbst
-    /// (`GlaettungsAutomatik.wahl`: Plattform, Probe, Groesse, Bildrate, HDR, Dolby Vision); `glaettung` gilt dann nicht.
-    /// nil: fester Modus aus `glaettung` (Expertenwahl unter Diagnose, Startargument, engine-probe). Eine neue Probe oder
-    /// ein Wechsel setzt nur dann an der Stelle neu auf, wenn sich der Modus fuer die laufende Datei aendert.
-    public var automatik: GlaettungsAutomatik? {
+    /// Smoothing automatic mode (task Engine 18): when set, the engine chooses the mode per file itself
+    /// (`AutoSmoothing.choice`: platform, probe, size, frame rate, HDR, Dolby Vision); `smoothing` does not apply then.
+    /// nil: fixed mode from `smoothing` (expert choice under diagnostics, launch argument, engine-probe). A new probe or
+    /// a change only restarts at the position if the mode for the current file changes.
+    public var autoSmoothing: AutoSmoothing? {
         didSet {
-            guard automatik != oldValue, demuxer != nil, !automatikStill else { return }
-            let neu = entscheidung(videoFormat)
-            guard neu.modus != (glaettungEntscheidung?.modus ?? .aus) else {
-                glaettungEntscheidung = neu
+            guard autoSmoothing != oldValue, demuxer != nil, !autoSmoothingSilent else { return }
+            let new = decision(videoFormat)
+            guard new.mode != (smoothingDecision?.mode ?? .off) else {
+                smoothingDecision = new
                 return
             }
-            glaettungGesperrt = false; einrichtungGescheitert = nil
-            netz.neu(); wandlerZuletzt = nil
-            restartReason = "Glaettung \(neu.automatisch ? "automatisch " : "")\(neu.modus.rawValue)"
+            isSmoothingLocked = false; setupFailed = nil
+            network.new(); lastConverter = nil
+            restartReason = "Smoothing \(new.automatic ? "automatic " : "")\(new.mode.rawValue)"
             seek(to: currentTime)
         }
     }
-    @ObservationIgnored private var automatikStill = false
-    /// Neue Zahlen fuer die Automatik (laufende Messung), gelten ab der naechsten Wahl; die laufende Wiedergabe setzt
-    /// nicht neu auf (sie wechselt bei Bedarf selbst ueber die Weiche)
-    public func automatikOhneNeustart(_ a: GlaettungsAutomatik) {
-        automatikStill = true
-        automatik = a
-        automatikStill = false
+    @ObservationIgnored private var autoSmoothingSilent = false
+    /// New numbers for the automatic mode (running measurement), apply from the next choice; the current playback does
+    /// not restart (it switches by itself via the switcher if needed)
+    public func autoSmoothingWithoutRestart(_ a: AutoSmoothing) {
+        autoSmoothingSilent = true
+        autoSmoothing = a
+        autoSmoothingSilent = false
     }
-    /// Was fuer die laufende Datei gewaehlt ist (Modus, automatisch oder fest, Grund); nil ohne Wiedergabe
-    public private(set) var glaettungEntscheidung: GlaettungsEntscheidung?
-    /// Glaettung ruht (Rueckfall des Sicherheitsnetzes): Originalrate ohne Neustart, Wiederanlauf nach 2 Minuten ruhig
-    public private(set) var glaettungRuht = false
+    /// What is chosen for the current file (mode, automatic or fixed, reason); nil without playback
+    public private(set) var smoothingDecision: SmoothingDecision?
+    /// Smoothing idles (safety net fallback): original rate without restart, restart after 2 calm minutes
+    public private(set) var smoothingIdle = false
 
-    /// A/B-Vergleich fuer die Sichtpruefung (Auftrag Engine 27, Punkt 3; die App bietet ihn nur im Testbetrieb an):
-    /// Zwischenbilder aus, ohne Neustart und ohne die Anzeige umzuschalten (`BildratenWandler.vergleichAus`). Gilt fuer
-    /// die laufende Datei, auch ueber Spulen und einen Moduswechsel der Weiche; das naechste Oeffnen beginnt mit "an".
-    public private(set) var glaettungVergleichAus = false
+    /// A/B comparison for the visual check (task Engine 27, item 3; the app only offers it in test mode):
+    /// interpolated frames off, without restart and without switching the display (`FrameRateConverter.comparisonOff`).
+    /// Applies to the current file, also across seeks and a mode change of the switcher; the next open starts with "on".
+    public private(set) var smoothingComparisonOff = false
 
-    /// Was die Einblendung des Vergleichs zeigt: Zustand und die Zahlen des laufenden Wandlers
-    public struct GlaettungVergleich: Sendable, Equatable {
-        /// Zwischenbilder gerade aus (Vergleich)
-        public var aus: Bool
-        /// Modus des Wandlers (niedrigeLatenz, hoheQualitaet)
-        public var modus: String
-        /// Arbeitsgroesse des Prozessors ("1280x720 statt 1920x1080"), nil = Quellgroesse
-        public var arbeitsgroesse: String?
-        /// Prozessorzeit je Bildpaar: gleitend und Mittel seit dem Anlegen (ms)
-        public var prozessorMs: Double
-        public var prozessorMsMittel: Double
-        /// Ausgaberate mit Zwischenbildern (Bilder/s) und Rate der Quelle
-        public var ausgabeBilderS: Double?
-        public var quelleBilderS: Double?
-        /// Ruht die Glaettung ohnehin (Schonung, Rueckfall), mit Grund
-        public var ruht: Bool
+    /// What the comparison overlay shows: state and the numbers of the running converter
+    public struct SmoothingComparison: Sendable, Equatable {
+        /// Interpolated frames currently off (comparison)
+        public var off: Bool
+        /// Converter mode (lowLatency, highQuality)
+        public var mode: String
+        /// Working size of the processor ("1280x720 instead of 1920x1080"), nil = source size
+        public var workingSize: String?
+        /// Processor time per frame pair: moving and mean since creation (ms)
+        public var processorMs: Double
+        public var processorMsMean: Double
+        /// Output rate with interpolated frames (frames/s) and rate of the source
+        public var outputFramesPerS: Double?
+        public var sourceFramesS: Double?
+        /// Whether smoothing idles anyway (power saving, fallback), with reason
+        public var isIdle: Bool
         public var problem: String?
-        public var umschaltungen: Int
+        public var switchCount: Int
     }
 
-    /// Stand fuer die Einblendung; nil ohne laufenden Wandler
-    public var glaettungVergleich: GlaettungVergleich? {
-        guard let w = wandler else { return nil }
-        let st = w.statistik
-        return GlaettungVergleich(aus: glaettungVergleichAus, modus: w.modus.rawValue, arbeitsgroesse: st.arbeitsgroesse,
-                                  prozessorMs: st.prozessorAufrufe > 0 ? (st.prozessorMsSchaetzung * 10).rounded() / 10 : 0,
-                                  prozessorMsMittel: (st.prozessorMsMittel * 10).rounded() / 10,
-                                  ausgabeBilderS: w.rasterRate.map { ($0 * 100).rounded() / 100 },
-                                  quelleBilderS: videoFormat?.frameRate.map { ($0 * 1000).rounded() / 1000 },
-                                  ruht: glaettungRuht, problem: glaettungProblem, umschaltungen: st.vergleichUmschaltungen)
+    /// State for the overlay; nil without a running converter
+    public var smoothingComparison: SmoothingComparison? {
+        guard let w = converter else { return nil }
+        let st = w.statsSnapshot
+        return SmoothingComparison(off: smoothingComparisonOff, mode: w.mode.rawValue, workingSize: st.workingSize,
+                                  processorMs: st.processorCalls > 0 ? (st.processorMsEstimate * 10).rounded() / 10 : 0,
+                                  processorMsMean: (st.processorMsMean * 10).rounded() / 10,
+                                  outputFramesPerS: w.gridRate.map { ($0 * 100).rounded() / 100 },
+                                  sourceFramesS: videoFormat?.frameRate.map { ($0 * 1000).rounded() / 1000 },
+                                  isIdle: smoothingIdle, problem: smoothingProblem, switchCount: st.comparisonSwitches)
     }
 
-    /// Zwischenbilder aus bzw. wieder an (A/B). nil, wenn keine Glaettung laeuft (dann gibt es nichts zu vergleichen).
+    /// Interpolated frames off or back on (A/B). nil if no smoothing runs (then there is nothing to compare).
     @discardableResult
-    public func glaettungVergleichUmschalten() -> GlaettungVergleich? {
-        guard let w = wandler else { return nil }
-        glaettungVergleichAus.toggle()
-        w.vergleichAus = glaettungVergleichAus
-        ruheProtokoll(glaettungVergleichAus ? "Vergleich: Zwischenbilder aus" : "Vergleich: Zwischenbilder an")
-        return glaettungVergleich
+    public func toggleSmoothingComparison() -> SmoothingComparison? {
+        guard let w = converter else { return nil }
+        smoothingComparisonOff.toggle()
+        w.comparisonOff = smoothingComparisonOff
+        logSmoothingEvent(smoothingComparisonOff ? "Comparison: interpolated frames off" : "Comparison: interpolated frames on")
+        return smoothingComparison
     }
 
-    /// Weiche des laufenden Feeders (Moduswechsel ohne Neustart) und der Modus, auf den fuer diese Datei gewechselt wurde
-    @ObservationIgnored private var weiche: GlaettungsWeiche?
-    @ObservationIgnored private var modusUeberschrieben: Glaettung?
-    /// Seit wann die gleitende Prozessorzeit ueber der Reserve liegt (laufende Messung)
-    @ObservationIgnored private var ueberBudgetSeit: Double?
-    /// Ueberfaellige Prozessor-Aufrufe, die schon zu einer Ruhe gefuehrt haben (Befund f657137-2)
-    /// je Wandler (der Wechsel der Weiche bringt einen neuen mit eigenen Zaehlern)
-    @ObservationIgnored private var ueberfaelligGesehen: (wandler: ObjectIdentifier, anzahl: Int)?
-    @ObservationIgnored private var lastMesser = GlaettungsLast.Messer()
-    @ObservationIgnored private var lastZuletzt = 0.0
-    /// So lange ueber der Reserve, dann Wechsel auf einen schnelleren Modus (Sekunden)
-    static let ueberBudgetS = 30.0
-    /// Mittlere Prozessorzeit je Paar einer Wiedergabe (ab 100 Aufrufen), fuer die App: sie merkt sie sich zur Probe
-    /// (`GlaettungsProbeErgebnis.Eintrag.msLaufend`), die naechste Wahl nimmt die hoehere Zahl. Mit Urteil, ob der Lauf
-    /// taugt (`GlaettungsMessung.krank`: Anzeige verborgen, Ton-Problem, Last, Notlauf, Ruhe-Anteil).
-    @ObservationIgnored public var prozessorMessung: (@MainActor (GlaettungsMessung) -> Void)?
-    /// Gruende je Wandler, warum seine Messung nicht taugt (neu mit jedem Wandler)
-    @ObservationIgnored private var messlauf = GlaettungsMesslauf()
+    /// Switcher of the running feeder (mode change without restart) and the mode switched to for this file
+    @ObservationIgnored private var switcher: SmoothingSwitch?
+    @ObservationIgnored private var modeOverride: Smoothing?
+    /// Since when the moving processor time has been above the budget (running measurement)
+    @ObservationIgnored private var overBudgetSince: Double?
+    /// Overdue processor calls that already led to idling (finding f657137-2)
+    /// per converter (the switcher's change brings a new one with its own counters)
+    @ObservationIgnored private var overdueSeen: (converter: ObjectIdentifier, count: Int)?
+    @ObservationIgnored private var loadMeter = SmoothingLoad.Meter()
+    @ObservationIgnored private var loadLastAt = 0.0
+    /// This long above the budget, then switch to a faster mode (seconds)
+    static let overBudgetS = 30.0
+    /// Mean processor time per pair of a playback (from 100 calls), for the app: it remembers it for the probe
+    /// (`SmoothingProbeResult.Entry.msRunning`), the next choice takes the higher number. With a verdict whether the
+    /// run is usable (`SmoothingMeasurementRun.unhealthy`: display hidden, audio problem, load, emergency mode, idle share).
+    @ObservationIgnored public var processorMeasurement: (@MainActor (SmoothingMeasurement) -> Void)?
+    /// Reasons per converter why its measurement is not usable (new with every converter)
+    @ObservationIgnored private var measurementRun = SmoothingMeasurementRun()
 
-    private func messungMelden(_ w: BildratenWandler?) {
+    private func reportMeasurement(_ w: FrameRateConverter?) {
         guard let w, let vf = videoFormat else { return }
-        let st = w.statistik
-        guard st.prozessorAufrufe >= 100 else { return }
-        let krank = messlauf.krank(ueberfaellig: st.ueberfaelligeAufrufe, notlaufPaare: st.notlaufPaare,
-                                   ruheBilder: st.ruheBilder, ausgegeben: st.ausgegeben)
-        // In Arbeitsgroesse gilt die Messung fuer deren Zeile der Probe: 1080p in 720p die 720p-Zeile (nur Prozessor),
-        // 2160p die Zeile "2160p@…" mit Verkleinern und Hochskalieren (wie die Probe sie misst, Engine 33)
-        let quelle = Bildklasse.von(breite: Int(vf.dimensions.width), hoehe: Int(vf.dimensions.height))
-        let klasse = w.arbeitsgroesse ?? quelle
-        let zeile = quelle.zeile(arbeit: w.arbeitsgroesse)
-        let ms = zeile.contains("@") ? (st.msJePaarMitSkalierung ?? st.prozessorMsMittel) : st.prozessorMsMittel
-        prozessorMessung?(GlaettungsMessung(modus: w.modus, klasse: klasse, zeile: zeile,
-                                            ms: (ms * 10).rounded() / 10, aufrufe: st.prozessorAufrufe, krank: krank))
+        let st = w.statsSnapshot
+        guard st.processorCalls >= 100 else { return }
+        let unhealthy = measurementRun.unhealthy(overdue: st.overdueCalls, emergencyPairs: st.emergencyPairs,
+                                   idleFrames: st.idleFrames, emitted: st.emitted)
+        // At working size the measurement applies to that row of the probe: 1080p at 720p the 720p row (processor only),
+        // 2160p the row "2160p@…" with downscaling and upscaling (as the probe measures it, Engine 33)
+        let source = ResolutionClass.from(width: Int(vf.dimensions.width), height: Int(vf.dimensions.height))
+        let resolutionClass = w.workingSize ?? source
+        let line = source.line(work: w.workingSize)
+        let ms = line.contains("@") ? (st.msPerPairWithScaling ?? st.processorMsMean) : st.processorMsMean
+        processorMeasurement?(SmoothingMeasurement(mode: w.mode, resolutionClass: resolutionClass, line: line,
+                                            ms: (ms * 10).rounded() / 10, calls: st.processorCalls, unhealthy: unhealthy))
     }
 
-    /// Neuer Wandler: Gruende von vorn, Zustand, der schon gilt, gleich merken
-    private func messlaufNeu() {
-        messlauf = GlaettungsMesslauf()
-        messlaufZustand()
+    /// New converter: reasons from scratch, note the state that already applies right away
+    private func startNewMeasurementRun() {
+        measurementRun = SmoothingMeasurementRun()
+        measurementRunState()
     }
 
-    private func messlaufZustand() {
-        if let a = anzeigeVerborgen { messlauf.merken("Anzeige: \(a)") }
-        if let t = tonProblem { messlauf.merken("Ton-Problem: \(t.rawValue)") }
+    private func measurementRunState() {
+        if let a = displayHidden { measurementRun.remember("Display: \(a)") }
+        if let t = audioProblem { measurementRun.remember("Audio problem: \(t.rawValue)") }
     }
 
-    /// Wechsel auf einen schnelleren Modus ohne Neustart (Weiche), wenn die Automatik einen hat. true: vorbereitet.
-    private func herabstufen(_ grund: String, laufendMs: Double) -> Bool {
-        guard let a = automatik, let w = wandler, let vf = videoFormat, let weiche, !weiche.wechselLaeuft, modusUeberschrieben == nil,
-              let neu = a.ersatz(fuer: w.modus, GlaettungsQuelle(vf), laufendMs: laufendMs) else { return false }
-        modusUeberschrieben = neu
-        messungMelden(w)
-        ruheProtokoll("Wechsel auf \(neu.rawValue) (\(grund))")
+    /// Switch to a faster mode without restart (switcher) if the automatic mode has one. true: prepared.
+    private func downgrade(_ reason: String, runningMs: Double) -> Bool {
+        guard let a = autoSmoothing, let w = converter, let vf = videoFormat, let switcher, !switcher.isSwitchInProgress, modeOverride == nil,
+              let new = a.fallback(forValue: w.mode, SmoothingSource(vf), runningMs: runningMs) else { return false }
+        modeOverride = new
+        reportMeasurement(w)
+        logSmoothingEvent("Switch to \(new.rawValue) (\(reason))")
         let tb = synchronizer.timebase
-        let arbeit = arbeitsgroesse(neu, vf)
+        let work = workingSize(new, vf)
         Task { [weak self] in
             do {
-                let x = try await Task.detached(priority: .userInitiated) { try BildratenWandler(format: vf, modus: neu, arbeitsgroesse: arbeit) }.value
-                guard let self, self.weiche === weiche else { x.invalidate(); return }
-                x.takt = tb
-                x.vergleichAus = self.glaettungVergleichAus
-                weiche.vorbereiten(x)
+                let x = try await Task.detached(priority: .userInitiated) { try FrameRateConverter(format: vf, mode: new, workingSize: work) }.value
+                guard let self, self.switcher === switcher else { x.invalidate(); return }
+                x.tick = tb
+                x.comparisonOff = self.smoothingComparisonOff
+                switcher.prepare(x)
             } catch {
-                self?.ruheProtokoll("Wechsel gescheitert: \(error)")
-                self?.modusUeberschrieben = nil
+                self?.logSmoothingEvent("Switch failed: \(error)")
+                self?.modeOverride = nil
             }
         }
         return true
     }
 
-    /// Fuer Messungen (engine-probe `GLAETTUNG_WECHSEL`): jetzt ueber die Weiche auf `modus` wechseln, auch auf denselben
-    /// Modus; Ruhe wird uebernommen (im VM scheitert der Prozessor, die Weiche laesst sich so trotzdem pruefen).
-    public func glaettungWechselnZumTest(_ modus: Glaettung) {
-        guard let weiche, let vf = videoFormat, let alt = wandler else { return }
-        let ruhe = alt.ruhe, tb = synchronizer.timebase
-        ruheProtokoll("Testwechsel auf \(modus.rawValue)")
-        let arbeit = arbeitsgroesse(modus, vf)
+    /// For measurements (engine-probe `SMOOTHING_SWITCH`): switch to `mode` via the switcher now, even to the same
+    /// mode; idling is carried over (in the VM the processor fails, but the switcher can still be checked this way).
+    public func switchSmoothingForTesting(_ mode: Smoothing) {
+        guard let switcher, let vf = videoFormat, let old = converter else { return }
+        let idle = old.idle, tb = synchronizer.timebase
+        logSmoothingEvent("Test switch to \(mode.rawValue)")
+        let work = workingSize(mode, vf)
         Task { [weak self] in
             guard let x = try? await Task.detached(priority: .userInitiated, operation: {
-                try BildratenWandler(format: vf, modus: modus, arbeitsgroesse: arbeit)
+                try FrameRateConverter(format: vf, mode: mode, workingSize: work)
             }).value else {
-                self?.ruheProtokoll("Testwechsel: Wandler nicht eingerichtet"); return
+                self?.logSmoothingEvent("Test switch: converter not set up"); return
             }
-            guard let self, self.weiche === weiche else { x.invalidate(); return }
-            x.takt = tb
-            x.ruhe = ruhe
-            x.vergleichAus = self.glaettungVergleichAus
-            weiche.vorbereiten(x)
+            guard let self, self.switcher === switcher else { x.invalidate(); return }
+            x.tick = tb
+            x.idle = idle
+            x.comparisonOff = self.smoothingComparisonOff
+            switcher.prepare(x)
         }
     }
 
-    /// Die Weiche hat umgeschaltet: der neue Wandler ist aktiv
-    private func wechselFertig(_ neu: BildratenWandler) {
-        guard let weiche, weiche.aktiv === neu, wandler !== neu else { return }
-        wandler = neu
-        messlaufNeu()
-        glaettungAktiv = neu.modus
-        if var e = glaettungEntscheidung {
-            e.modus = neu.modus
-            e.grund += "; gewechselt auf \(neu.modus.rawValue) ohne Neustart"
-            glaettungEntscheidung = e
+    /// The switcher has switched: the new converter is active
+    private func switchFinished(_ new: FrameRateConverter) {
+        guard let switcher, switcher.active === new, converter !== new else { return }
+        converter = new
+        startNewMeasurementRun()
+        activeSmoothing = new.mode
+        if var e = smoothingDecision {
+            e.mode = new.mode
+            e.reason += "; switched to \(new.mode.rawValue) without restart"
+            smoothingDecision = e
         }
-        glaettungProblem = nil
-        netz.nachWechsel("wechsel", jetzt: ProcessInfo.processInfo.systemUptime)
-        ueberBudgetSeit = nil
-        zielrateAktualisieren()
-        ruheProtokoll("umgeschaltet auf \(neu.modus.rawValue), \(weiche.verworfenBeimWechsel) Bilder doppelt verworfen")
+        smoothingProblem = nil
+        network.afterSwitch("switch", now: ProcessInfo.processInfo.systemUptime)
+        overBudgetSince = nil
+        updateTargetRate()
+        logSmoothingEvent("switched to \(new.mode.rawValue), \(switcher.droppedOnSwitch) frames discarded twice")
     }
 
-    /// Rueckfaelle und Wiederanlaeufe der Glaettung mit Stelle (hoechstens 20, fuer die Diagnose)
-    @ObservationIgnored private var glaettungProtokoll: [String] = []
-    private func ruheProtokoll(_ was: String) {
-        glaettungProtokoll.append("\(was) \(String(format: "%.1f", currentTime)) s")
-        if glaettungProtokoll.count > 20 { glaettungProtokoll.removeFirst() }
+    /// Smoothing fallbacks and restarts with position (at most 20, for diagnostics)
+    @ObservationIgnored private var smoothingLog: [String] = []
+    private func logSmoothingEvent(_ was: String) {
+        smoothingLog.append("\(was) \(String(format: "%.1f", currentTime)) s")
+        if smoothingLog.count > 20 { smoothingLog.removeFirst() }
     }
 
-    /// Arbeitsgroesse des Prozessors fuer einen Wandler (Befund iPad 7): wie die Automatik sie waehlt; zum Vergleich und
-    /// fuer Messungen fest mit `GLAETTUNG_ARBEITSGROESSE=720p` bzw. `1080p` (niedrigeLatenz; bei 2160p-Quellen beide
-    /// Modi, Engine 33; nur wenn die Quelle groesser ist)
-    private func arbeitsgroesse(_ modus: Glaettung, _ vf: VideoFormat) -> Bildklasse? {
-        arbeitsgroesse(modus, GlaettungsQuelle(vf))
+    /// Working size of the processor for a converter (finding iPad 7): as the automatic mode chooses it; fixed for
+    /// comparison and measurements with `SMOOTHING_WORKING_SIZE=720p` or `1080p` (lowLatency; for 2160p sources both
+    /// modes, Engine 33; only if the source is larger)
+    private func workingSize(_ mode: Smoothing, _ vf: VideoFormat) -> ResolutionClass? {
+        workingSize(mode, SmoothingSource(vf))
     }
 
-    private func arbeitsgroesse(_ modus: Glaettung, _ q: GlaettungsQuelle) -> Bildklasse? {
-        if let fest = ProcessInfo.processInfo.environment["GLAETTUNG_ARBEITSGROESSE"].flatMap(Bildklasse.init(rawValue:)) {
-            return modus == .niedrigeLatenz || Bildklasse.von(breite: q.breite, hoehe: q.hoehe) == .p2160 ? fest : nil
+    private func workingSize(_ mode: Smoothing, _ q: SmoothingSource) -> ResolutionClass? {
+        if let fixed = ProcessInfo.processInfo.environment["SMOOTHING_WORKING_SIZE"].flatMap(ResolutionClass.init(rawValue:)) {
+            return mode == .lowLatency || ResolutionClass.from(width: q.width, height: q.height) == .p2160 ? fixed : nil
         }
-        return automatik?.arbeitsgroesse(fuer: modus, q)
+        return autoSmoothing?.workingSize(forValue: mode, q)
     }
 
-    // MARK: Vorwaermen je Groesse (Auftrag Engine 28, Punkt 2)
+    // MARK: Prewarming per size (task Engine 28, item 2)
 
-    /// Schon vorgewaermte (oder dabei gescheiterte) Konfigurationen dieses Prozesses; das System merkt sich das Modell
-    /// ueber Prozessstarts hinweg, ein zweites Vorwaermen kostet dann nur Millisekunden
-    @ObservationIgnored private var vorgewaermt: Set<WandlerKonfiguration> = []
-    @ObservationIgnored private var vorwaermSchlange: [WandlerKonfiguration] = []
-    @ObservationIgnored private var vorwaermLaeuft = false
-    /// Nur fuer Tests: statt des Frame-Prozessors
-    @ObservationIgnored var vorwaermer: (@Sendable (WandlerKonfiguration) throws -> Double)?
-    /// Die letzten Vorwaermungen fuer die Diagnose: "niedrigeLatenz 720x576 n=1: 1440 ms"
-    @ObservationIgnored public private(set) var vorwaermProtokoll: [String] = []
+    /// Configurations of this process already prewarmed (or failed while doing so); the system remembers the model
+    /// across process starts, a second prewarm then costs only milliseconds
+    @ObservationIgnored private var prewarmed: Set<ConverterConfiguration> = []
+    @ObservationIgnored private var prewarmQueue: [ConverterConfiguration] = []
+    @ObservationIgnored private var isPrewarming = false
+    /// Only for tests: instead of the frame processor
+    @ObservationIgnored var prewarmer: (@Sendable (ConverterConfiguration) throws -> Double)?
+    /// The latest prewarms for diagnostics: "lowLatency 720x576 n=1: 1440 ms"
+    @ObservationIgnored public private(set) var prewarmLog: [String] = []
 
-    /// Prozessor-Modelle fuer diese Quellen vorwaermen (Detailseite: die Fassungen des Titels), nacheinander im
-    /// Hintergrund mit niedriger Prioritaet, jede Konfiguration einmal je Prozess. Waehrend einer Wiedergabe nicht (die GPU
-    /// gehoert ihr); was dann ansteht, faellt weg und kommt beim naechsten Aufruf wieder. Gibt die neu eingereihten zurueck.
+    /// Prewarm processor models for these sources (detail page: the versions of the title), one after another in the
+    /// background at low priority, each configuration once per process. Not during playback (the GPU belongs to it);
+    /// what is pending then is dropped and comes back with the next call. Returns the newly queued ones.
     @discardableResult
-    public func vorwaermen(_ quellen: [GlaettungsQuelle]) -> [WandlerKonfiguration] {
-        var neu: [WandlerKonfiguration] = []
-        for q in quellen {
-            let modus: Glaettung
-            if let a = automatik { modus = a.wahl(q).modus } else { modus = glaettung }
-            guard modus != .aus, BildratenWandler.verfuegbar(modus) || vorwaermer != nil,
-                  let k = BildratenWandler.konfiguration(q, modus: modus, arbeitsgroesse: arbeitsgroesse(modus, q)),
-                  !vorgewaermt.contains(k), !vorwaermSchlange.contains(k) else { continue }
-            vorwaermSchlange.append(k)
-            neu.append(k)
+    public func prewarm(_ sources: [SmoothingSource]) -> [ConverterConfiguration] {
+        var new: [ConverterConfiguration] = []
+        for q in sources {
+            let mode: Smoothing
+            if let a = autoSmoothing { mode = a.choice(q).mode } else { mode = smoothing }
+            guard mode != .off, FrameRateConverter.available(mode) || prewarmer != nil,
+                  let k = FrameRateConverter.configuration(q, mode: mode, workingSize: workingSize(mode, q)),
+                  !prewarmed.contains(k), !prewarmQueue.contains(k) else { continue }
+            prewarmQueue.append(k)
+            new.append(k)
         }
-        vorwaermWeiter()
-        return neu
+        continuePrewarm()
+        return new
     }
 
-    private func vorwaermWeiter() {
-        guard !vorwaermLaeuft, !vorwaermSchlange.isEmpty else { return }
+    private func continuePrewarm() {
+        guard !isPrewarming, !prewarmQueue.isEmpty else { return }
         if state == .playing || isSeeking {
-            vorwaermNotieren("\(vorwaermSchlange.map(\.description).joined(separator: ", ")): nicht neben der Wiedergabe")
-            vorwaermSchlange = []
+            notePrewarm("\(prewarmQueue.map(\.description).joined(separator: ", ")): not alongside playback")
+            prewarmQueue = []
             return
         }
-        let k = vorwaermSchlange.removeFirst()
-        vorwaermLaeuft = true
-        let f = vorwaermer ?? { try BildratenWandler.vorwaermen($0) }
+        let k = prewarmQueue.removeFirst()
+        isPrewarming = true
+        let f = prewarmer ?? { try FrameRateConverter.prewarm($0) }
         Task.detached(priority: .utility) { [weak self] in
             let r = Result { try f(k) }
-            await self?.vorwaermFertig(k, r)
+            await self?.prewarmFinished(k, r)
         }
     }
 
-    private func vorwaermFertig(_ k: WandlerKonfiguration, _ r: Result<Double, Error>) {
-        vorwaermLaeuft = false
-        // Auch ein Fehler zaehlt als erledigt: das Einrichten beim Start meldet ihn dann selbst
-        vorgewaermt.insert(k)
+    private func prewarmFinished(_ k: ConverterConfiguration, _ r: Result<Double, Error>) {
+        isPrewarming = false
+        // An error also counts as done: the setup at start then reports it itself
+        prewarmed.insert(k)
         switch r {
-        case .success(let s): vorwaermNotieren(String(format: "%@: %.0f ms", k.description, s * 1000))
-        case .failure(let e): vorwaermNotieren("\(k): \(e)")
+        case .success(let s): notePrewarm(String(format: "%@: %.0f ms", k.description, s * 1000))
+        case .failure(let e): notePrewarm("\(k): \(e)")
         }
-        vorwaermWeiter()
+        continuePrewarm()
     }
 
-    private func vorwaermNotieren(_ t: String) {
-        vorwaermProtokoll.append(t)
-        if vorwaermProtokoll.count > 12 { vorwaermProtokoll.removeFirst(vorwaermProtokoll.count - 12) }
+    private func notePrewarm(_ t: String) {
+        prewarmLog.append(t)
+        if prewarmLog.count > 12 { prewarmLog.removeFirst(prewarmLog.count - 12) }
     }
 
-    /// Modus fuer ein Videoformat: Automatik oder fester Wunsch
-    private func entscheidung(_ vf: VideoFormat?) -> GlaettungsEntscheidung {
-        if var a = automatik {
-            guard let vf else { return .init(modus: .aus, automatisch: true, grund: "kein Video") }
-            let strom = GlaettungsStrom.jetzt()
-            a.strom = strom
-            glaettungStrom = strom
-            glaettungStromGrund = strom.grund(a.plattform)
-            return a.wahl(GlaettungsQuelle(vf))
+    /// Mode for a video format: automatic or fixed choice
+    private func decision(_ vf: VideoFormat?) -> SmoothingDecision {
+        if var a = autoSmoothing {
+            guard let vf else { return .init(mode: .off, automatic: true, reason: "no video") }
+            let stream = SmoothingPower.now()
+            a.stream = stream
+            smoothingPower = stream
+            smoothingPowerReason = stream.reason(a.platform)
+            return a.choice(SmoothingSource(vf))
         }
-        return .init(modus: glaettung, automatisch: false, grund: glaettung == .aus ? "fest aus" : "fest gewaehlt (Expertenwahl)")
+        return .init(mode: smoothing, automatic: false, reason: smoothing == .off ? "fixed off" : "fixed choice (expert choice)")
     }
 
-    /// Will die App ueberhaupt Glaettung (Automatik oder fester Modus)? Fuer die Fassungswahl (60p-Fassung zuerst)
-    public var glaettungGewuenscht: Bool { automatik != nil || glaettung != .aus }
+    /// Does the app want smoothing at all (automatic or fixed mode)? For the version choice (60p version first)
+    public var requestedSmoothing: Bool { autoSmoothing != nil || smoothing != .off }
 
-    /// Bild-in-Bild (iOS, macOS): der Bild-in-Bild-Controller zeigt die Display-Layer; der zweite Videoweg (Glaettung)
-    /// ruht so lange, die Engine spielt auf dem normalen Weg. Ein Wechsel setzt an der Stelle neu auf, wenn er etwas aendert.
-    public var bildImBild = false {
+    /// Picture in picture (iOS, macOS): the picture-in-picture controller shows the display layer; the second video path
+    /// (smoothing) idles meanwhile, the engine plays on the normal path. A change restarts at the position if it changes
+    /// something.
+    public var pictureInPicture = false {
         didSet {
-            guard bildImBild != oldValue else { return }
-            if demuxer != nil, (glaettungEntscheidung?.modus ?? glaettung) != .aus, !glaettungGesperrt {
-                restartReason = "Bild-im-Bild \(bildImBild ? "an" : "aus")"
+            guard pictureInPicture != oldValue else { return }
+            if demuxer != nil, (smoothingDecision?.mode ?? smoothing) != .off, !isSmoothingLocked {
+                restartReason = "Picture in picture \(pictureInPicture ? "on" : "off")"
                 seek(to: currentTime)
             }
         }
     }
-    /// Tatsaechlich aktiver Modus; `aus` mit `glaettungProblem`, wenn das Geraet den Prozessor nicht hat,
-    /// die Quelle schon schnell genug ist oder die Einrichtung fehlschlug.
-    public private(set) var glaettungAktiv: Glaettung = .aus
-    public private(set) var glaettungProblem: String?
+    /// Actually active mode; `off` with `smoothingProblem` if the device lacks the processor,
+    /// the source is already fast enough, or the setup failed.
+    public private(set) var activeSmoothing: Smoothing = .off
+    public private(set) var smoothingProblem: String?
 
-    /// Ebene fuer die Oberflaeche. Die Engine dekodiert nicht selbst: die Ebene reicht die komprimierten
-    /// Bilder an VideoToolbox weiter und behaelt dabei die HDR-Angaben der Format-Beschreibung.
+    /// Layer for the UI. The engine does not decode itself: the layer passes the compressed
+    /// frames on to VideoToolbox and keeps the HDR information of the format description.
     @ObservationIgnored public let displayLayer = AVSampleBufferDisplayLayer()
-    /// var: der Ton-Weg kann neu aufgesetzt werden (Befund 3, Waechter-Stufe 2)
+    /// var: the audio path can be rebuilt (finding 3, watchdog stage 2)
     @ObservationIgnored private var audioRenderer = AVSampleBufferAudioRenderer()
-    /// Alles, was die AudioQueue erreichen kann, laeuft hier statt auf dem Hauptthread (Befund 3)
-    @ObservationIgnored private let takt = TaktSteuerung()
-    /// Rate, wie die Engine sie zuletzt gesetzt hat (der Getter des Synchronizers kann waehrend eines haengenden
-    /// `setRate` warten); Zeit direkt aus der Timebase
-    @ObservationIgnored private var taktRate: Float = 0
-    @ObservationIgnored private var tonLeerungToken: NSObjectProtocol?
-    /// Ausgabegeraet, das die Engine dem Renderer gegeben hat (nil: Standard)
-    @ObservationIgnored private var tonGeraetUID: String?
-    /// Haenger des Waechters (Uptime) fuer die Stufen, die ersten mit Zustand, Ton-Weg in Arbeit, ohne Ton
-    @ObservationIgnored private var haengerZeiten: [Double] = []
-    @ObservationIgnored private var ersteHaenger: [String] = []
-    @ObservationIgnored private var tonWegInArbeit = false
-    @ObservationIgnored private var tonAus: String?
-    @ObservationIgnored private var tonWegNeu = 0
-    /// Ton-Geraet pruefen (Auftrag Engine 22, Punkt 4): am Mac CoreAudio, sonst nil; letzte Pruefungen fuer die Diagnose,
-    /// Geraet in dieser Datei schon neu gewaehlt, Pruefung laeuft, Frist fuer den ersten IO-Zyklus nach dem Aufsetzen
-    @ObservationIgnored private let tonGeraetPruefer = TonGeraetPruefer.standard()
-    @ObservationIgnored private var tonGeraetPruefungen: [TonGeraetPruefung] = []
-    @ObservationIgnored private var tonGeraetNeuGewaehlt = false
-    @ObservationIgnored private var tonGeraetPruefungLaeuft = false
-    @ObservationIgnored private var ersterIOZyklus: (stelle: Double, frist: Date)?
-    /// Fuer den Nutzer: der Ton fehlt, weil die Tonausgabe nicht antwortet (App zeigt die Meldung)
-    public private(set) var tonProblem: TonProblem?
-    /// Strom (Auftrag Engine 21, Punkt 4): Stand bei der letzten Pruefung, Grund, Wandler ruht deswegen
-    public private(set) var glaettungStrom: GlaettungsStrom?
-    public private(set) var glaettungStromGrund: String?
-    /// Wandler ruht wegen Strom (Teil der Schonung)
-    public var glaettungStromRuht: Bool { glaettungSchonungRuht && glaettungStromGrund != nil }
-    /// Energie (Auftrag Engine 26, Punkt 4): Akku, Netz, Thermik und Glaettung ueber die Zeit, solange gespielt wird
-    /// (alle 30 s und bei jedem Wechsel; nicht beobachtet, die App liest ihn fuer Diagnose und Lernen)
-    @ObservationIgnored public private(set) var stromVerlauf = StromVerlauf()
-    /// Auf diesem Geraet gemessener Verbrauch mit und ohne Glaettung (die App merkt und setzt ihn): damit ruht die
-    /// Glaettung ohne Netz, wenn der Akku mit ihr nicht bis zum Ende des Films reicht (`StromReichweite`)
-    @ObservationIgnored public var stromVerbrauch: StromVerbrauch?
-    /// Die Glaettung ruht gerade wegen der Reichweite (fuer die Luft beim Wiederanlauf)
-    public private(set) var glaettungReichweiteRuht = false
-    @ObservationIgnored private var verlaufZuletzt = 0.0
-    /// Ruhe ohne Rueckfall (Auftrag Engine 24, Punkt 2): Stand bei der letzten Pruefung und ob der Wandler deswegen ruht
-    public private(set) var glaettungSchonung: GlaettungsSchonung?
-    public private(set) var glaettungSchonungRuht = false
-    /// Von der App: warum niemand das Bild sieht ("Fenster verdeckt", "Bildschirm aus", "App im Hintergrund" ...),
-    /// nil: sichtbar. Der Wandler ruht dann (kein Prozessor-Aufruf) und laeuft beim Sichtbarwerden ohne Neustart an.
-    public var anzeigeVerborgen: String? {
+    /// Everything that can reach the AudioQueue runs here instead of on the main thread (finding 3)
+    @ObservationIgnored private let tick = ClockControl()
+    /// Rate as the engine last set it (the synchronizer's getter can wait during a hanging
+    /// `setRate`); time directly from the timebase
+    @ObservationIgnored private var clockRate: Float = 0
+    @ObservationIgnored private var audioFlushToken: NSObjectProtocol?
+    /// Output device the engine gave to the renderer (nil: default)
+    @ObservationIgnored private var audioDeviceUID: String?
+    /// Watchdog stalls (uptime) for the stages, the first ones with state, audio path in progress, without audio
+    @ObservationIgnored private var stallTimes: [Double] = []
+    @ObservationIgnored private var firstStalls: [String] = []
+    @ObservationIgnored private var audioPathInProgress = false
+    @ObservationIgnored private var audioOff: String?
+    @ObservationIgnored private var audioPathRenewals = 0
+    /// Check the audio device (task Engine 22, item 4): CoreAudio on the Mac, otherwise nil; latest checks for
+    /// diagnostics, device already reselected in this file, check running, deadline for the first IO cycle after restart
+    @ObservationIgnored private let audioDeviceChecker = AudioDeviceChecker.standard()
+    @ObservationIgnored private var audioDeviceChecks: [AudioDeviceCheck] = []
+    @ObservationIgnored private var audioDeviceReselected = false
+    @ObservationIgnored private var isAudioDeviceCheckRunning = false
+    @ObservationIgnored private var firstIOCycle: (spot: Double, deadline: Date)?
+    /// For the user: audio is missing because the audio output does not respond (the app shows the notice)
+    public private(set) var audioProblem: AudioProblem?
+    /// Power (task Engine 21, item 4): state at the last check, reason, converter idles because of it
+    public private(set) var smoothingPower: SmoothingPower?
+    public private(set) var smoothingPowerReason: String?
+    /// Converter idles because of power (part of power saving)
+    public var smoothingPowerIdle: Bool { smoothingPowerSavingIdle && smoothingPowerReason != nil }
+    /// Energy (task Engine 26, item 4): battery, power, thermals and smoothing over time while playing
+    /// (every 30 s and on every change; not observed, the app reads it for diagnostics and learning)
+    @ObservationIgnored public private(set) var powerHistory = PowerHistory()
+    /// Consumption measured on this device with and without smoothing (the app remembers and sets it): with it,
+    /// smoothing idles without power when the battery would not last to the end of the movie with it (`BatteryRange`)
+    @ObservationIgnored public var powerConsumption: PowerConsumption?
+    /// Smoothing currently idles because of the range (for headroom at restart)
+    public private(set) var smoothingRangeIdle = false
+    @ObservationIgnored private var lastHistoryTime = 0.0
+    /// Idle without fallback (task Engine 24, item 2): state at the last check and whether the converter idles because
+    /// of it
+    public private(set) var smoothingPowerSaving: SmoothingPowerSaving?
+    public private(set) var smoothingPowerSavingIdle = false
+    /// From the app: why nobody sees the picture ("Window occluded", "Screen off", "App in background" ...),
+    /// nil: visible. The converter then idles (no processor call) and starts again without restart when visible.
+    public var displayHidden: String? {
         didSet {
-            guard anzeigeVerborgen != oldValue else { return }
-            ruheProtokoll("Anzeige: \(anzeigeVerborgen ?? "sichtbar")")
-            messlaufZustand()
-            if wandler != nil, !glaettungGesperrt { schonungPruefen() }
+            guard displayHidden != oldValue else { return }
+            logSmoothingEvent("Display: \(displayHidden ?? "visible")")
+            measurementRunState()
+            if converter != nil, !isSmoothingLocked { checkPowerSaving() }
         }
     }
-    @ObservationIgnored private var stromZuletzt = 0.0
+    @ObservationIgnored private var lastPowerCheck = 0.0
     @ObservationIgnored private let synchronizer = AVSampleBufferRenderSynchronizer()
     @ObservationIgnored var demuxer: (any MediaDemuxer)?
-    /// Name des Lesers fuer die Diagnose
-    @ObservationIgnored private var leserName: String?
+    /// Name of the reader for diagnostics
+    @ObservationIgnored private var readerName: String?
     @ObservationIgnored var feeder: Feeder?
     @ObservationIgnored var demuxTracks: [MediaTrack] = []
     @ObservationIgnored private let audioFormats = AudioFormatCache()
     @ObservationIgnored private var timeObserver: Any?
     @ObservationIgnored private var subtitleObserver: Any?
     @ObservationIgnored public let subtitles = SubtitleStore()
-    /// Bilduntertitel vom Server je Spurnummer (`addServerSubtitles`), gilt bis zum naechsten Oeffnen
-    @ObservationIgnored private var serverSubtitles: [UInt64: ServerBildSpur] = [:]
-    /// Untertiteldateien vom Server je Spurnummer (`addServerTextSubtitles`), gilt bis zum naechsten Oeffnen
-    @ObservationIgnored private var serverTexts: [UInt64: ServerTextSpur] = [:]
-    /// Gewaehlte Server-Spur zeigt nur Eintraege mit `erzwungen` (automatische Wahl ohne Untertitelsprache)
+    /// Image subtitles from the server per track number (`addServerSubtitles`), valid until the next open
+    @ObservationIgnored private var serverSubtitles: [UInt64: ServerBitmapSubtitleTrack] = [:]
+    /// Subtitle files from the server per track number (`addServerTextSubtitles`), valid until the next open
+    @ObservationIgnored private var serverTexts: [UInt64: ServerTextSubtitleTrack] = [:]
+    /// Chosen server track shows only entries with `forced` (automatic choice without subtitle language)
     public private(set) var subtitleForcedOnly = false
     @ObservationIgnored private var operations: Task<Void, Never>?
     @ObservationIgnored private var notificationTokens: [NSObjectProtocol] = []
     @ObservationIgnored private var wantsPlay = false
     @ObservationIgnored private var restartReason: String?
-    @ObservationIgnored private var letzteLeerung: (zeit: Date, ziel: Double)?
-    @ObservationIgnored private var leerungenInFolge = 0
-    /// Waechter: letzte Stelle, an der der Takt bei "playing" weiterlief, und wann
-    @ObservationIgnored private var taktMarke: (stelle: Double, zeit: Date)?
-    @ObservationIgnored private var haenger = 0
-    /// So lange darf der Takt bei "playing" (ohne Puffern) stillstehen, dann setzt die Engine 1 s weiter neu auf
-    static let haengerSekunden = 5.0
+    @ObservationIgnored private var lastFlush: (time: Date, target: Double)?
+    @ObservationIgnored private var consecutiveFlushes = 0
+    /// Watchdog: last position at which the clock kept running while "playing", and when
+    @ObservationIgnored private var clockMark: (spot: Double, time: Date)?
+    @ObservationIgnored private var stallCount = 0
+    /// This long the clock may stop while "playing" (without buffering), then the engine restarts 1 s further on
+    static let stallSeconds = 5.0
     @ObservationIgnored private var restarts = 0
     @ObservationIgnored private var restartReasons: [String] = []
     @ObservationIgnored private var bufferMonitor: Task<Void, Never>?
     @ObservationIgnored private var lastAhead: Double?
-    @ObservationIgnored private var wandler: BildratenWandler? {
-        didSet { zielrateAktualisieren() }
+    @ObservationIgnored private var converter: FrameRateConverter? {
+        didSet { updateTargetRate() }
     }
-    @ObservationIgnored private var zielratePlan: Double?
-    /// Ausgaberate, die der Wandler fuer dieses Format haben wird (nil: keine Glaettung moeglich)
-    static func geplanteZielrate(_ f: VideoFormat) -> Double? {
-        (try? BildratenWandler.ausgabeDauer(fuerQuellrate: f.frameRate)).map { 1 / $0.seconds }
+    @ObservationIgnored private var targetRatePlan: Double?
+    /// Output rate the converter will have for this format (nil: no smoothing possible)
+    static func scheduledTargetRate(_ f: VideoFormat) -> Double? {
+        (try? FrameRateConverter.outputDuration(forSourceRate: f.frameRate)).map { 1 / $0.seconds }
     }
 
-    /// Zielrate nach Wandler und Ruhe (in Ruhe gilt die Rate der Quelle, die Anzeige folgt)
-    private func zielrateAktualisieren() {
-        // Ohne Wandler gilt der Plan (Einrichtung laeuft noch), mit Wandler dessen Rate (nil in Ruhe)
-        let z = wandler.map { $0.zielrate } ?? zielratePlan
-        if z != wandlerZielrate { wandlerZielrate = z }
-        let r = wandler?.ruhe ?? false
-        if r != glaettungRuht { glaettungRuht = r }
-        // Anzeige: in der voruebergehenden Ruhe bleibt sie auf der Rate der Glaettung (am Apple TV waere jeder Wechsel
-        // eine HDMI-Umschaltung mit schwarzem Bild, beim Rueckfall und noch einmal beim Wiederanlauf); erst wenn die
-        // Glaettung fuer diese Wiedergabe endgueltig aus ist, einmal auf die Originalrate
-        let a = r && !glaettungGesperrt ? (wandler?.rasterRate ?? zielratePlan) : z
-        if a != anzeigeZielrate { anzeigeZielrate = a }
+    /// Target rate by converter and idling (while idle the source rate applies, the display follows)
+    private func updateTargetRate() {
+        // Without a converter the plan applies (setup still running), with a converter its rate (nil while idle)
+        let z = converter.map { $0.targetRate } ?? targetRatePlan
+        if z != converterTargetRate { converterTargetRate = z }
+        let r = converter?.idle ?? false
+        if r != smoothingIdle { smoothingIdle = r }
+        // Display: during temporary idling it stays at the smoothing rate (on the Apple TV every change would be
+        // an HDMI switch with a black picture, at the fallback and once more at the restart); only once smoothing is
+        // finally off for this playback, switch once to the original rate
+        let a = r && !isSmoothingLocked ? (converter?.gridRate ?? targetRatePlan) : z
+        if a != displayTargetRate { displayTargetRate = a }
     }
-    /// Rate, auf die die Anzeige abgestimmt werden soll ("Bildrate anpassen"): die Zielrate der Glaettung, auch waehrend
-    /// sie voruebergehend ruht; nil ohne Glaettung (dann die Rate des Stroms)
-    public private(set) var anzeigeZielrate: Double?
-    /// Zielrate der Bewegungsglaettung (Bilder je Sekunde der Ausgabe), solange der Wandler laeuft; sonst nil.
-    /// Beobachtet (gespeichert, nicht aus dem Wandler gerechnet): die Wiedergabe-Ansicht stimmt damit den Anzeigemodus
-    /// neu ab, sobald die Glaettung an- oder ausgeht (Befund des Owners: 59,94 Bilder/s auf einer 47,95-Hz-Anzeige).
-    public private(set) var wandlerZielrate: Double?
-    /// Hard-Telecine-Umkehr fuer MPEG-2 mit 29,97 (nur ohne Glaettung)
-    @ObservationIgnored private var telecineWeg: UmkehrTelecine?
-    /// Deinterlacing fuer MPEG-2 mit 25 Bildern/s (nur ohne Glaettung)
-    @ObservationIgnored private var zeilensprungWeg: Zeilensprung?
-    /// Verfahren fuer Zeilensprung-Video (Standard bewegungsadaptiv; `ENGINE_ZEILENSPRUNG=feldverdopplung`, `=0` aus)
-    public var zeilensprungVerfahren: Zeilensprung.Verfahren? = {
-        switch ProcessInfo.processInfo.environment["ENGINE_ZEILENSPRUNG"] {
-        case "0", "aus": return nil
-        case "feldverdopplung": return .feldverdopplung
-        default: return .bewegungsadaptiv
+    /// Rate the display should be matched to ("match frame rate"): the smoothing target rate, also while it
+    /// temporarily idles; nil without smoothing (then the rate of the stream)
+    public private(set) var displayTargetRate: Double?
+    /// Target rate of motion smoothing (output frames per second) while the converter runs; otherwise nil.
+    /// Observed (stored, not computed from the converter): the playback view re-matches the display mode with it
+    /// as soon as smoothing turns on or off (Owner's finding: 59.94 frames/s on a 47.95 Hz display).
+    public private(set) var converterTargetRate: Double?
+    /// Hard telecine reversal for MPEG-2 at 29.97 (only without smoothing)
+    @ObservationIgnored private var telecinePath: InverseTelecine?
+    /// Deinterlacing for MPEG-2 at 25 frames/s (only without smoothing)
+    @ObservationIgnored private var deinterlacerPath: Deinterlacer?
+    /// Method for interlaced video (default motion adaptive; `ENGINE_INTERLACING=feldverdopplung`, `=0` off)
+    public var deinterlaceMethod: Deinterlacer.DeinterlaceMethod? = {
+        switch ProcessInfo.processInfo.environment["ENGINE_INTERLACING"] {
+        case "0", "off": return nil
+        case "field_doubling": return .fieldDoubling
+        default: return .motionAdaptive
         }
     }()
-    /// Glaettung fuer diese Datei abgeschaltet, weil das Geraet nicht nachkam (siehe `GlaettungsNetz`)
-    @ObservationIgnored private var glaettungGesperrt = false
-    /// Sicherheitsnetz der Glaettung (Anlauf, gleitendes Fenster, Grund) und die letzten Zahlen des Wandlers nach dem
-    /// Abschalten (sonst waere `glaettung_zahlen` dann leer)
-    @ObservationIgnored private var netz = GlaettungsNetz()
-    @ObservationIgnored private var wandlerZuletzt: BildratenWandler.Statistik?
-    /// Start und Spulen messen (Wiedergabestart.swift)
-    @ObservationIgnored let startMesser = StartMesser()
-    /// Stelle, an der `open` aufsetzt (Weiterschauen); gilt fuer das naechste Oeffnen
-    @ObservationIgnored private var startposition: Double?
-    /// Verworfene Bilder laut Renderer (AVVideoPerformanceMetrics), alle 0,5 s abgefragt, fuer das Sicherheitsnetz
-    @ObservationIgnored private var rendererVerworfen: Int?
-    @ObservationIgnored private var rendererAbfrageLaeuft = false
-    @ObservationIgnored private var rendererAbfrageZuletzt = 0.0
-    /// Prozessorfehler, ab denen die Glaettung abschaltet (wenn mehr als die Haelfte der Aufrufe scheitert)
-    static let maxProzessorFehler = 24
+    /// Smoothing switched off for this file because the device could not keep up (see `SmoothingSafetyNet`)
+    @ObservationIgnored private var isSmoothingLocked = false
+    /// Smoothing safety net (startup, moving window, reason) and the converter's last numbers after switching
+    /// off (otherwise `smoothing_numbers` would then be empty)
+    @ObservationIgnored private var network = SmoothingSafetyNet()
+    @ObservationIgnored private var lastConverter: FrameRateConverter.Stats?
+    /// Measure start and seeking (PlaybackStart.swift)
+    @ObservationIgnored let startMeter = StartMeter()
+    /// Position at which `open` starts (continue watching); applies to the next open
+    @ObservationIgnored private var startPosition: Double?
+    /// Frames discarded according to the renderer (AVVideoPerformanceMetrics), queried every 0.5 s, for the safety net
+    @ObservationIgnored private var rendererDropped: Int?
+    @ObservationIgnored private var isRendererQueryRunning = false
+    @ObservationIgnored private var lastRendererQuery = 0.0
+    /// Processor errors from which smoothing switches off (when more than half of the calls fail)
+    static let maxProcessorErrors = 24
 
-    /// Unter diesem Vorsprung haelt der Takt an, ab dem zweiten laeuft er weiter (Sekunden)
+    /// Below this lead the clock pauses, from the second it continues (seconds)
     static let stallThreshold = 0.1
     static let resumeThreshold = 1.0
 
     private var videoRenderer: AVSampleBufferVideoRenderer { displayLayer.sampleBufferRenderer }
 
-    /// `tonAus`: Testbetrieb ohne Ton (App-Startargument `-ton aus`, `ENGINE_TON_AUS=1`): kein Audio-Renderer im
-    /// Synchronizer, keine AudioQueue, kein Zugriff aufs Tonsystem; der Takt laeuft an der Uhr des Synchronizers wie in
-    /// der dritten Stufe des Waechters. Fuer Glaettungslaeufe auf einem Geraet mit kaputtem Tonsystem (Auftrag Engine 23,
-    /// Punkt 2); umschalten mit `tonAusTestbetriebSetzen`.
-    public init(tonAus: Bool = ProcessInfo.processInfo.environment["ENGINE_TON_AUS"] == "1") {
-        tonAusTestbetrieb = tonAus
-        if tonAus { self.tonAus = Self.tonAusTestbetriebText }
-        VideoDecoderSupport.vorwaermen()
+    /// `audioOff`: test mode without audio (app launch argument `-audio off`, `ENGINE_AUDIO_OFF=1`): no audio renderer in
+    /// the synchronizer, no AudioQueue, no access to the audio system; the clock runs on the synchronizer's clock as in
+    /// the third watchdog stage. For smoothing runs on a device with a broken audio system (task Engine 23,
+    /// item 2); toggle with `setAudioOffTestMode`.
+    public init(audioOff: Bool = ProcessInfo.processInfo.environment["ENGINE_AUDIO_OFF"] == "1") {
+        audioOffTestMode = audioOff
+        if audioOff { self.audioOff = Self.audioOffTestModeText }
+        VideoDecoderSupport.prewarm()
         displayLayer.videoGravity = .resizeAspect
         #if os(iOS) || os(tvOS)
         displayLayer.preventsDisplaySleepDuringVideoPlayback = true
         #endif
-        // Bei Rate 1,0 bitgenau (Spike AC-3, `engine-probe zeitstrecken`), bei 0,75…2 haelt er die Tonhoehe
-        audioRenderer.audioTimePitchAlgorithm = TonRegelungZaehler.algorithmusAusUmgebung()
-        tonRegelung.algorithmus = audioRenderer.audioTimePitchAlgorithm.rawValue
+        // Bit-exact at rate 1.0 (spike AC-3, `engine-probe zeitstrecken`), at 0.75…2 it keeps the pitch
+        audioRenderer.audioTimePitchAlgorithm = AudioRegulationCounter.algorithmFromEnvironment()
+        audioRegulation.algorithm = audioRenderer.audioTimePitchAlgorithm.rawValue
         synchronizer.addRenderer(videoRenderer)
-        if !tonAus { synchronizer.addRenderer(audioRenderer) }
+        if !audioOff { synchronizer.addRenderer(audioRenderer) }
         timeObserver = synchronizer.addPeriodicTimeObserver(forInterval: CMTime(value: 1, timescale: 4), queue: .main) { [weak self] t in
             MainActor.assumeIsolated { self?.tick(t) }
         }
@@ -857,288 +860,289 @@ public final class PlaybackEngine {
                 self?.checkBuffer()
             }
         }
-        if !tonAus { tonAusgabeBeobachten() }
-        tonBeobachten()
+        if !audioOff { observeAudioOutput() }
+        observeAudio()
     }
 
-    /// Text in `tonAus` (Diagnose, HUD), solange der Testbetrieb ohne Ton gilt
-    public static let tonAusTestbetriebText = "Ton aus (Testbetrieb)"
-    /// Testbetrieb ohne Ton (nur Debug und Release-Test setzen ihn; die Engine selbst kennt keine Build-Art)
-    public private(set) var tonAusTestbetrieb: Bool
+    /// Text in `audioOff` (diagnostics, HUD) while the test mode without audio applies
+    public static let audioOffTestModeText = "Audio off (test mode)"
+    /// Test mode without audio (only Debug and Release-Test set it; the engine itself knows no build type)
+    public private(set) var audioOffTestMode: Bool
 
-    /// Am Mac: Standard-Ausgabegeraet lesen und Wechsel beobachten (CoreAudio; im Testbetrieb ohne Ton nicht)
-    private func tonAusgabeBeobachten() {
+    /// On the Mac: read the default output device and observe switches (CoreAudio; not in the test mode without audio)
+    private func observeAudioOutput() {
         #if os(macOS)
-        guard tonAusgabe == nil else { return }
-        tonGeraet = TonAusgabe.standardGeraet()?.name
-        tonAusgabe = TonAusgabe { [weak self] uid, name in self?.ausgabeGewechselt(uid: uid, name: name) }
+        guard audioOutput == nil else { return }
+        audioDevice = AudioOutput.defaultDevice()?.name
+        audioOutput = AudioOutput { [weak self] uid, name in self?.outputChanged(uid: uid, name: name) }
         #endif
     }
 
-    /// Testbetrieb ohne Ton ein- oder ausschalten (Steuerung `app.ton_aus`). Laeuft eine Datei, setzt die Engine an der
-    /// aktuellen Stelle neu auf: ein den Audio-Renderer aus dem Synchronizer (auf der Takt-Queue), aus mit einem neuen
-    /// Renderer. War der Ton schon wegen eines Problems aus (`tonProblem`), bleibt die Meldung bis zur naechsten Datei.
-    public func tonAusTestbetriebSetzen(_ an: Bool) {
-        guard an != tonAusTestbetrieb else { return }
-        tonAusTestbetrieb = an
-        let offen = demuxer != nil && (state == .playing || state == .paused)
-        if an {
-            if tonAus == nil {
-                let a = Unverschickbar(audioRenderer), s = Unverschickbar(synchronizer)
-                takt.einreihen("ton entfernen (testbetrieb)") {
-                    s.wert.removeRenderer(a.wert, at: CMTimebaseGetTime(s.wert.timebase), completionHandler: nil)
+    /// Turn the test mode without audio on or off (control `app.audio_off`). If a file is playing, the engine restarts at
+    /// the current position: on removes the audio renderer from the synchronizer (on the clock queue), off with a new
+    /// renderer. If audio was already off because of a problem (`audioProblem`), the notice stays until the next file.
+    public func setAudioOffTestMode(_ on: Bool) {
+        guard on != audioOffTestMode else { return }
+        audioOffTestMode = on
+        let open = demuxer != nil && (state == .playing || state == .paused)
+        if on {
+            if audioOff == nil {
+                let a = NonSendableBox(audioRenderer), s = NonSendableBox(synchronizer)
+                tick.enqueue("remove audio (test mode)") {
+                    s.value.removeRenderer(a.value, at: CMTimebaseGetTime(s.value.timebase), completionHandler: nil)
                 }
             }
-            tonAus = Self.tonAusTestbetriebText
-            ruheProtokoll("Ton aus (Testbetrieb)")
+            audioOff = Self.audioOffTestModeText
+            logSmoothingEvent("Audio off (test mode)")
         } else {
-            tonAusgabeBeobachten()
-            if tonAus == Self.tonAusTestbetriebText { tonWiederEinsetzen() }
-            ruheProtokoll("Ton wieder an (Testbetrieb beendet)")
+            observeAudioOutput()
+            if audioOff == Self.audioOffTestModeText { restoreAudio() }
+            logSmoothingEvent("Audio back on (test mode ended)")
         }
-        guard offen else { return }
-        restartReason = an ? "Ton aus (Testbetrieb)" : "Ton wieder an (Testbetrieb)"
+        guard open else { return }
+        restartReason = on ? "Audio off (test mode)" : "Audio back on (test mode)"
         seek(to: currentTime)
     }
 
-    /// Leert sich die Ton-Ausgabe selbst (Geraetewechsel), Ton ab der aktuellen Zeit neu; je Audio-Renderer
-    private func tonBeobachten() {
-        if let t = tonLeerungToken { NotificationCenter.default.removeObserver(t) }
-        tonLeerungToken = NotificationCenter.default.addObserver(forName: .AVSampleBufferAudioRendererWasFlushedAutomatically,
+    /// If the audio output flushes itself (device switch), audio anew from the current time; per audio renderer
+    private func observeAudio() {
+        if let t = audioFlushToken { NotificationCenter.default.removeObserver(t) }
+        audioFlushToken = NotificationCenter.default.addObserver(forName: .AVSampleBufferAudioRendererWasFlushedAutomatically,
                                                                  object: audioRenderer, queue: .main) { [weak self] _ in
-            // Ausgabe hat gewechselt (z. B. HDMI, AirPods): Ton ab der aktuellen Zeit neu einspeisen.
+            // Output has switched (e.g. HDMI, AirPods): re-feed audio from the current time.
             MainActor.assumeIsolated {
                 guard let self, self.demuxer != nil else { return }
-                // Leert sie sich gleich nach einem solchen Neustart an derselben Stelle wieder (kaputter Rahmen, den
-                // die Pruefung nicht erkennt), haengt die Wiedergabe in einer Schleife: nach dem dritten Mal 1 s weiter.
-                let jetzt = Date()
-                if let l = self.letzteLeerung, jetzt.timeIntervalSince(l.zeit) < 1.5, abs(self.currentTime - l.ziel) < 0.5 {
-                    self.leerungenInFolge += 1
+                // If it flushes again right after such a restart at the same position (broken frame that the check
+                // does not detect), playback hangs in a loop: after the third time 1 s further on.
+                let now = Date()
+                if let l = self.lastFlush, now.timeIntervalSince(l.time) < 1.5, abs(self.currentTime - l.target) < 0.5 {
+                    self.consecutiveFlushes += 1
                 } else {
-                    self.leerungenInFolge = 1
+                    self.consecutiveFlushes = 1
                 }
-                var ziel = self.currentTime
-                if self.leerungenInFolge >= 3 {
-                    ziel += 1
-                    self.leerungenInFolge = 0
-                    self.restartReason = "Ton-Ausgabe leert sich wiederholt, 1 s weiter"
+                var target = self.currentTime
+                if self.consecutiveFlushes >= 3 {
+                    target += 1
+                    self.consecutiveFlushes = 0
+                    self.restartReason = "Audio output flushes repeatedly, 1 s further"
                 } else {
-                    self.restartReason = "Ton-Ausgabe automatisch geleert"
+                    self.restartReason = "Audio output flushed automatically"
                 }
-                self.tonLeerungen += 1
-                self.letzteLeerung = (jetzt, ziel)
-                self.seek(to: ziel)
+                self.audioFlushes += 1
+                self.lastFlush = (now, target)
+                self.seek(to: target)
             }
         }
     }
 
     #if os(macOS)
-    @ObservationIgnored private var tonAusgabe: TonAusgabe?
-    /// Name des Ausgabegeraets, auf dem der Ton gerade laeuft (Diagnose), und Zahl der Wechsel seit dem Start
-    public private(set) var tonGeraet: String?
-    public private(set) var tonGeraetWechsel = 0
+    @ObservationIgnored private var audioOutput: AudioOutput?
+    /// Name of the output device audio is currently playing on (diagnostics), and number of switches since start
+    public private(set) var audioDevice: String?
+    public private(set) var audioDeviceChanges = 0
 
-    /// Standard-Ausgabegeraet gewechselt: Renderer auf das neue Geraet, Ton ab der aktuellen Zeit neu
-    private func ausgabeGewechselt(uid: String?, name: String?) {
-        guard uid != tonGeraetUID || tonGeraetUID == nil else { return }
-        tonGeraet = name
-        tonGeraetWechsel += 1
-        let leerungen = tonLeerungen
-        tonGeraetUID = uid
-        let a = Unverschickbar(audioRenderer)
-        takt.einreihen("ton-geraet") { a.wert.audioOutputDeviceUniqueID = uid }
+    /// Default output device switched: renderer to the new device, audio anew from the current time
+    private func outputChanged(uid: String?, name: String?) {
+        guard uid != audioDeviceUID || audioDeviceUID == nil else { return }
+        audioDevice = name
+        audioDeviceChanges += 1
+        let flushes = audioFlushes
+        audioDeviceUID = uid
+        let a = NonSendableBox(audioRenderer)
+        tick.enqueue("audio device") { a.value.audioOutputDeviceUniqueID = uid }
         guard demuxer != nil, state == .playing || state == .paused else { return }
-        // Leert sich der Renderer nicht selbst (dann speist der Beobachter oben neu ein), hier neu einspeisen
+        // If the renderer does not flush itself (then the observer above re-feeds), re-feed here
         Task { @MainActor [weak self] in
             try? await Task.sleep(for: .milliseconds(300))
-            guard let self, self.tonLeerungen == leerungen, self.demuxer != nil else { return }
-            self.restartReason = "Ausgabegeraet gewechselt (\(name ?? "?"))"
+            guard let self, self.audioFlushes == flushes, self.demuxer != nil else { return }
+            self.restartReason = "Output device switched (\(name ?? "?"))"
             self.seek(to: self.currentTime)
         }
     }
     #endif
 
-    private func pufferungAnwenden() {
-        pufferung = pufferungVorgabe ?? (!quelleImNetz ? .lokal : serverLast ? .netzUnterLast : .netz)
-        if quelleImNetz || pufferungVorgabe != nil { IOSettings.httpReadAheadBlocks = pufferung.netzBloecke }
+    private func applyBufferingProfile() {
+        bufferingProfile = bufferingProfileOverride ?? (!isSourceOnNetwork ? .local : serverUnderLoad ? .networkUnderLoad : .network)
+        if isSourceOnNetwork || bufferingProfileOverride != nil { IOSettings.httpReadAheadBlocks = bufferingProfile.networkBlocks }
     }
 
-    // MARK: - Oeffnen
+    // MARK: - Opening
 
-    /// Datei, Playlist (.mpls) oder Blu-ray-Ordner (lokal oder HTTP mit "/" am Ende).
-    /// `session`: eigene URLSession fuer HTTPS mit festgenageltem Schluessel (Mediathek-Server).
-    /// `playlist`: bei Blu-ray (Ordner, Abbild) die Playlist, etwa aus dem Katalog des Servers; sonst die Hauptplaylist.
-    /// `audioOffset`/`subtitleOffset`: Versatz fuer diese Datei (etwa gespeichert je Fassung), gilt ab dem ersten Bild.
-    /// `anzeige`: Anzeigegroesse laut Server (`technik.video.anzeige_breite`/`anzeige_hoehe`), Rueckfall fuers Seitenverhaeltnis.
-    /// `ab`: gleich an dieser Stelle aufsetzen (Weiterschauen), statt bei 0 zu beginnen und danach zu spulen: das erste
-    /// Bild kommt nach einem Aufsetzen statt nach zweien (Auftrag Engine 20, Punkt 3).
+    /// File, playlist (.mpls) or Blu-ray folder (local or HTTP with "/" at the end).
+    /// `session`: own URLSession for HTTPS with a pinned key (library server).
+    /// `playlist`: for Blu-ray (folder, disc image) the playlist, e.g. from the server's catalog; otherwise the main playlist.
+    /// `audioOffset`/`subtitleOffset`: offset for this file (e.g. stored per version), applies from the first frame.
+    /// `display`: display size according to the server (`tech.video.display_width`/`display_height`), fallback for the
+    /// aspect ratio.
+    /// `fromPoint`: start right at this position (continue watching) instead of starting at 0 and seeking afterwards: the first
+    /// frame comes after one restart instead of two (task Engine 20, item 3).
     public func open(url: URL, headers: [String: String] = [:], session: URLSession? = nil, playlist: String? = nil,
-                     audioOffset: Double = 0, subtitleOffset: Double = 0, anzeige: (breite: Int, hoehe: Int)? = nil,
-                     ab: Double? = nil, hls hlsURL: URL? = nil, begleitton: [BegleittonSpur] = []) {
-        begleittonAngebot = begleitton.isEmpty ? nil : (begleitton, headers, session)
-        // UHD-Abbild als HLS vom Server (Auftrag Engine 52): AVPlayer, Rueckfall auf `url` mit der eigenen Engine
+                     audioOffset: Double = 0, subtitleOffset: Double = 0, display: (width: Int, height: Int)? = nil,
+                     fromPoint: Double? = nil, hls hlsURL: URL? = nil, companionAudio: [CompanionAudioTrack] = []) {
+        companionAudioOffer = companionAudio.isEmpty ? nil : (companionAudio, headers, session)
+        // UHD disc image as HLS from the server (task Engine 52): AVPlayer, fallback to `url` with the own engine
         if let hlsURL {
-            openHLS(HLSWeg.Ziel(hls: hlsURL, rueckfall: url, kopf: headers, sitzung: session, playlist: playlist,
-                                audioOffset: audioOffset, subtitleOffset: subtitleOffset, anzeige: anzeige,
-                                begleitton: begleitton), ab: ab)
+            openHLS(HLSPath.Target(hls: hlsURL, fallback: url, header: headers, session: session, playlist: playlist,
+                                audioOffset: audioOffset, subtitleOffset: subtitleOffset, display: display,
+                                companionAudio: companionAudio), fromPoint: fromPoint)
             return
         }
-        // Wiedergabe startet mit Winkel 1; `waehleWinkel` oeffnet dieselbe Quelle mit einem anderen neu
-        let neu: @Sendable (Int) async throws -> any MediaDemuxer = { w in
-            try await MediaOpener.open(url: url, headers: headers, session: session, playlist: playlist, winkel: w)
+        // Playback starts with angle 1; `selectAngle` reopens the same source with another one
+        let new: @Sendable (Int) async throws -> any MediaDemuxer = { w in
+            try await MediaOpener.open(url: url, headers: headers, session: session, playlist: playlist, angle: w)
         }
-        // Mit Begleitton haengt `mitBegleitton` die Tondateien an (auch nach einem Wechsel des Winkels)
-        winkelOeffnen = neu
-        startposition = ab.flatMap { $0 > 0 && $0.isFinite ? $0 : nil }
-        open(description: url.isFileURL ? url.lastPathComponent : url.absoluteString, remote: !url.isFileURL, anzeige: anzeige,
+        // With companion audio, `withCompanionAudio` attaches the audio files (also after an angle change)
+        openAngle = new
+        startPosition = fromPoint.flatMap { $0 > 0 && $0.isFinite ? $0 : nil }
+        open(description: url.isFileURL ? url.lastPathComponent : url.absoluteString, remote: !url.isFileURL, display: display,
              audioOffset: audioOffset, subtitleOffset: subtitleOffset) {
-            try await neu(1)
+            try await new(1)
         }
     }
 
-    /// Haengt die Tondateien des Begleittons an den Demuxer des Abbilds. Laesst sich keine oeffnen, spielt die Datei
-    /// ohne Begleitton weiter (sichtbar in `begleittonProblem`, die Quellspuren bleiben waehlbar).
-    private func mitBegleitton(_ d: any MediaDemuxer) async -> any MediaDemuxer {
-        guard let a = begleittonAngebot, !a.spuren.isEmpty else { return d }
+    /// Attaches the companion audio files to the disc image's demuxer. If none can be opened, the file plays on
+    /// without companion audio (visible in `companionAudioProblem`, the source tracks remain selectable).
+    private func withCompanionAudio(_ d: any MediaDemuxer) async -> any MediaDemuxer {
+        guard let a = companionAudioOffer, !a.tracks.isEmpty else { return d }
         do {
-            let b = try await BegleittonDemuxer.open(haupt: d, spuren: a.spuren, headers: a.kopf, session: a.sitzung)
-            await b.beiAusfallMelden { [weak self] ausfall, nummer in
-                Task { @MainActor in self?.begleittonFaelltAus(ausfall, nummer: nummer) }
+            let b = try await CompanionAudioDemuxer.open(main: d, tracks: a.tracks, headers: a.header, session: a.session)
+            await b.reportOnFailure { [weak self] outage, number in
+                Task { @MainActor in self?.companionAudioFails(outage, number: number) }
             }
             return b
         } catch {
-            begleittonProblem = "Tondatei nicht erreichbar: \(error)"
-            begleittonStoerung = .tondateiFehlt
-            WiedergabeMesswerte.log.notice("begleitton_fehlt grund=\(String(describing: error), privacy: .public)")
+            companionAudioProblem = "Audio file unavailable: \(error)"
+            companionAudioDisruption = .audioFileMissing
+            PlaybackMetrics.log.notice("companion_audio_missing grund=\(String(describing: error), privacy: .public)")
             return d
         }
     }
 
-    /// Die Tondatei liefert nicht mehr: sichtbar melden und auf die Quellspur (DTS-Kern, eingeschraenkt) zurueckfallen,
-    /// sonst ohne Ton weiterspielen; nie stumm stehen bleiben (Auftrag Engine 54, Punkt 2)
-    private func begleittonFaelltAus(_ a: BegleittonAusfall, nummer: UInt64) {
-        guard selectedAudioTrack == nummer, hls == nil else { return }
-        begleittonAusgefallen.insert(nummer)
-        let quelle = demuxTracks.first { $0.number == nummer }?.abgeleitetVon
-        let rueckfall = quelle.flatMap { q in demuxTracks.first { $0.number == q && AudioTrackChoice.isPlayable($0) } }
-        begleittonProblem = "Begleitton ausgefallen: \(a.grund)" + (rueckfall != nil ? " – spielt die Originalspur" : " – ohne Ton")
-        begleittonStoerung = rueckfall != nil ? .ausgefallenOriginal : .ausgefallenOhneTon
-        WiedergabeMesswerte.log.notice("begleitton_ausfall grund=\(a.grund, privacy: .public) rueckfall=\(rueckfall.map { String($0.number) } ?? "-", privacy: .public)")
-        restartReason = "Begleitton ausgefallen"
-        selectedAudioTrack = rueckfall?.number
+    /// The audio file no longer delivers: report it visibly and fall back to the source track (DTS core, limited),
+    /// otherwise keep playing without audio; never stop silently (task Engine 54, item 2)
+    private func companionAudioFails(_ a: CompanionAudioFailure, number: UInt64) {
+        guard selectedAudioTrack == number, hls == nil else { return }
+        companionAudioFailed.insert(number)
+        let source = demuxTracks.first { $0.number == number }?.derivedFrom
+        let fallback = source.flatMap { q in demuxTracks.first { $0.number == q && AudioTrackChoice.isPlayable($0) } }
+        companionAudioProblem = "Companion audio failed: \(a.reason)" + (fallback != nil ? " – playing the original track" : " – without audio")
+        companionAudioDisruption = fallback != nil ? .failedOriginal : .failedWithoutAudio
+        PlaybackMetrics.log.notice("companion_audio_failure grund=\(a.reason, privacy: .public) rueckfall=\(fallback.map { String($0.number) } ?? "-", privacy: .public)")
+        restartReason = "Companion audio failed"
+        selectedAudioTrack = fallback?.number
         seek(to: currentTime)
     }
 
-    /// Zahl der Winkel der laufenden Datei (Blu-ray, DVD; 1 ohne) und der gespielte (ab 1)
-    public private(set) var winkelAnzahl = 1
-    public private(set) var winkel = 1
-    /// Letzter Fehler beim Wechsel des Winkels (Diagnose)
-    public private(set) var winkelFehler: String?
-    @ObservationIgnored var winkelOeffnen: (@Sendable (Int) async throws -> any MediaDemuxer)?
+    /// Number of angles of the current file (Blu-ray, DVD; 1 without) and the one played (from 1)
+    public private(set) var angleCount = 1
+    public private(set) var angle = 1
+    /// Last error when switching the angle (diagnostics)
+    public private(set) var angleError: String?
+    @ObservationIgnored var openAngle: (@Sendable (Int) async throws -> any MediaDemuxer)?
 
-    /// Server-Bildspuren neu anlegen (Zeitplan mit `?winkel=`), etwa nach einem Wechsel des Winkels
-    @ObservationIgnored private var serverSpurNeu: (@MainActor (URL) -> ServerBildSpur)?
+    /// Recreate server image tracks (schedule with `?angle=`), e.g. after an angle change
+    @ObservationIgnored private var makeServerTrack: (@MainActor (URL) -> ServerBitmapSubtitleTrack)?
 
-    private func serverSpur(_ spur: ServerBildSpur, nummer: UInt64) -> ServerBildSpur {
-        spur.geladen = { [weak self] in
+    private func configureServerTrack(_ track: ServerBitmapSubtitleTrack, number: UInt64) -> ServerBitmapSubtitleTrack {
+        track.loaded = { [weak self] in
             Task { @MainActor in
-                guard let self, self.selectedSubtitleTrack == nummer else { return }
-                self.updateSubtitle(self.taktZeit())
+                guard let self, self.selectedSubtitleTrack == number else { return }
+                self.updateSubtitle(self.clockTime())
             }
         }
-        return spur
+        return track
     }
 
-    /// Zeitplan-Adresse fuer einen Winkel: `winkel=n` ab 2, bei 1 ohne (wie aeltere Server es kennen)
-    nonisolated static func mitWinkel(_ url: URL, _ w: Int) -> URL {
+    /// Schedule URL for an angle: `angle=n` from 2, none for 1 (as older servers know it)
+    nonisolated static func withAngle(_ url: URL, _ w: Int) -> URL {
         guard var k = URLComponents(url: url, resolvingAgainstBaseURL: true) else { return url }
-        var q = (k.queryItems ?? []).filter { $0.name != "winkel" }
-        if w > 1 { q.append(URLQueryItem(name: "winkel", value: String(w))) }
+        var q = (k.queryItems ?? []).filter { $0.name != "angle" }
+        if w > 1 { q.append(URLQueryItem(name: "angle", value: String(w))) }
         k.queryItems = q.isEmpty ? nil : q
         return k.url ?? url
     }
 
-    /// Winkel wechseln (ab 1): dieselbe Quelle mit dem Winkel neu oeffnen und an der aktuellen Stelle weiter. Spuren und
-    /// Kapitel sind fuer alle Winkel gleich (Blu-ray: STN je PlayItem, DVD: Titel); gewaehlte Spuren bleiben.
-    public func waehleWinkel(_ n: Int) {
-        guard hls == nil, n != winkel, (1...max(1, winkelAnzahl)).contains(n), let neu = winkelOeffnen else { return }
-        let ab = currentTime
+    /// Switch angle (from 1): reopen the same source with the angle and continue at the current position. Tracks and
+    /// chapters are the same for all angles (Blu-ray: STN per PlayItem, DVD: title); chosen tracks stay.
+    public func selectAngle(_ n: Int) {
+        guard hls == nil, n != angle, (1...max(1, angleCount)).contains(n), let new = openAngle else { return }
+        let fromPoint = currentTime
         enqueue { [self] in
             do {
-                let d = await mitBegleitton(try await neu(n))
+                let d = await withCompanionAudio(try await new(n))
                 await stopFeeder()
                 demuxer = d
-                winkel = await d.info.gespielterWinkel
-                winkelFehler = nil
-                // Bilduntertitel des Servers fuer den neuen Winkel (Zeitplan und Bilder mit ?winkel=)
-                if let neuSpur = serverSpurNeu {
-                    for (nr, alt) in serverSubtitles {
-                        alt.beenden()
-                        serverSubtitles[nr] = serverSpur(neuSpur(Self.mitWinkel(alt.zeitplanURL, winkel)), nummer: nr)
+                angle = await d.info.playedAngle
+                angleError = nil
+                // Server image subtitles for the new angle (schedule and images with ?winkel=)
+                if let newTrack = makeServerTrack {
+                    for (nr, old) in serverSubtitles {
+                        old.stop()
+                        serverSubtitles[nr] = configureServerTrack(newTrack(Self.withAngle(old.scheduleURL, angle)), number: nr)
                     }
                     subtitleImage = nil
                 }
-                restartReason = "Winkel \(winkel)"
+                restartReason = "Angle \(angle)"
             } catch {
                 if Task.isCancelled { return }
-                winkelFehler = "\(error)"
+                angleError = "\(error)"
             }
         }
-        seek(to: ab)
+        seek(to: fromPoint)
     }
 
     public func open(source: any ByteSource, audioOffset: Double = 0, subtitleOffset: Double = 0) {
-        winkelOeffnen = nil
-        begleittonAngebot = nil
-        startposition = nil
-        open(description: source.description, remote: source.isRemote, anzeige: nil, audioOffset: audioOffset, subtitleOffset: subtitleOffset) {
+        openAngle = nil
+        companionAudioOffer = nil
+        startPosition = nil
+        open(description: source.description, remote: source.isRemote, display: nil, audioOffset: audioOffset, subtitleOffset: subtitleOffset) {
             try await Demuxers.open(source)
         }
     }
 
-    /// Beschreibung der zuletzt geoeffneten Quelle (Dateiname bzw. Adresse), fuer `open`: andere Quelle leert das Bild
-    private var zuletztGeoeffnet: String?
+    /// Description of the most recently opened source (file name or URL), for `open`: another source clears the picture
+    private var lastOpened: String?
 
-    /// Beim Oeffnen auch das gezeigte Bild leeren: nur bei einer anderen Quelle als zuletzt
-    nonisolated static func bildEntfernenBeimOeffnen(zuletzt: String?, neu: String) -> Bool { zuletzt != nil && zuletzt != neu }
+    /// When opening also clear the displayed frame: only for a source different from the last one
+    nonisolated static func removeFrameOnOpen(last: String?, new: String) -> Bool { last != nil && last != new }
 
-    private func open(description: String, remote: Bool, anzeige: (breite: Int, hoehe: Int)?, audioOffset ton: Double,
+    private func open(description: String, remote: Bool, display: (width: Int, height: Int)?, audioOffset audio: Double,
                       subtitleOffset ut: Double, _ make: @escaping @Sendable () async throws -> any MediaDemuxer) {
-        startMesser.beginne("oeffnen", ziel: startposition ?? 0)
-        messungStarten()
+        startMeter.begin("open", target: startPosition ?? 0)
+        startMeasurement()
         enqueue { [self] in
-            hlsBeenden()
-            anzeigeHinweis = anzeige
-            quelleImNetz = remote
-            pufferungAnwenden()
-            seitenverhaeltnisVomServer = false
-            tonLeerungen = 0
-            audioOffset = Self.normalizedOffset(ton)
+            hlsStop()
+            displayHint = display
+            isSourceOnNetwork = remote
+            applyBufferingProfile()
+            aspectRatioFromServer = false
+            audioFlushes = 0
+            audioOffset = Self.normalizedOffset(audio)
             subtitleOffset = Self.normalizedOffset(ut)
             await stopFeeder()
-            tonFrueher = (0, 0)
-            messungMelden(wandler)
-            weiche = nil
-            wandler?.invalidate()
-            wandler = nil
-            vorbereitetVerwerfen()
-            telecineWeg?.invalidate()
-            telecineWeg = nil
-            zeilensprungWeg?.invalidate()
-            zeilensprungWeg = nil
-            setzeTakt(0, time: .zero, "oeffnen")
-            tonWiederEinsetzen()
-            haengerZeiten = []; ersteHaenger = []
-            tonGeraetNeuGewaehlt = false; ersterIOZyklus = nil
-            glaettungSchonungRuht = false
-            glaettungVergleichAus = false
-            // Andere Quelle: auch das gezeigte Bild weg (Befund Apple TV 17: sonst nannten Diagnose und Bildschirmfoto
-            // bis zum ersten neuen Bild Groesse und Bild des vorigen Titels, "gezeigt 720x576" bei tit-1170). Dieselbe
-            // Quelle noch einmal (neu oeffnen) behaelt es, damit kein schwarzes Bild dazwischen steht.
-            leeren(bildEntfernen: Self.bildEntfernenBeimOeffnen(zuletzt: zuletztGeoeffnet, neu: description))
-            zuletztGeoeffnet = description
-            // Erst wenn Takt und Leeren durch sind, liest der neue Feeder (sonst leerte ein spaetes Leeren seinen Ton)
-            if !(await takt.ausfuehren("oeffnen", {})) { ruheProtokoll("Takt-Queue haengt beim Oeffnen (\(takt.stand.laeuft ?? "?"))") }
+            audioBefore = (0, 0)
+            reportMeasurement(converter)
+            switcher = nil
+            converter?.invalidate()
+            converter = nil
+            discardPrepared()
+            telecinePath?.invalidate()
+            telecinePath = nil
+            deinterlacerPath?.invalidate()
+            deinterlacerPath = nil
+            setClock(0, time: .zero, "open")
+            restoreAudio()
+            stallTimes = []; firstStalls = []
+            audioDeviceReselected = false; firstIOCycle = nil
+            smoothingPowerSavingIdle = false
+            smoothingComparisonOff = false
+            // Another source: the displayed frame goes too (finding Apple TV 17: otherwise diagnostics and screenshot
+            // named the size and picture of the previous title until the first new frame, "gezeigt 720x576" for tit-1170).
+            // The same source again (reopen) keeps it so that no black picture stands in between.
+            empty(removeFrame: Self.removeFrameOnOpen(last: lastOpened, new: description))
+            lastOpened = description
+            // Only once clock and flush are through does the new feeder read (otherwise a late flush would empty its audio)
+            if !(await tick.run("open", {})) { logSmoothingEvent("Clock queue hangs while opening (\(tick.snapshot.running ?? "?"))") }
             state = .loading
             do {
                 #if os(iOS) || os(tvOS)
@@ -1146,76 +1150,76 @@ public final class PlaybackEngine {
                 try? AVAudioSession.sharedInstance().setSupportsMultichannelContent(true)
                 try? AVAudioSession.sharedInstance().setActive(true)
                 #endif
-                // Formate gelten je Datei: Spurnummern (TS-PID 4352, MKV 2) wiederholen sich zwischen Dateien
+                // Formats apply per file: track numbers (TS PID 4352, MKV 2) repeat between files
                 audioFormats.reset()
-                begleittonProblem = nil
-                begleittonStoerung = nil
-                begleittonAusgefallen = []
-                let d = await mitBegleitton(try await make())
+                companionAudioProblem = nil
+                companionAudioDisruption = nil
+                companionAudioFailed = []
+                let d = await withCompanionAudio(try await make())
                 let mtracks = await d.tracks
                 let info = await d.info
                 demuxer = d
-                leserName = await Demuxers.leser(d)
+                readerName = await Demuxers.reader(d)
                 demuxTracks = mtracks
-                winkelAnzahl = max(1, info.winkel)
-                winkel = max(1, info.gespielterWinkel)
-                winkelFehler = nil
+                angleCount = max(1, info.angle)
+                angle = max(1, info.playedAngle)
+                angleError = nil
                 title = info.title ?? description
                 duration = info.duration?.seconds ?? 0
                 chapters = await d.chapters
                 currentTime = 0
                 stalls = 0
-                stockerBeginn = nil; stockerLetzterMs = nil; stockerMsSumme = 0
+                hitchStart = nil; lastHitchMs = nil; hitchMsSum = 0
                 restarts = 0
                 restartReasons = []
-                haenger = 0
-                glaettungGesperrt = false; einrichtungGescheitert = nil
-                netz.neu(); wandlerZuletzt = nil
-                glaettungEntscheidung = nil
-                zielratePlan = nil
-                glaettungProtokoll = []
-                modusUeberschrieben = nil
-                ueberBudgetSeit = nil
+                stallCount = 0
+                isSmoothingLocked = false; setupFailed = nil
+                network.new(); lastConverter = nil
+                smoothingDecision = nil
+                targetRatePlan = nil
+                smoothingLog = []
+                modeOverride = nil
+                overBudgetSince = nil
                 subtitles.reset()
-                for s in serverSubtitles.values { s.beenden() }
+                for s in serverSubtitles.values { s.stop() }
                 serverSubtitles = [:]
-                for s in serverTexts.values { s.beenden() }
+                for s in serverTexts.values { s.stop() }
                 serverTexts = [:]
                 subtitleForcedOnly = false
                 subtitleText = nil
                 subtitleImage = nil
-                // Ohne Wahl nur erzwungene Untertitel zeigen (Text oder PGS), bevorzugt in der Sprache der Tonspur
+                // Without a choice show only forced subtitles (text or PGS), preferably in the language of the audio track
                 selectedSubtitleTrack = Self.forcedSubtitle(mtracks)
 
                 let video = mtracks.first { $0.kind == .video && $0.isEnabled }
                 videoTrack = video?.number
                 videoFormat = nil
                 var videoError: String?
-                if let video, let c = VideoDecoderSupport.codec(of: video), !(await VideoDecoderSupport.isAvailableAbseits(c)) {
-                    // VC-1 ueberall, MPEG-2 auf tvOS/iOS: VideoToolbox hat keinen Decoder (VideoDecoderSupport)
-                    videoError = "kein Decoder auf diesem Geraet"
+                if let video, let c = VideoDecoderSupport.codec(of: video), !(await VideoDecoderSupport.isAvailableOffMain(c)) {
+                    // VC-1 everywhere, MPEG-2 on tvOS/iOS: VideoToolbox has no decoder (VideoDecoderSupport)
+                    videoError = "no decoder on this device"
                 } else if let video {
                     do {
                         var f = try VideoFormatFactory.make(for: video)
-                        // Weder Container noch VUI nennen ein Seitenverhaeltnis: das des Servers (anzeige_breite/hoehe)
-                        if let a = anzeigeHinweis, let g = f.mitAnzeige(breite: a.breite, hoehe: a.hoehe) {
+                        // Neither container nor VUI state an aspect ratio: the server's (display_width/display_height)
+                        if let a = displayHint, let g = f.withDisplaySize(width: a.width, height: a.height) {
                             f = g
-                            seitenverhaeltnisVomServer = true
+                            aspectRatioFromServer = true
                         }
                         let st = DecoderProbe.sessionStatus(for: f.formatDescription)
                         if st == noErr {
                             videoFormat = f
-                            // Wahl gleich mit dem Format, damit die Anzeige (Bildrate anpassen, tvOS-Kriterien) einmal auf die
-                            // geplante Ausgaberate schaltet und nicht erst auf die Quellrate und dann auf 59,94
-                            let e = entscheidung(f)
-                            glaettungEntscheidung = e
-                            zielratePlan = e.modus != .aus && !bildImBild ? Self.geplanteZielrate(f) : nil
-                            zielrateAktualisieren()
-                            // Wandler schon jetzt im Hintergrund einrichten, neben Ton, Untertiteln und Spulen
-                            // (Befund afd5091-5: erster Start mit Glaettung 327 ms nur fuer die Einrichtung)
-                            if e.modus != .aus, !glaettungGesperrt, !bildImBild { wandlerVorbereiten(f, e.modus) }
+                            // Choose right away with the format so that the display (match frame rate, tvOS criteria) switches
+                            // once to the planned output rate and not first to the source rate and then to 59.94
+                            let e = decision(f)
+                            smoothingDecision = e
+                            targetRatePlan = e.mode != .off && !pictureInPicture ? Self.scheduledTargetRate(f) : nil
+                            updateTargetRate()
+                            // Set up the converter in the background right now, alongside audio, subtitles and seeking
+                            // (finding afd5091-5: first start with smoothing 327 ms just for the setup)
+                            if e.mode != .off, !isSmoothingLocked, !pictureInPicture { prepareConverter(f, e.mode) }
                         } else {
-                            videoError = "Kein Decoder auf diesem Geraet (\(DecoderProbe.name(of: st)) \(st))"
+                            videoError = "No decoder on this device (\(DecoderProbe.name(of: st)) \(st))"
                         }
                     } catch { videoError = "\(error)" }
                 }
@@ -1224,135 +1228,135 @@ public final class PlaybackEngine {
                 let choice = AudioTrackChoice.choose(mtracks)
                 selectedAudioTrack = choice.track
                 audioChoice = choice.reason
-                // Ein Film ohne Bild ist nicht abspielbar, auch wenn der Ton ginge (VC-1, MPEG-2 auf tvOS/iOS)
+                // A movie without video is not playable even if the audio would work (VC-1, MPEG-2 on tvOS/iOS)
                 if let video, videoFormat == nil {
-                    state = .failed("\(videoCodecName(video)): \(AudioTrackChoice.needsConverter) (\(videoError ?? "kein Decoder"))")
+                    state = .failed("\(videoCodecName(video)): \(AudioTrackChoice.needsConverter) (\(videoError ?? "no decoder"))")
                     return
                 }
                 if videoFormat == nil && selectedAudioTrack == nil {
-                    state = .failed(videoError ?? "Keine abspielbare Spur")
+                    state = .failed(videoError ?? "No playable track")
                     return
                 }
                 state = .ready
                 wantsPlay = false
-                startMesser.bereit()
-                // Startposition (Weiterschauen): gleich dort aufsetzen statt erst bei 0 und danach spulen
-                let ab = Self.startStelle(ab: startposition, dauer: duration)
-                startposition = nil
-                if ab > 0 { currentTime = ab; restartReason = "Start" }
-                await restart(at: Nanoseconds.from(seconds: ab))
+                startMeter.ready()
+                // Start position (continue watching): start right there instead of at 0 and seeking afterwards
+                let fromPoint = Self.startPoint(fromPoint: startPosition, duration: duration)
+                startPosition = nil
+                if fromPoint > 0 { currentTime = fromPoint; restartReason = "Start" }
+                await restart(at: Nanoseconds.from(seconds: fromPoint))
             } catch {
-                // Abgebrochen (close): kein Fehler, die naechste Operation setzt den Zustand
+                // Cancelled (close): not an error, the next operation sets the state
                 if !Task.isCancelled { state = .failed("\(error)") }
             }
         }
     }
 
-    /// Wo `open(ab:)` aufsetzt. Liegt die Stelle hinter dem Ende (Stand einer laengeren Fassung, Demo-Stand auf kurzem
-    /// Testmedium) oder in der letzten Sekunde, beginnt die Wiedergabe bei 0, wie frueher beim Spulen nach dem Oeffnen
-    /// (`p < duration - 1`): sonst stuende sie am Ende, und der Fortschritt meldete den Titel als gesehen.
-    nonisolated static func startStelle(ab: Double?, dauer: Double) -> Double {
-        guard let ab, ab > 0, ab.isFinite else { return 0 }
-        if dauer > 0, ab >= dauer - 1 { return 0 }
-        return ab
+    /// Where `open(fromPoint:)` starts. If the position lies past the end (progress of a longer version, demo progress on a short
+    /// test medium) or in the last second, playback begins at 0, as formerly when seeking after opening
+    /// (`p < duration - 1`): otherwise it would stop at the end, and the progress would report the title as watched.
+    nonisolated static func startPoint(fromPoint: Double?, duration: Double) -> Double {
+        guard let fromPoint, fromPoint > 0, fromPoint.isFinite else { return 0 }
+        if duration > 0, fromPoint >= duration - 1 { return 0 }
+        return fromPoint
     }
 
-    // MARK: - Messwerte der Wiedergabe
+    // MARK: - Playback metrics
 
-    /// Sekundentakt der Messwerte; laeuft, solange die Engine lebt, misst nur mit offener Datei
-    private func messungStarten() {
-        messer.zuruecksetzen()
-        guard messSchleife == nil else { return }
-        messSchleife = Task { @MainActor [weak self] in
+    /// One-second tick of the metrics; runs as long as the engine lives, measures only with an open file
+    private func startMeasurement() {
+        meter.reset()
+        guard measurementLoop == nil else { return }
+        measurementLoop = Task { @MainActor [weak self] in
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(1))
                 guard let self else { return }
-                await self.messungSekunde()
+                await self.measureSecond()
             }
         }
     }
 
-    private func messungSekunde() async {
+    private func measureSecond() async {
         switch state {
         case .loading, .ready, .playing, .paused: break
         default:
-            messwerte = nil
-            messer.zuruecksetzen()
+            measuredValues = nil
+            meter.reset()
             return
         }
-        let jetzt = taktZeit().seconds
-        var e = WiedergabeMesser.Engine(position: jetzt.isFinite ? jetzt : currentTime, zustand: Self.zustandKurz(state))
+        let now = clockTime().seconds
+        var e = PlaybackMeter.Engine(position: now.isFinite ? now : currentTime, state: Self.shortState(state))
         if let s = feeder?.snapshot {
-            e.bildWarteschlange = s.videoQueued
-            e.tonWarteschlange = s.audioQueued
-            // Erst ab dem ersten Paket seit Oeffnen/Spulen: vorher steht lastVideoPTS auf 0, und nach einem Sprung an
-            // 900 s ergab das "-900 s Vorsprung" (Messlauf Engine 53, Blu-ray am A10X)
-            if feeder?.hasVideo == true, s.videoEnqueued + s.videoQueued > 0 { e.vorsprungBild = s.lastVideoPTS.seconds - e.position }
-            if feeder?.hasAudio == true, s.audioEnqueued + s.audioQueued > 0 { e.vorsprungTon = s.lastAudioEnd.seconds - e.position }
+            e.frameQueue = s.videoQueued
+            e.audioQueueDepth = s.audioQueued
+            // Only from the first packet since opening/seeking: before that lastVideoPTS is 0, and after a jump to
+            // 900 s that gave "-900 s lead" (measurement run Engine 53, Blu-ray on the A10X)
+            if feeder?.hasVideo == true, s.videoEnqueued + s.videoQueued > 0 { e.frameLead = s.lastVideoPTS.seconds - e.position }
+            if feeder?.hasAudio == true, s.audioEnqueued + s.audioQueued > 0 { e.audioLead = s.lastAudioEnd.seconds - e.position }
         }
-        e.stocker = stalls
-        e.stockerMs = stockerMsSumme + (stockerBeginn.map { (ProcessInfo.processInfo.systemUptime - $0) * 1000 } ?? 0)
-        e.stockerLetzterMs = stockerLetzterMs
-        e.puffert = isBuffering
-        e.vorausBloecke = quelleImNetz ? IOSettings.httpReadAheadBlocks : 0
-        e.blockMB = quelleImNetz ? 4 : 1
-        e.verworfen = await rendererFrameMetrics()?.dropped
+        e.hitches = stalls
+        e.hitchMs = hitchMsSum + (hitchStart.map { (ProcessInfo.processInfo.systemUptime - $0) * 1000 } ?? 0)
+        e.lastHitchMs = lastHitchMs
+        e.wasBuffering = isBuffering
+        e.aheadBlocks = isSourceOnNetwork ? IOSettings.httpReadAheadBlocks : 0
+        e.blockMB = isSourceOnNetwork ? 4 : 1
+        e.discarded = await rendererFrameMetrics()?.dropped
         if let h = hls {
-            // HLS: Zahlen aus dem Zugriffsprotokoll des Systems (Netz und Demux macht AVPlayer; Netz zaehlt der Vermittler)
-            let p = h.protokoll()
-            e.verworfen = p.verworfen
-            e.vorsprungBild = p.vorratS
-            e.vorsprungTon = p.vorratS
-            e.zustand = "hls-" + e.zustand
-            e.vorausBloecke = 0
+            // HLS: numbers from the system's access log (AVPlayer does network and demux; the broker counts the network)
+            let p = h.proto()
+            e.discarded = p.discarded
+            e.frameLead = p.reserveS
+            e.audioLead = p.reserveS
+            e.state = "hls-" + e.state
+            e.aheadBlocks = 0
         }
-        guard let w = messer.messen(e) else { return }
-        messwerte = w
-        if Self.messwerteLog { WiedergabeMesswerte.log.notice("\(w.zeile, privacy: .public)") }
+        guard let w = meter.measure(e) else { return }
+        measuredValues = w
+        if Self.metricsLog { PlaybackMetrics.log.notice("\(w.line, privacy: .public)") }
     }
 
-    nonisolated static func zustandKurz(_ s: State) -> String {
+    nonisolated static func shortState(_ s: State) -> String {
         switch s {
-        case .idle: "leer"
-        case .loading: "laedt"
-        case .ready: "bereit"
-        case .playing: "spielt"
+        case .idle: "empty"
+        case .loading: "loading"
+        case .ready: "ready"
+        case .playing: "playing"
         case .paused: "pause"
-        case .ended: "ende"
-        case .failed: "fehler"
+        case .ended: "end"
+        case .failed: "error"
         }
     }
 
     public func close() {
-        // Laufende und wartende Operationen abbrechen (docs/engine-nebenlaeufigkeit.md, V3): ein Oeffnen oder Spulen, das
-        // am Netz wartet (Datei in Bewegung bis 5 min, Wiederverbindung bis 60 s, Neustart mit Ansage), hielt sonst das
-        // Schliessen und jedes folgende Oeffnen derselben Engine so lange auf
+        // Cancel running and waiting operations (docs/engine-nebenlaeufigkeit.md, V3): an open or seek waiting on the
+        // network (file in motion up to 5 min, reconnect up to 60 s, restart with notice) would otherwise hold up
+        // closing and every subsequent open of the same engine that long
         operations?.cancel()
         enqueue { [self] in
-            hlsBeenden()
+            hlsStop()
             await stopFeeder()
-            messungMelden(wandler)
-            weiche?.abbrechen(); weiche = nil
-            wandler?.invalidate()
-            wandler = nil
-            vorbereitetVerwerfen()
-            telecineWeg?.invalidate()
-            telecineWeg = nil
-            zeilensprungWeg?.invalidate()
-            zeilensprungWeg = nil
-            glaettungAktiv = .aus
-            glaettungEntscheidung = nil
-            zielratePlan = nil
-            zielrateAktualisieren()
-            setzeTakt(0, time: .zero, "schliessen")
-            leeren(bildEntfernen: true)
+            reportMeasurement(converter)
+            switcher?.cancel(); switcher = nil
+            converter?.invalidate()
+            converter = nil
+            discardPrepared()
+            telecinePath?.invalidate()
+            telecinePath = nil
+            deinterlacerPath?.invalidate()
+            deinterlacerPath = nil
+            activeSmoothing = .off
+            smoothingDecision = nil
+            targetRatePlan = nil
+            updateTargetRate()
+            setClock(0, time: .zero, "close")
+            empty(removeFrame: true)
             demuxer = nil
             subtitleText = nil
             subtitleImage = nil
             subtitles.reset()
-            for s in serverSubtitles.values { s.beenden() }
+            for s in serverSubtitles.values { s.stop() }
             serverSubtitles = [:]
-            for s in serverTexts.values { s.beenden() }
+            for s in serverTexts.values { s.stop() }
             serverTexts = [:]
             subtitleForcedOnly = false
             tracks = []
@@ -1362,10 +1366,10 @@ public final class PlaybackEngine {
         }
     }
 
-    // MARK: - Steuerung
+    // MARK: - Control
 
     public func play() {
-        if hls != nil { hlsSpielen(); return }
+        if hls != nil { hlsPlay(); return }
         guard demuxer != nil else { return }
         wantsPlay = true
         if state == .ended {
@@ -1374,7 +1378,7 @@ public final class PlaybackEngine {
         }
         guard !isSeeking else { return }
         isBuffering = false
-        setzeRate(playbackRate, "spielen")
+        applyRate(playbackRate, "play")
         state = .playing
     }
 
@@ -1382,297 +1386,299 @@ public final class PlaybackEngine {
         if hls != nil { hlsPause(); return }
         wantsPlay = false
         isBuffering = false
-        setzeRate(0, "pause")
+        applyRate(0, "pause")
         if state == .playing { state = .paused }
     }
 
-    /// Rate des Synchronizers setzen und jede tatsaechliche Aenderung zaehlen (Spike AC-3)
-    private func setzeRate(_ r: Float, _ grund: String, puffern: Bool = false) {
-        let alt = taktRate
-        taktRate = r
-        let s = Unverschickbar(synchronizer)
-        takt.einreihen("rate \(r) \(grund)") { s.wert.rate = r }
-        if alt == 0, r > 0 {
-            netz.anlauf(grund, jetzt: ProcessInfo.processInfo.systemUptime)
-            startMesser.taktLaeuft(zeit: taktZeit().seconds)
+    /// Set the synchronizer's rate and count every actual change (spike AC-3)
+    private func applyRate(_ r: Float, _ reason: String, forBuffering: Bool = false) {
+        let old = clockRate
+        clockRate = r
+        let s = NonSendableBox(synchronizer)
+        tick.enqueue("rate \(r) \(reason)") { s.value.rate = r }
+        if old == 0, r > 0 {
+            network.warmup(reason, now: ProcessInfo.processInfo.systemUptime)
+            startMeter.clockRunning(time: clockTime().seconds)
         }
-        if r == 0 { startMesser.taktSteht() }
-        if alt != r {
-            tonRegelung.zaehle(.rate, bei: taktZeit().seconds, "\(alt)→\(r) \(grund)", puffern: puffern)
+        if r == 0 { startMeter.clockStopped() }
+        if old != r {
+            audioRegulation.count(.rate, near: clockTime().seconds, "\(old)→\(r) \(reason)", forBuffering: forBuffering)
         }
     }
 
-    /// Zeit des Takts direkt aus der Timebase (ohne den Synchronizer, siehe `taktRate`)
-    private func taktZeit() -> CMTime {
-        if let h = hls { return h.spieler.currentTime() }
+    /// Clock time directly from the timebase (without the synchronizer, see `clockRate`)
+    private func clockTime() -> CMTime {
+        if let h = hls { return h.attachPlayer.currentTime() }
         return CMTimebaseGetTime(synchronizer.timebase)
     }
 
-    /// Renderer leeren, auf der Takt-Queue nach dem zuvor gesetzten Takt
-    private func leeren(bildEntfernen: Bool = false) {
-        let v = Unverschickbar(videoRenderer), a = Unverschickbar(audioRenderer), mitTon = tonAus == nil
-        takt.einreihen("leeren") {
-            if bildEntfernen { v.wert.flush(removingDisplayedImage: true, completionHandler: nil) } else { v.wert.flush() }
-            // Ohne Ton haengt der Renderer nicht am Synchronizer; nicht anfassen (keine AudioQueue)
-            if mitTon { a.wert.flush() }
+    /// Flush the renderers, on the clock queue after the previously set clock
+    private func empty(removeFrame: Bool = false) {
+        let v = NonSendableBox(videoRenderer), a = NonSendableBox(audioRenderer), withAudio = audioOff == nil
+        tick.enqueue("flush") {
+            if removeFrame { v.value.flush(removingDisplayedImage: true, completionHandler: nil) } else { v.value.flush() }
+            // Without audio the renderer does not hang off the synchronizer; do not touch it (no AudioQueue)
+            if withAudio { a.value.flush() }
         }
     }
 
-    /// Schonung pruefen (Auftrag Engine 24, Punkt 2; Strom seit Engine 21): ruhen ohne Neustart und ohne Rueckfall,
-    /// Wiederanlauf, sobald kein Grund mehr besteht; war die Wahl dieser Datei "aus" wegen Strom, an der Stelle neu waehlen.
-    /// Die Anzeige gilt immer (auch bei fester Wahl: niemand sieht das Bild), Thermik und Strom nur mit Automatik.
-    private func schonungPruefen() {
-        var s = GlaettungsSchonung(anzeige: anzeigeVerborgen, thermik: GlaettungsSchonung.thermikJetzt())
-        if let p = automatik?.plattform {
-            let strom = GlaettungsStrom.jetzt()
-            if strom != glaettungStrom { glaettungStrom = strom }
-            s.strom = strom.grund(p)
-            // Reichweite statt Schwelle: reicht der Akku mit Glaettung nicht bis zum Ende, ruht sie (mit dem auf diesem
-            // Geraet gemessenen Verbrauch; ohne Messung gilt nur die Regel oben)
-            var reichweite = false
-            if s.strom == nil, p == .iOS, duration > 0 {
+    /// Check power saving (task Engine 24, item 2; power since Engine 21): idle without restart and without fallback,
+    /// restart as soon as there is no reason anymore; if this file's choice was "off" because of power, choose again at
+    /// the position.
+    /// The display always applies (also with a fixed choice: nobody sees the picture), thermals and power only with
+    /// automatic mode.
+    private func checkPowerSaving() {
+        var s = SmoothingPowerSaving(display: displayHidden, thermal: SmoothingPowerSaving.currentThermal())
+        if let p = autoSmoothing?.platform {
+            let stream = SmoothingPower.now()
+            if stream != smoothingPower { smoothingPower = stream }
+            s.stream = stream.reason(p)
+            // Range instead of threshold: if the battery with smoothing does not last to the end, it idles (with the
+            // consumption measured on this device; without a measurement only the rule above applies)
+            var rangeAvailable = false
+            if s.stream == nil, p == .iOS, duration > 0 {
                 let rest = max(0, duration - currentTime) / 60
-                s.strom = StromReichweite.grund(akku: strom.akku, amNetz: strom.amNetz, verbrauch: stromVerbrauch, restMinuten: rest,
-                                                ruht: glaettungSchonungRuht && glaettungReichweiteRuht)
-                reichweite = s.strom != nil
+                s.stream = BatteryRange.reason(battery: stream.battery, onPower: stream.onPower, consumption: powerConsumption, remainingMinutes: rest,
+                                                isIdle: smoothingPowerSavingIdle && smoothingRangeIdle)
+                rangeAvailable = s.stream != nil
             }
-            if reichweite != glaettungReichweiteRuht { glaettungReichweiteRuht = reichweite }
+            if rangeAvailable != smoothingRangeIdle { smoothingRangeIdle = rangeAvailable }
         } else {
-            s.thermik = "nominal"
+            s.thermal = "nominal"
         }
-        if s.strom != glaettungStromGrund { glaettungStromGrund = s.strom }
-        if s != glaettungSchonung { glaettungSchonung = s }
-        switch s.schritt(ruht: glaettungSchonungRuht, wandler: wandler != nil,
-                         ausWegenStrom: glaettungEntscheidung?.wegenStrom == true) {
-        case .keiner:
-            // Grund gewechselt (etwa Strom -> Fenster verdeckt), Ruhe bleibt: nur den Text nachziehen
-            if glaettungSchonungRuht, let g = s.grund { glaettungProblem = Self.schonungText(s, g) }
-        case .ruhen:
-            glaettungSchonungRuht = true
-            wandler?.ruhe = true
-            glaettungProblem = Self.schonungText(s, s.grund ?? "")
-            zielrateAktualisieren()
-            ruheProtokoll("Ruhe: \(s.grund ?? "")")
-        case .wiederanlauf:
-            glaettungSchonungRuht = false
-            if netz.stand.urteil != "ruht" { wandler?.ruhe = false }
-            glaettungProblem = netz.stand.urteil == "ruht" ? netz.stand.grund : nil
-            netz.anlauf("schonung", jetzt: ProcessInfo.processInfo.systemUptime)
-            zielrateAktualisieren()
-            ruheProtokoll("Schonung vorbei, Wiederanlauf")
-        case .neuWaehlen:
+        if s.stream != smoothingPowerReason { smoothingPowerReason = s.stream }
+        if s != smoothingPowerSaving { smoothingPowerSaving = s }
+        switch s.step(isIdle: smoothingPowerSavingIdle, converter: converter != nil,
+                         offDueToPower: smoothingDecision?.dueToPower == true) {
+        case .none:
+            // Reason changed (e.g. power -> window hidden), idling stays: only update the text
+            if smoothingPowerSavingIdle, let g = s.reason { smoothingProblem = Self.powerSavingText(s, g) }
+        case .resting:
+            smoothingPowerSavingIdle = true
+            converter?.idle = true
+            smoothingProblem = Self.powerSavingText(s, s.reason ?? "")
+            updateTargetRate()
+            logSmoothingEvent("Idle: \(s.reason ?? "")")
+        case .warmRestart:
+            smoothingPowerSavingIdle = false
+            if network.snapshot.verdict != "idle" { converter?.idle = false }
+            smoothingProblem = network.snapshot.verdict == "idle" ? network.snapshot.reason : nil
+            network.warmup("power_saving", now: ProcessInfo.processInfo.systemUptime)
+            updateTargetRate()
+            logSmoothingEvent("Power saving over, restart")
+        case .reselect:
             guard demuxer != nil, !isSeeking else { return }
-            restartReason = "Strom wieder normal, Glaettung"
+            restartReason = "Power back to normal, smoothing"
             seek(to: currentTime)
         }
     }
 
-    /// Text fuer `glaettungProblem` in der Schonung (Strom wie bisher "Akku schonen")
-    nonisolated static func schonungText(_ s: GlaettungsSchonung, _ g: String) -> String {
-        let wozu = s.strom != nil ? "Akku schonen" : GlaettungsSchonung.thermikZuHeiss(s.thermik) ? "Geraet kuehlen" : "nicht sichtbar"
-        return "\(g): Glaettung ruht (\(wozu))"
+    /// Text for `smoothingProblem` during power saving (power as before "save battery")
+    nonisolated static func powerSavingText(_ s: SmoothingPowerSaving, _ g: String) -> String {
+        let purpose = s.stream != nil ? "save battery" : SmoothingPowerSaving.isThermalTooHot(s.thermal) ? "cool device" : "not visible"
+        return "\(g): smoothing idle (\(purpose))"
     }
 
-    /// Neuer Audio-Renderer mit den Einstellungen der Engine (nicht vom alten gelesen: der kann haengen)
-    private func neuerTonRenderer() -> AVSampleBufferAudioRenderer {
+    /// New audio renderer with the engine's settings (not read from the old one: it may hang)
+    private func newAudioRenderer() -> AVSampleBufferAudioRenderer {
         let r = AVSampleBufferAudioRenderer()
-        r.audioTimePitchAlgorithm = TonRegelungZaehler.algorithmusAusUmgebung()
+        r.audioTimePitchAlgorithm = AudioRegulationCounter.algorithmFromEnvironment()
         r.volume = volume
         #if os(macOS)
-        if let uid = tonGeraetUID { r.audioOutputDeviceUniqueID = uid }
+        if let uid = audioDeviceUID { r.audioOutputDeviceUniqueID = uid }
         #endif
         return r
     }
 
-    /// Befund 3: die Ton-Ausgabe haengt (ein Aufruf auf der Takt-Queue kommt nicht zurueck) oder der Takt stand zweimal
-    /// in einer Minute. Glaettung fuer diese Wiedergabe aus, warten, bis der haengende Aufruf zurueck ist (das System gibt
-    /// nach rund 10 s auf; der Hauptthread bleibt frei), dann einen neuen Audio-Renderer einsetzen und an `ziel` neu
-    /// aufsetzen. Kommt die Queue in 30 s nicht frei, endet die Wiedergabe mit Meldung statt in einer Schleife.
-    private func tonWegErneuern(grund: String, ziel: Double, glaettungAus: Bool = true) {
-        guard !tonWegInArbeit else { return }
-        tonWegInArbeit = true
-        tonWegNeu += 1
-        ruheProtokoll("Ton-Weg neu (\(grund))")
-        // Bei einem gestoerten Ton-Geraet (Neuwahl) bleibt die Glaettung: sie ist dort nicht die Ursache
-        if glaettungAus, !glaettungGesperrt, wandler != nil || (glaettungEntscheidung?.modus ?? .aus) != .aus {
-            glaettungGesperrt = true
-            wandlerZuletzt = wandler?.statistik
-            glaettungProblem = "\(grund): Glaettung aus bis zum Ende, Ton-Weg neu"
-            zielrateAktualisieren()
+    /// Finding 3: the audio output hangs (a call on the clock queue does not return) or the clock stood still twice
+    /// in one minute. Smoothing off for this playback, wait until the hanging call is back (the system gives up
+    /// after about 10 s; the main thread stays free), then insert a new audio renderer and restart at `target`.
+    /// If the queue does not get free within 30 s, playback ends with a notice instead of in a loop.
+    private func renewAudioPath(reason: String, target: Double, smoothingOff: Bool = true) {
+        guard !audioPathInProgress else { return }
+        audioPathInProgress = true
+        audioPathRenewals += 1
+        logSmoothingEvent("New audio path (\(reason))")
+        // With an impaired audio device (reselection) smoothing stays: it is not the cause there
+        if smoothingOff, !isSmoothingLocked, converter != nil || (smoothingDecision?.mode ?? .off) != .off {
+            isSmoothingLocked = true
+            lastConverter = converter?.statsSnapshot
+            smoothingProblem = "\(reason): smoothing off until the end, new audio path"
+            updateTargetRate()
         }
         Task { @MainActor [weak self] in
             guard let self else { return }
-            var frei = false
-            for _ in 0..<6 where !frei { frei = await self.takt.ausfuehren("warten auf ton", grenze: 5, {}) }
-            guard frei else {
-                self.tonWegInArbeit = false
-                self.ruheProtokoll("Takt-Queue 30 s blockiert")
+            var freeSpace = false
+            for _ in 0..<6 where !freeSpace { freeSpace = await self.tick.run("wait for audio", limit: 5, {}) }
+            guard freeSpace else {
+                self.audioPathInProgress = false
+                self.logSmoothingEvent("Clock queue blocked for 30 s")
                 self.wantsPlay = false
-                self.state = .failed("Ton-Ausgabe des Systems haengt (\(self.takt.stand.laeuft ?? "?")). Bitte die Wiedergabe neu starten.")
+                self.state = .failed("System audio output hangs (\(self.tick.snapshot.running ?? "?")). Please restart playback.")
                 return
             }
-            if self.tonAus == nil {
-                let alt = Unverschickbar(self.audioRenderer), neu = Unverschickbar(self.neuerTonRenderer()), s = Unverschickbar(self.synchronizer)
-                _ = await self.takt.ausfuehren("ton neu") {
-                    s.wert.removeRenderer(alt.wert, at: CMTimebaseGetTime(s.wert.timebase), completionHandler: nil)
-                    s.wert.addRenderer(neu.wert)
+            if self.audioOff == nil {
+                let old = NonSendableBox(self.audioRenderer), new = NonSendableBox(self.newAudioRenderer()), s = NonSendableBox(self.synchronizer)
+                _ = await self.tick.run("new audio") {
+                    s.value.removeRenderer(old.value, at: CMTimebaseGetTime(s.value.timebase), completionHandler: nil)
+                    s.value.addRenderer(new.value)
                 }
-                self.audioRenderer = neu.wert
-                self.tonBeobachten()
+                self.audioRenderer = new.value
+                self.observeAudio()
             }
-            self.tonWegInArbeit = false
-            self.restartReason = grund
-            self.seek(to: ziel)
+            self.audioPathInProgress = false
+            self.restartReason = reason
+            self.seek(to: target)
         }
     }
 
-    /// Dritter Haenger in einer Minute: ohne Ton weiter (Audio-Renderer entfernt, das Bild laeuft auf der Uhr des
-    /// Synchronizers), mit Meldung in der Diagnose. Die naechste Datei bekommt wieder einen Ton-Weg.
-    private func ohneTonWeiter(grund: String, ziel: Double, problem: TonProblem = .antwortetNicht) {
-        guard tonAus == nil else { restartReason = grund; seek(to: ziel); return }
-        tonAus = "\(grund): ohne Ton weiter"
-        tonProblem = problem
-        messlaufZustand()
-        ruheProtokoll("ohne Ton (\(grund))")
-        let a = Unverschickbar(audioRenderer), s = Unverschickbar(synchronizer)
-        takt.einreihen("ton entfernen") { s.wert.removeRenderer(a.wert, at: CMTimebaseGetTime(s.wert.timebase), completionHandler: nil) }
-        restartReason = tonAus
-        seek(to: ziel)
+    /// Third stall within one minute: continue without audio (audio renderer removed, the video runs on the
+    /// synchronizer's clock), with a notice in the diagnostics. The next file gets an audio path again.
+    private func continueWithoutAudio(reason: String, target: Double, problem: AudioProblem = .notResponding) {
+        guard audioOff == nil else { restartReason = reason; seek(to: target); return }
+        audioOff = "\(reason): continuing without audio"
+        audioProblem = problem
+        measurementRunState()
+        logSmoothingEvent("without audio (\(reason))")
+        let a = NonSendableBox(audioRenderer), s = NonSendableBox(synchronizer)
+        tick.enqueue("remove audio") { s.value.removeRenderer(a.value, at: CMTimebaseGetTime(s.value.timebase), completionHandler: nil) }
+        restartReason = audioOff
+        seek(to: target)
     }
 
-    /// Nach so vielen Sekunden ohne fortschreitenden Takt (Rate > 0, nicht am Puffern, mit Ton) gilt der erste IO-Zyklus
-    /// als ausgeblieben. Im Fluss laeuft der Takt nach dem Aufsetzen sofort (der Preroll ist vorher fertig); 1,5 s sind
-    /// weit davon und ein Drittel des Waechters (5 s). `ENGINE_TON_IO_FRIST_S`, 0 = aus.
-    static let ersterIOZyklusS = ProcessInfo.processInfo.environment["ENGINE_TON_IO_FRIST_S"].flatMap(Double.init) ?? 1.5
+    /// After this many seconds without an advancing clock (rate > 0, not buffering, with audio) the first IO cycle
+    /// counts as missing. In normal flow the clock runs immediately after a restart (the preroll is done before);
+    /// 1.5 s is far from that and a third of the watchdog (5 s). `ENGINE_AUDIO_IO_DEADLINE_S`, 0 = off.
+    static let firstIOCycleS = ProcessInfo.processInfo.environment["ENGINE_AUDIO_IO_DEADLINE_S"].flatMap(Double.init) ?? 1.5
 
-    /// Ton-Geraet pruefen und danach handeln (`TonGeraetSchritt`): in Ordnung oder nicht pruefbar -> `sonst` (die Stufe
-    /// des Waechters wie bisher); gestoert -> Ausgabegeraet neu waehlen (Standardgeraet erneut, neuer Renderer) und nach
-    /// dem Aufsetzen noch einmal pruefen; gestoert auch danach -> ohne Ton weiter mit Meldung.
-    private func tonGeraetPruefen(anlass: String, ziel: Double, sonst: @escaping @MainActor () -> Void) {
-        guard let pruefer = tonGeraetPruefer, !tonGeraetPruefungLaeuft else { sonst(); return }
-        tonGeraetPruefungLaeuft = true
+    /// Check the audio device and act on it (`AudioDeviceStep`): fine or not checkable -> `otherwise` (the watchdog's
+    /// stage as before); impaired -> reselect the output device (default device again, new renderer) and check once
+    /// more after the restart; still impaired afterwards -> continue without audio with a notice.
+    private func checkAudioDevice(occasion: String, target: Double, otherwise: @escaping @MainActor () -> Void) {
+        guard let checker = audioDeviceChecker, !isAudioDeviceCheckRunning else { otherwise(); return }
+        isAudioDeviceCheckRunning = true
         Task { @MainActor [weak self] in
-            let p = await pruefer.pruefe(anlass: anlass)
+            let p = await checker.check(occasion: occasion)
             guard let self else { return }
-            self.tonGeraetPruefungLaeuft = false
-            self.tonGeraetPruefungMerken(p)
-            switch TonGeraetSchritt.fuer(p.befund, schonNeuGewaehlt: self.tonGeraetNeuGewaehlt) {
-            case .wieBisher:
-                sonst()
-            case .geraetNeuWaehlen:
-                self.tonGeraetNeuGewaehlt = true
-                self.ausgabegeraetNeuWaehlen(p)
-                self.tonWegErneuern(grund: "Tonausgabe \(p.befund.rawValue) (\(p.geraet ?? "?")): Ausgabegeraet neu gewaehlt", ziel: ziel,
-                                    glaettungAus: false)
-                self.nachNeuwahlPruefen()
-            case .ohneTonMitMeldung:
-                self.ohneTonWeiter(grund: "Tonausgabe antwortet nicht (\(p.befund.rawValue), \(p.geraet ?? "?"))", ziel: ziel)
+            self.isAudioDeviceCheckRunning = false
+            self.rememberAudioDeviceCheck(p)
+            switch AudioDeviceStep.forValue(p.finding, alreadyReselected: self.audioDeviceReselected) {
+            case .unchanged:
+                otherwise()
+            case .reselectDevice:
+                self.audioDeviceReselected = true
+                self.reselectOutputDevice(p)
+                self.renewAudioPath(reason: "Audio output \(p.finding.rawValue) (\(p.device ?? "?")): output device reselected", target: target,
+                                    smoothingOff: false)
+                self.checkAfterReselect()
+            case .withoutAudioWithNotice:
+                self.continueWithoutAudio(reason: "Audio output not responding (\(p.finding.rawValue), \(p.device ?? "?"))", target: target)
             }
         }
     }
 
-    /// Nach der Neuwahl: laeuft der Takt wieder? Sonst noch einmal pruefen, gestoert -> ohne Ton mit Meldung
-    private func nachNeuwahlPruefen() {
+    /// After the reselection: is the clock running again? Otherwise check once more, impaired -> without audio with notice
+    private func checkAfterReselect() {
         Task { @MainActor [weak self] in
-            // Warten, bis der neue Ton-Weg aufgesetzt ist (hoechstens 30 s, wie tonWegErneuern), dann die Frist
+            // Wait until the new audio path is set up (at most 30 s, like tonWegErneuern), then the deadline
             for _ in 0..<300 {
-                guard let self, self.tonWegInArbeit || self.isSeeking else { break }
+                guard let self, self.audioPathInProgress || self.isSeeking else { break }
                 try? await Task.sleep(for: .milliseconds(100))
             }
-            try? await Task.sleep(for: .seconds(Self.ersterIOZyklusS))
-            guard let self, self.tonAus == nil, self.state == .playing, !self.isBuffering, self.taktRate > 0 else { return }
-            let vorher = self.taktZeit().seconds
+            try? await Task.sleep(for: .seconds(Self.firstIOCycleS))
+            guard let self, self.audioOff == nil, self.state == .playing, !self.isBuffering, self.clockRate > 0 else { return }
+            let before = self.clockTime().seconds
             try? await Task.sleep(for: .milliseconds(300))
-            guard self.taktZeit().seconds - vorher < 0.05 else { return }   // Takt laeuft: Neuwahl hat geholfen
-            self.tonGeraetPruefen(anlass: "nach_neuwahl", ziel: self.taktZeit().seconds) {}
+            guard self.clockTime().seconds - before < 0.05 else { return }   // Clock runs: the reselection helped
+            self.checkAudioDevice(occasion: "after_reselection", target: self.clockTime().seconds) {}
         }
     }
 
-    /// Ausgabegeraet neu waehlen: das Standardgeraet erneut (UID aus der Pruefung, sonst Standard des Systems). Die
-    /// Systemeinstellung selbst bleibt unberuehrt; der neue Renderer verbindet sich frisch mit dem Geraet.
-    private func ausgabegeraetNeuWaehlen(_ p: TonGeraetPruefung) {
+    /// Reselect the output device: the default device again (UID from the check, otherwise the system default). The
+    /// system setting itself stays untouched; the new renderer connects freshly to the device.
+    private func reselectOutputDevice(_ p: AudioDeviceCheck) {
         #if os(macOS)
-        tonGeraetUID = p.uid
-        tonGeraet = p.geraet ?? tonGeraet
+        audioDeviceUID = p.uid
+        audioDevice = p.device ?? audioDevice
         #endif
-        ruheProtokoll("Ausgabegeraet neu gewaehlt (\(p.geraet ?? "Standard"), \(p.befund.rawValue))")
+        logSmoothingEvent("Output device reselected (\(p.device ?? "default"), \(p.finding.rawValue))")
     }
 
-    private func tonGeraetPruefungMerken(_ p: TonGeraetPruefung) {
-        tonGeraetPruefungen.append(p)
-        if tonGeraetPruefungen.count > 6 { tonGeraetPruefungen.removeFirst() }
-        ruheProtokoll("Ton-Geraet \(p.anlass): \(p.befund.rawValue)\(p.samples.map { String(format: ", %.0f Samples", $0) } ?? "")")
+    private func rememberAudioDeviceCheck(_ p: AudioDeviceCheck) {
+        audioDeviceChecks.append(p)
+        if audioDeviceChecks.count > 6 { audioDeviceChecks.removeFirst() }
+        logSmoothingEvent("Audio device \(p.occasion): \(p.finding.rawValue)\(p.samples.map { String(format: ", %.0f samples", $0) } ?? "")")
     }
 
-    /// Neue Datei nach "ohne Ton": wieder ein Ton-Weg
-    private func tonWiederEinsetzen() {
-        guard tonAus != nil else { return }
-        if tonAusTestbetrieb {
-            // Testbetrieb: kein Ton-Weg; ein Problem der vorigen Datei gilt nicht mehr
-            tonAus = Self.tonAusTestbetriebText
-            tonProblem = nil
+    /// New file after "without audio": an audio path again
+    private func restoreAudio() {
+        guard audioOff != nil else { return }
+        if audioOffTestMode {
+            // Test mode: no audio path; a problem of the previous file no longer applies
+            audioOff = Self.audioOffTestModeText
+            audioProblem = nil
             return
         }
-        tonAus = nil
-        tonProblem = nil
-        let neu = Unverschickbar(neuerTonRenderer()), s = Unverschickbar(synchronizer)
-        takt.einreihen("ton einsetzen") { s.wert.addRenderer(neu.wert) }
-        audioRenderer = neu.wert
-        tonBeobachten()
+        audioOff = nil
+        audioProblem = nil
+        let new = NonSendableBox(newAudioRenderer()), s = NonSendableBox(synchronizer)
+        tick.enqueue("insert audio") { s.value.addRenderer(new.value) }
+        audioRenderer = new.value
+        observeAudio()
     }
 
-    /// Die ersten vier Haenger mit Zustand fuer die Diagnose (warum stand der Takt zuerst?)
-    private func haengerMerken(_ stufe: HaengerStufe, _ s: Feeder.Snapshot, _ now: Double) {
-        guard ersteHaenger.count < 4 else { return }
-        let ws = wandler?.statistik
-        var t = String(format: "%.1f s %@: Video %d in der Schlange, gelesen bis +%.2f s; Ton %d in der Schlange, %d eingereiht, gelesen bis +%.2f s",
-                       now, stufe.rawValue, s.videoQueued, s.lastVideoPTS.seconds - now, s.audioQueued, s.audioEnqueued,
+    /// The first four stalls with state for diagnostics (why did the clock stop first?)
+    private func recordStall(_ level: StallLevel, _ s: Feeder.Snapshot, _ now: Double) {
+        guard firstStalls.count < 4 else { return }
+        let ws = converter?.statsSnapshot
+        var t = String(format: "%.1f s %@: video %d in the queue, read up to +%.2f s; audio %d in the queue, %d enqueued, read up to +%.2f s",
+                       now, level.rawValue, s.videoQueued, s.lastVideoPTS.seconds - now, s.audioQueued, s.audioEnqueued,
                        s.lastAudioEnd.seconds - now)
-        let ts = takt.stand
-        // Zwei getrennte Waechter (Befund 556e014-4 las "0 ueberfaellig" als Prozessor-Waechter): die Takt-Queue zaehlt
-        // Synchronizer-Aufrufe ueber ihrer Grenze, die Glaettung Prozessor-Aufrufe ueber 500 ms (`ueberfaellige_aufrufe`)
-        t += "; Takt-Queue \(ts.laeuft.map { "haengt in \($0) seit \(ts.laeuftSeitS ?? 0) s" } ?? "frei"), Takt-Aufrufe ueberfaellig \(ts.ueberfaellig), max \(ts.dauerMsMax) ms"
+        let ts = tick.snapshot
+        // Two separate watchdogs (finding 556e014-4 read "0 overdue" as the processor watchdog): the clock queue counts
+        // synchronizer calls over its limit, smoothing counts processor calls over 500 ms (`overdue_calls`)
+        t += "; clock queue \(ts.running.map { "hangs in \($0) since \(ts.runningSinceS ?? 0) s" } ?? "free"), clock calls overdue \(ts.overdue), max \(ts.durationMsMax) ms"
         if let ws {
-            t += String(format: "; Glaettung %@ Ausgabe %d, Prozessor-Aufrufe ueberfaellig %d, Notlauf %d, ruht %@", ws.ausgabeFormat,
-                        ws.ausgegeben, ws.ueberfaelligeAufrufe, ws.notlaufPaare, ws.ruhe ? "ja" : "nein")
+            t += String(format: "; smoothing %@ output %d, processor calls overdue %d, emergency mode %d, idle %@", ws.outputFormat,
+                        ws.emitted, ws.overdueCalls, ws.emergencyPairs, ws.idle ? "yes" : "no")
         }
-        if let v = rendererVerworfen { t += "; Renderer verworfen \(v)" }
-        ersteHaenger.append(t)
+        if let v = rendererDropped { t += "; renderer discarded \(v)" }
+        firstStalls.append(t)
     }
 
-    /// Takt setzen (Zeit und Rate zugleich: Oeffnen, Spulen, Neuaufsetzen) und zaehlen
-    private func setzeTakt(_ r: Float, time: CMTime, _ grund: String) {
-        taktRate = r
-        let s = Unverschickbar(synchronizer)
-        takt.einreihen("takt \(r) \(grund)") { s.wert.setRate(r, time: time) }
-        if r > 0 { startMesser.taktLaeuft(zeit: time.seconds) } else { startMesser.taktSteht() }
-        // Erster IO-Zyklus: laeuft der Takt mit Ton nach `ersterIOZyklusS` noch nicht, das Ton-Geraet pruefen (statt erst
-        // nach drei Haengern des Waechters)
-        ersterIOZyklus = r > 0 && tonAus == nil && tonGeraetPruefer != nil
-            ? (time.seconds, Date().addingTimeInterval(Self.ersterIOZyklusS)) : nil
-        // Neuer Feeder (Start, Spulen, Neuaufsetzen): Zaehler beginnen bei 0, das Netz mit einem Anlauf
-        netz.anlauf(grund, jetzt: ProcessInfo.processInfo.systemUptime)
-        tonRegelung.zaehle(.takt, bei: time.seconds, "\(r) \(grund)")
+    /// Set the clock (time and rate at once: opening, seeking, restarting) and count it
+    private func setClock(_ r: Float, time: CMTime, _ reason: String) {
+        clockRate = r
+        let s = NonSendableBox(synchronizer)
+        tick.enqueue("takt \(r) \(reason)") { s.value.setRate(r, time: time) }
+        if r > 0 { startMeter.clockRunning(time: time.seconds) } else { startMeter.clockStopped() }
+        // First IO cycle: if the clock with audio is not running after `firstIOCycleS`, check the audio device (instead
+        // of only after three watchdog stalls)
+        firstIOCycle = r > 0 && audioOff == nil && audioDeviceChecker != nil
+            ? (time.seconds, Date().addingTimeInterval(Self.firstIOCycleS)) : nil
+        // New feeder (start, seek, restart): counters start at 0, the safety net with a startup
+        network.warmup(reason, now: ProcessInfo.processInfo.systemUptime)
+        audioRegulation.count(.tick, near: time.seconds, "\(r) \(reason)")
     }
 
-    /// Messung (Lauf AL, Restjitter): Timebase um `sekunden` vorstellen, ohne die Rate zu aendern. Verschiebt die Phase
-    /// der Bilder gegen den Takt der Anzeige; der Ton springt dabei um dieselbe Zeit (nur fuer Messlaeufe).
-    public func taktVersetzen(_ sekunden: Double) {
-        guard state == .playing, taktRate != 0 else { return }
-        setzeTakt(taktRate, time: taktZeit() + CMTime(seconds: sekunden, preferredTimescale: 1_000_000), "phase")
+    /// Measurement (run AL, residual jitter): advance the timebase by `seconds` without changing the rate. Shifts the
+    /// phase of the frames against the display's clock; the audio jumps by the same time (only for measurement runs).
+    public func shiftClock(_ seconds: Double) {
+        guard state == .playing, clockRate != 0 else { return }
+        setClock(clockRate, time: clockTime() + CMTime(seconds: seconds, preferredTimescale: 1_000_000), "phase")
     }
 
     public func togglePlayPause() {
         state == .playing ? pause() : play()
     }
 
-    /// Spulen ueber die Cues: Sprung zum Keyframe davor, dann bis zur Zielzeit unsichtbar dekodieren.
+    /// Seeking via the cues: jump to the keyframe before, then decode invisibly up to the target time.
     public func seek(to seconds: Double) {
-        if hls != nil { hlsSpulen(seconds); return }
+        if hls != nil { hlsSeek(seconds); return }
         let target = max(0, duration > 0 ? min(seconds, duration) : seconds)
-        startMesser.spulenAngefordert(ziel: target)
+        startMeter.seekRequested(target: target)
         currentTime = target
-        // Sonst haelt ein play() direkt danach den Zustand noch fuer "ended" und spult auf 0 zurueck
+        // Otherwise a play() right after still takes the state for "ended" and seeks back to 0
         if state == .ended { state = .paused }
         enqueue { [self] in
             await restart(at: Nanoseconds.from(seconds: target))
@@ -1681,199 +1687,201 @@ public final class PlaybackEngine {
 
     public func skip(by seconds: Double) { seek(to: currentTime + seconds) }
 
-    /// Wiedergaberate setzen (auf 0,75…2 begrenzt). Spielt die Engine gerade, wirkt sie sofort.
+    /// Set the playback rate (limited to 0.75…2). If the engine is playing, it takes effect immediately.
     public func setPlaybackRate(_ r: Float) {
         guard r.isFinite else { return }
         playbackRate = min(max(r, Self.playbackRateRange.lowerBound), Self.playbackRateRange.upperBound)
-        if let h = hls { if state == .playing { h.spieler.rate = playbackRate }; return }
-        if state == .playing, !isBuffering, !isSeeking { setzeRate(playbackRate, "wiedergaberate") }
+        if let h = hls { if state == .playing { h.attachPlayer.rate = playbackRate }; return }
+        if state == .playing, !isBuffering, !isSeeking { applyRate(playbackRate, "playback_rate") }
     }
 
-    /// Tonversatz setzen (auf 10 ms gerundet, ±5 s). Laeuft eine Datei, setzt die Engine an der aktuellen Stelle neu auf.
+    /// Set the audio offset (rounded to 10 ms, ±5 s). If a file is playing, the engine restarts at the current position.
     public func setAudioOffset(_ s: Double) {
-        // HLS: kein Tonversatz (das System spielt Bild und Ton gemeinsam)
+        // HLS: no audio offset (the system plays video and audio together)
         if hls != nil { return }
         let v = Self.normalizedOffset(s)
         guard v != audioOffset else { return }
-        tonRegelung.zaehle(.versatz, bei: currentTime, String(format: "%.2f→%.2f s", audioOffset, v))
+        audioRegulation.count(.offset, near: currentTime, String(format: "%.2f→%.2f s", audioOffset, v))
         audioOffset = v
         if demuxer != nil { seek(to: currentTime) }
     }
 
-    /// Untertitelversatz setzen (auf 10 ms gerundet, ±5 s); der sichtbare Untertitel wechselt sofort.
+    /// Set the subtitle offset (rounded to 10 ms, ±5 s); the visible subtitle changes immediately.
     public func setSubtitleOffset(_ s: Double) {
         let v = Self.normalizedOffset(s)
         guard v != subtitleOffset else { return }
         subtitleOffset = v
-        updateSubtitle(taktZeit())
+        updateSubtitle(clockTime())
     }
 
-    /// Bilduntertitelspur, die der Server als Zeitplan und PNG liefert (`format=bilder`), fuer Spuren, die die Engine nicht
-    /// selbst dekodiert (DVD-/Blu-ray-Abbild und M2TS am Server, MKV mit zlib-gepackter Spur, Original einer umgewandelten DVD).
+    /// Image subtitle track that the server delivers as schedule and PNG (`format=images`), for tracks the engine does not
+    /// decode itself (DVD/Blu-ray disc image and M2TS on the server, MKV with a zlib-compressed track, original of a
+    /// converted DVD).
     public struct ServerSubtitleTrack: Sendable, Equatable {
-        public var spur: Int
-        /// "pgs" oder "vobsub" (Protokoll `UntertitelFormat`)
+        public var track: Int
+        /// "pgs" or "vobsub" (protocol `SubtitleFormat`)
         public var format: String
         public var language: String
         public var forced: Bool
         public var isDefault: Bool
-        /// Adresse des Zeitplans (`/dateien/{id}/untertitel/{spur}?format=bilder`)
-        public var zeitplan: URL
-        /// Eigene, nicht dekodierbare Spur dieser Nummer ersetzen (MKV: gleiche Nummer); sonst eine neue Nummer ab 10000
+        /// URL of the schedule (`/files/{id}/subtitles/{track}?format=images`)
+        public var schedule: URL
+        /// Replace our own non-decodable track with this number (MKV: same number); otherwise a new number from 10000
         public var replaces: UInt64?
 
-        public init(spur: Int, format: String, language: String, forced: Bool = false, isDefault: Bool = false,
-                    zeitplan: URL, replaces: UInt64? = nil) {
-            self.spur = spur
+        public init(track: Int, format: String, language: String, forced: Bool = false, isDefault: Bool = false,
+                    schedule: URL, replaces: UInt64? = nil) {
+            self.track = track
             self.format = format
             self.language = language
             self.forced = forced
             self.isDefault = isDefault
-            self.zeitplan = zeitplan
+            self.schedule = schedule
             self.replaces = replaces
         }
     }
 
-    /// Erste Nummer fuer Server-Spuren ohne eigene Entsprechung (ueber allen TS-PIDs und MKV-Spurnummern)
+    /// First number for server tracks without an own counterpart (above all TS PIDs and MKV track numbers)
     nonisolated public static let serverSubtitleBase: UInt64 = 10_000
 
-    /// Server-Bilduntertitel in die Spurliste aufnehmen (nach dem Oeffnen; gilt bis zum naechsten). Laedt nichts: den
-    /// Zeitplan holt erst die Wahl der Spur. Liefert die vergebenen Spurnummern.
+    /// Add server image subtitles to the track list (after opening; valid until the next one). Loads nothing: the
+    /// schedule is only fetched when the track is chosen. Returns the assigned track numbers.
     @discardableResult
     public func addServerSubtitles(_ list: [ServerSubtitleTrack], headers: [String: String] = [:], session: URLSession? = nil,
-                                   fetch: ServerBildSpur.Holer? = nil) -> [UInt64] {
-        var vergeben: [UInt64] = []
+                                   fetch: ServerBitmapSubtitleTrack.Fetcher? = nil) -> [UInt64] {
+        var assign: [UInt64] = []
         for t in list {
             var n: UInt64
             if let r = t.replaces, let i = tracks.firstIndex(where: { $0.number == r && $0.kind == "subtitle" && !$0.isPlayable }) {
                 n = r
                 tracks.remove(at: i)
             } else {
-                n = Self.serverSubtitleBase + UInt64(max(t.spur, 0))
+                n = Self.serverSubtitleBase + UInt64(max(t.track, 0))
                 while tracks.contains(where: { $0.number == n }) || serverSubtitles[n] != nil || serverTexts[n] != nil { n += 1 }
             }
-            let neu: @MainActor (URL) -> ServerBildSpur = { url in
-                fetch.map { ServerBildSpur(zeitplan: url, holen: $0) } ?? ServerBildSpur(zeitplan: url, kopf: headers, sitzung: session)
+            let new: @MainActor (URL) -> ServerBitmapSubtitleTrack = { url in
+                fetch.map { ServerBitmapSubtitleTrack(schedule: url, fetch: $0) } ?? ServerBitmapSubtitleTrack(schedule: url, header: headers, session: session)
             }
-            serverSpurNeu = neu
-            serverSubtitles[n] = serverSpur(neu(Self.mitWinkel(t.zeitplan, winkel)), nummer: n)
+            makeServerTrack = new
+            serverSubtitles[n] = configureServerTrack(new(Self.withAngle(t.schedule, angle)), number: n)
             let codec = t.format == "vobsub" ? "VobSub" : "PGS"
             tracks.append(TrackSummary(number: n, kind: "subtitle", codec: codec, language: t.language, name: nil,
                                        isDefault: t.isDefault, isPlayable: true,
-                                       detail: "Bild (\(codec), Server)" + (t.forced ? " · erzwungen" : ""), note: nil,
+                                       detail: "Image (\(codec), from server)" + (t.forced ? " · forced" : ""), note: nil,
                                        isServerImages: true))
-            vergeben.append(n)
+            assign.append(n)
         }
-        return vergeben
+        return assign
     }
 
-    /// Server-Spur dieser Nummer (Tests, Diagnose)
-    public func serverSubtitle(_ number: UInt64) -> ServerBildSpur? { serverSubtitles[number] }
+    /// Server track with this number (tests, diagnostics)
+    public func serverSubtitle(_ number: UInt64) -> ServerBitmapSubtitleTrack? { serverSubtitles[number] }
 
-    /// Untertiteldatei neben dem Film als Spur (Server ab Sitzung 40, `GET /dateien/{id}/untertitel`, Spur ab 10001).
+    /// Subtitle file next to the movie as a track (server from session 40, `GET /files/{id}/subtitles`, track from 10001).
     public struct ServerTextTrack: Sendable, Equatable {
-        /// Spurnummer des Servers (ab 10001); die Engine uebernimmt sie, wenn frei
-        public var spur: Int
-        /// Format der Datei ("srt", "ass", "webvtt"), nur zur Anzeige; geholt wird `url`
+        /// Server's track number (from 10001); the engine adopts it if free
+        public var track: Int
+        /// Format of the file ("srt", "ass", "webvtt"), only for display; `url` is what gets fetched
         public var format: String
         public var language: String
         public var forced: Bool
         public var sdh: Bool
         public var isDefault: Bool
-        /// Dateiname neben dem Film ("Film (2001).de.srt")
-        public var datei: String?
-        /// `/dateien/{id}/untertitel/{spur}?format=webvtt` (oder `format=roh` bei SRT, Weg `datei`)
+        /// File name next to the movie ("Film (2001).de.srt")
+        public var file: String?
+        /// `/files/{id}/subtitles/{track}?format=webvtt` (or `format=raw` for SRT, path `file`)
         public var url: URL
-        /// Per Texterkennung erkannt (Server: `untertitel_erkennen`, Name `….ocr.vtt`)
+        /// Recognized via text recognition (server: `recognize_subtitles`, name `….ocr.vtt`)
         public var recognized: Bool
 
-        public init(spur: Int, format: String, language: String, forced: Bool = false, sdh: Bool = false,
-                    isDefault: Bool = false, datei: String? = nil, url: URL, recognized: Bool = false) {
+        public init(track: Int, format: String, language: String, forced: Bool = false, sdh: Bool = false,
+                    isDefault: Bool = false, file: String? = nil, url: URL, recognized: Bool = false) {
             self.recognized = recognized
-            self.spur = spur
+            self.track = track
             self.format = format
             self.language = language
             self.forced = forced
             self.sdh = sdh
             self.isDefault = isDefault
-            self.datei = datei
+            self.file = file
             self.url = url
         }
     }
 
-    /// Untertiteldateien in die Spurliste aufnehmen (nach dem Oeffnen, vor den Server-Bildspuren; gilt bis zum naechsten).
-    /// Laedt nichts: die Datei holt erst die Wahl der Spur. Liefert die vergebenen Spurnummern (die des Servers, wenn frei).
+    /// Add subtitle files to the track list (after opening, before the server image tracks; valid until the next one).
+    /// Loads nothing: the file is only fetched when the track is chosen. Returns the assigned track numbers (the server's,
+    /// if free).
     @discardableResult
     public func addServerTextSubtitles(_ list: [ServerTextTrack], headers: [String: String] = [:], session: URLSession? = nil,
-                                       fetch: ServerBildSpur.Holer? = nil) -> [UInt64] {
-        var vergeben: [UInt64] = []
+                                       fetch: ServerBitmapSubtitleTrack.Fetcher? = nil) -> [UInt64] {
+        var assign: [UInt64] = []
         for t in list {
-            var n = UInt64(max(t.spur, 0))
+            var n = UInt64(max(t.track, 0))
             if n == 0 { n = Self.serverSubtitleBase }
             while tracks.contains(where: { $0.number == n }) || serverSubtitles[n] != nil || serverTexts[n] != nil { n += 1 }
-            let spur = fetch.map { ServerTextSpur(url: t.url, holen: $0) } ?? ServerTextSpur(url: t.url, kopf: headers, sitzung: session)
-            let nummer = n
-            spur.geladen = { [weak self] in
+            let track = fetch.map { ServerTextSubtitleTrack(url: t.url, fetch: $0) } ?? ServerTextSubtitleTrack(url: t.url, header: headers, session: session)
+            let number = n
+            track.loaded = { [weak self] in
                 Task { @MainActor in
-                    guard let self, self.selectedSubtitleTrack == nummer else { return }
-                    self.updateSubtitle(self.taktZeit())
+                    guard let self, self.selectedSubtitleTrack == number else { return }
+                    self.updateSubtitle(self.clockTime())
                 }
             }
-            serverTexts[n] = spur
+            serverTexts[n] = track
             let codec = t.format.uppercased()
-            var detail = "Datei (\(codec), Server)"
-            if t.forced { detail += " · erzwungen" }
+            var detail = "File (\(codec), server)"
+            if t.forced { detail += " · forced" }
             if t.sdh { detail += " · SDH" }
-            if t.recognized { detail += " · erkannt" }
-            var summary = TrackSummary(number: n, kind: "subtitle", codec: codec, language: t.language, name: t.datei,
+            if t.recognized { detail += " · recognized" }
+            var summary = TrackSummary(number: n, kind: "subtitle", codec: codec, language: t.language, name: t.file,
                                        isDefault: t.isDefault, isPlayable: true, detail: detail, note: nil,
                                        isServerFile: true, isSDH: t.sdh)
             summary.isRecognized = t.recognized
             tracks.append(summary)
-            vergeben.append(n)
+            assign.append(n)
         }
-        return vergeben
+        return assign
     }
 
-    /// Untertiteldatei dieser Nummer (Tests, Diagnose)
-    public func serverTextSubtitle(_ number: UInt64) -> ServerTextSpur? { serverTexts[number] }
+    /// Subtitle file with this number (tests, diagnostics)
+    public func serverTextSubtitle(_ number: UInt64) -> ServerTextSubtitleTrack? { serverTexts[number] }
 
     public func selectAudioTrack(_ number: UInt64?) {
         guard number != selectedAudioTrack else { return }
         if let h = hls {
             guard let n = number else { return }
             selectedAudioTrack = n
-            Task { await h.tonWaehlen(n) }
+            Task { await h.selectAudioOption(n) }
             return
         }
         selectedAudioTrack = number
         seek(to: currentTime)
     }
 
-    /// Untertitelspur waehlen (nil = aus). Text wird ohnehin mitgelesen und erscheint sofort;
-    /// PGS wird nur fuer die gewaehlte Spur dekodiert, deshalb ab der aktuellen Stelle neu einlesen.
+    /// Choose the subtitle track (nil = off). Text is read along anyway and appears immediately;
+    /// PGS is only decoded for the chosen track, hence read in again from the current position.
     public func selectSubtitleTrack(_ number: UInt64?, forcedOnly: Bool = false) {
         guard number != selectedSubtitleTrack || forcedOnly != subtitleForcedOnly else { return }
-        // Abgewaehlte Server-Spur: ein Warten auf den Server (503 untertitel_wird_gelesen) endet
-        if let alt = selectedSubtitleTrack, alt != number { serverSubtitles[alt]?.beenden(); serverTexts[alt]?.beenden() }
+        // Deselected server track: waiting for the server (503 subtitle_being_read) ends
+        if let old = selectedSubtitleTrack, old != number { serverSubtitles[old]?.stop(); serverTexts[old]?.stop() }
         selectedSubtitleTrack = number
         subtitleForcedOnly = number != nil && forcedOnly && serverSubtitles[number!] != nil
         if let n = number, let s = serverSubtitles[n] {
-            // Server-Bilder: kein neues Einlesen, Zeitplan holen und ab der aktuellen Stelle vorladen
-            s.starten()
-            updateSubtitle(taktZeit())
+            // Server images: no re-reading, fetch the schedule and preload from the current position
+            s.start()
+            updateSubtitle(clockTime())
         } else if let n = number, let s = serverTexts[n] {
-            // Untertiteldatei: einmal holen, dann wie eingebetteter Text
-            s.starten()
-            updateSubtitle(taktZeit())
+            // Subtitle file: fetch once, then like embedded text
+            s.start()
+            updateSubtitle(clockTime())
         } else if let t = demuxTracks.first(where: { $0.number == number }), SubtitleText.isBitmap(t.codecID) {
             seek(to: currentTime)
         } else {
-            updateSubtitle(taktZeit())
+            updateSubtitle(clockTime())
         }
     }
 
-    // MARK: - Intern
+    // MARK: - Internal
 
     static func forcedSubtitle(_ tracks: [MediaTrack]) -> UInt64? {
         let forced = tracks.filter { $0.kind == .subtitle && $0.isForced && (SubtitleText.isText($0.codecID) || SubtitleText.isBitmap($0.codecID)) }
@@ -1886,19 +1894,19 @@ public final class PlaybackEngine {
     private func updateSubtitle(_ t: CMTime) {
         guard t.isValid else { return }
         if let n = selectedSubtitleTrack, let s = serverSubtitles[n] {
-            // Server-Bilder auf der Zeitachse der Engine (Sekunden ab Beginn der Datei), Versatz wie bei Text
-            let sek = t.seconds - subtitleOffset
-            s.vorladen(ab: sek, nurErzwungen: subtitleForcedOnly)
-            let img = s.bild(at: sek, nurErzwungen: subtitleForcedOnly)
+            // Server images on the engine's timeline (seconds from the start of the file), offset as with text
+            let sec = t.seconds - subtitleOffset
+            s.preload(fromPoint: sec, onlyForced: subtitleForcedOnly)
+            let img = s.image(at: sec, onlyForced: subtitleForcedOnly)
             if img != subtitleImage { subtitleImage = img }
-            let w = s.wirdGelesen
-            if w != subtitleWartetProzent { subtitleWartetProzent = w }
+            let w = s.beingRead
+            if w != subtitleWaitingPercent { subtitleWaitingPercent = w }
             if subtitleText != nil { subtitleText = nil }
             return
         }
-        if subtitleWartetProzent != nil { subtitleWartetProzent = nil }
+        if subtitleWaitingPercent != nil { subtitleWaitingPercent = nil }
         if let n = selectedSubtitleTrack, let s = serverTexts[n] {
-            // Untertiteldatei: Sekunden ab Beginn der Datei, Versatz wie bei eingebettetem Text
+            // Subtitle file: seconds from the start of the file, offset as with embedded text
             let text = s.text(at: t.seconds - subtitleOffset)
             if text != subtitleText { subtitleText = text }
             if subtitleImage != nil { subtitleImage = nil }
@@ -1907,22 +1915,22 @@ public final class PlaybackEngine {
         var text: String?
         var set: PGSDisplaySet?
         if let n = selectedSubtitleTrack {
-            // Versatz: ein Untertitel mit Startzeit s erscheint bei s + subtitleOffset
+            // Offset: a subtitle with start time s appears at s + subtitleOffset
             let now = Nanoseconds.from(seconds: t.seconds - subtitleOffset)
             text = subtitles.text(at: now, track: n)
             set = subtitles.pgsDisplaySet(at: now, track: n)
         }
         if text != subtitleText { subtitleText = text }
         if let set {
-            // Bild nur beim Wechsel des Bildsatzes neu zusammensetzen
+            // Recompose the image only when the display set changes
             if set.time != subtitleImage?.time || (set.isClear && subtitleImage != nil) { subtitleImage = SubtitleImage(set) }
         } else if subtitleImage != nil {
             subtitleImage = nil
         }
     }
 
-    /// Operationen (Oeffnen, Spulen, Spurwechsel) laufen nacheinander. Ein Abbruch (`close`) gilt fuer die ganze Kette:
-    /// er reicht an die vorige Operation weiter, wartende beginnen nicht mehr, die laufende endet am naechsten `await`.
+    /// Operations (open, seek, track change) run one after another. A cancellation (`close`) applies to the whole chain:
+    /// it passes on to the previous operation, waiting ones do not start anymore, the running one ends at the next `await`.
     private func enqueue(_ op: @escaping @MainActor () async -> Void) {
         let previous = operations
         operations = Task { @MainActor in
@@ -1939,13 +1947,13 @@ public final class PlaybackEngine {
     private func stopFeeder() async {
         if let f = feeder {
             let s = f.snapshot
-            tonFrueher.unterlaeufe += s.audioUnderruns
-            tonFrueher.spaet += s.audioLate
+            audioBefore.underrunCount += s.audioUnderruns
+            audioBefore.late += s.audioLate
             feeder = nil
-            // Befund 3: haengt die Ton-Ausgabe, kann der Feeder in `enqueue` stecken; nicht ewig warten (er ist als
-            // angehalten markiert und greift die Renderer danach nicht mehr an)
-            if await !TaktSteuerung.mitGrenze(2, { await f.stop() }) {
-                ruheProtokoll("Feeder hielt nicht in 2 s an")
+            // Finding 3: if the audio output hangs, the feeder can be stuck in `enqueue`; do not wait forever (it is
+            // marked as stopped and no longer touches the renderers afterwards)
+            if await !ClockControl.withTimeLimit(2, { await f.stop() }) {
+                logSmoothingEvent("Feeder did not stop within 2 s")
             }
         }
     }
@@ -1953,38 +1961,38 @@ public final class PlaybackEngine {
     private func restart(at target: Nanoseconds) async {
         guard let demuxer else { return }
         restarts += 1
-        restartReasons.append("\(restartReason ?? "Sprung") \(String(format: "%.1f", target.seconds)) s")
+        restartReasons.append("\(restartReason ?? "Jump") \(String(format: "%.1f", target.seconds)) s")
         if restartReasons.count > 8 { restartReasons.removeFirst(restartReasons.count - 8) }
-        startMesser.aktualisieren(erstesSichtbar: feeder?.snapshot.erstesSichtbar, anlauf: wandler?.statistik.anlauf)
-        startMesser.aufsetzen(restartReason ?? "Sprung", ziel: target.seconds)
+        startMeter.update(firstVisible: feeder?.snapshot.firstVisible, warmup: converter?.statsSnapshot.warmup)
+        startMeter.resumes(restartReason ?? "Jump", target: target.seconds)
         restartReason = nil
-        taktMarke = nil
+        clockMark = nil
         isSeeking = true
         isBuffering = false
         defer { isSeeking = false }
         await stopFeeder()
         let time = SampleBufferFactory.time(target)
-        setzeTakt(0, time: time, "aufsetzen")
-        leeren()
-        // Warten, bis Takt und Leeren durch sind (der Hauptthread bleibt frei); haengt die Ton-Ausgabe, nicht weiter
-        // aufsetzen, sondern den Ton-Weg erneuern (Befund 3)
-        guard await takt.ausfuehren("aufsetzen", {}) else {
-            ruheProtokoll("Takt-Queue haengt beim Aufsetzen (\(takt.stand.laeuft ?? "?"))")
-            tonWegErneuern(grund: "Ton-Ausgabe haengt beim Aufsetzen", ziel: target.seconds)
+        setClock(0, time: time, "resume")
+        empty()
+        // Wait until clock and flush are through (the main thread stays free); if the audio output hangs, do not
+        // continue restarting but renew the audio path (finding 3)
+        guard await tick.run("resume", {}) else {
+            logSmoothingEvent("Clock queue hangs while restarting (\(tick.snapshot.running ?? "?"))")
+            renewAudioPath(reason: "Audio output hangs while restarting", target: target.seconds)
             return
         }
-        // Ton spaeter (positiver Versatz): der Ton fuer das Ziel liegt in der Datei um den Versatz frueher. Ab dort lesen;
-        // die Bilder bis zum Ziel werden dekodiert, aber nicht gezeigt, der Ton davor verworfen. Sonst fehlte der Ton
-        // nach jedem Sprung fuer die Dauer des Versatzes.
-        let lesen = max(0, target - max(0, Nanoseconds.from(seconds: audioOffset)))
-        let spulenAb = ProcessInfo.processInfo.systemUptime
-        // Begleitton: die Tondatei nur lesen, wenn eine ihrer Spuren gewaehlt ist (Netz und Speicher)
-        if let b = demuxer as? BegleittonDemuxer { await b.waehleTon(tonAus == nil ? selectedAudioTrack : nil) }
+        // Audio later (positive offset): the audio for the target lies earlier in the file by the offset. Read from there;
+        // the frames up to the target are decoded but not shown, the audio before it discarded. Otherwise the audio would
+        // be missing after every jump for the duration of the offset.
+        let readFile = max(0, target - max(0, Nanoseconds.from(seconds: audioOffset)))
+        let seekStart = ProcessInfo.processInfo.systemUptime
+        // Companion audio: only read the audio file when one of its tracks is chosen (network and memory)
+        if let b = demuxer as? CompanionAudioDemuxer { await b.selectAudio(audioOff == nil ? selectedAudioTrack : nil) }
         do {
-            _ = try await demuxer.seek(to: lesen, track: videoTrack)
-            startMesser.spulen(ProcessInfo.processInfo.systemUptime - spulenAb)
+            _ = try await demuxer.seek(to: readFile, track: videoTrack)
+            startMeter.scrubTo(ProcessInfo.processInfo.systemUptime - seekStart)
         } catch {
-            if !Task.isCancelled { state = .failed("Spulen: \(error)") }
+            if !Task.isCancelled { state = .failed("Seeking: \(error)") }
             return
         }
         let video = demuxTracks.first { $0.number == videoTrack }
@@ -1993,315 +2001,318 @@ public final class PlaybackEngine {
         let subs = demuxTracks.filter {
             $0.kind == .subtitle && (SubtitleText.isText($0.codecID) || (SubtitleText.isBitmap($0.codecID) && $0.number == selectedSubtitleTrack))
         }
-        let wandlerAb = ProcessInfo.processInfo.systemUptime
-        // Wird der Wandler noch eingerichtet (erste Quelle einer Groesse: der Prozessor uebersetzt sein Modell, am Apple TV
-        // 1,44 s), liest der Feeder schon und puffert; der Wandler haengt sich ein, sobald er fertig ist (WandlerZusage)
-        var glaetter: BildratenWandler?
-        var zusage: (weg: WandlerZusage, vorbereitung: WandlerVorbereitung)?
-        switch wandlerFuerWiedergabe() {
+        let converterStart = ProcessInfo.processInfo.systemUptime
+        // If the converter is still being set up (first source of a size: the processor compiles its model, on the Apple
+        // TV 1.44 s), the feeder already reads and buffers; the converter hooks in as soon as it is done (`ConverterPromise`)
+        var smoother: FrameRateConverter?
+        var promise: (method: ConverterPromise, preparation: ConverterPreparation)?
+        switch converterForPlayback() {
         case .normal: break
-        case .fertig(let g): glaetter = g
-        case .ausstehend(let v): zusage = (WandlerZusage(), v)
+        case .done(let g): smoother = g
+        case .pending(let v): promise = (ConverterPromise(), v)
         }
-        if zusage == nil {
-            startMesser.wandler(ProcessInfo.processInfo.systemUptime - wandlerAb,
-                                weg: glaetter.map { "glaettung \($0.modus.rawValue)" } ?? "normal")
+        if promise == nil {
+            startMeter.converter(ProcessInfo.processInfo.systemUptime - converterStart,
+                                method: smoother.map { "smoothing \($0.mode.rawValue)" } ?? "normal")
         }
-        if glaetter != nil || zusage != nil { zeilensprungWeg?.invalidate(); zeilensprungWeg = nil }
-        // Weiche um den Wandler (Moduswechsel ohne Neustart); ein angefangener Wechsel endet mit dem Spulen, der neue
-        // Modus gilt schon (`modusUeberschrieben`)
-        weiche?.abbrechen()
-        weiche = glaetter.map(neueWeiche)
-        let w: (any ZweiterVideoweg)? = zusage?.weg ?? weiche ?? telecineFuerWiedergabe() ?? zeilensprungFuerWiedergabe()
+        if smoother != nil || promise != nil { deinterlacerPath?.invalidate(); deinterlacerPath = nil }
+        // Switcher around the converter (mode change without restart); a switch in progress ends with the seek, the new
+        // mode already applies (`modeOverride`)
+        switcher?.cancel()
+        switcher = smoother.map(newSwitch)
+        let w: (any SecondaryVideoPath)? = promise?.method ?? switcher ?? telecineForPlayback() ?? deinterlacerForPlayback()
         let f = Feeder(.init(demuxer: demuxer, videoTrack: videoFormat == nil ? nil : video, videoFormat: videoFormat,
-                             audioTrack: tonAus == nil ? audio : nil, formats: audioFormats, videoRenderer: videoRenderer,
-                             audioRenderer: audioRenderer, start: target, subtitleTracks: subs, subtitles: subtitles, wandler: w,
+                             audioTrack: audioOff == nil ? audio : nil, formats: audioFormats, videoRenderer: videoRenderer,
+                             audioRenderer: audioRenderer, start: target, subtitleTracks: subs, subtitles: subtitles, converter: w,
                              audioOffset: Nanoseconds.from(seconds: audioOffset), timebase: synchronizer.timebase,
-                             vorrat: pufferung.vorrat))
+                             burst: bufferingProfile.burst))
         feeder = f
         f.start()
-        // Preroll: auf erste Bilder und Ton warten, am Netz auf `vorpuffer` Sekunden (bis 5 s plus Vorpuffer), dann Takt
-        let vorpuffer = pufferung.vorpuffer
-        var deadline = Date().addingTimeInterval(5 + vorpuffer)
-        // Abgebrochen (close): nicht bis zur Frist kreisen, `Task.sleep` kehrt dann sofort zurueck. Waehrend der Wandler
-        // eingerichtet wird, gilt die Frist nicht (vorher wartete das Aufsetzen ohne Frist auf ihn); sie beginnt danach
-        while !f.isPrerolled(vorpuffer: vorpuffer), Date() < deadline || zusage?.weg.ausstehend == true,
+        // Preroll: wait for the first frames and audio, on the network for `prebuffer` seconds (up to 5 s plus prebuffer),
+        // then the clock
+        let prebuffer = bufferingProfile.prebuffer
+        var deadline = Date().addingTimeInterval(5 + prebuffer)
+        // Cancelled (close): do not spin until the deadline, `Task.sleep` then returns immediately. While the converter
+        // is being set up the deadline does not apply (before, the restart waited for it without a deadline); it starts
+        // afterwards
+        while !f.isPrerolled(prebuffer: prebuffer), Date() < deadline || promise?.method.pending == true,
               feeder === f, !Task.isCancelled {
-            if let z = zusage, z.weg.ausstehend, let r = z.vorbereitung.ergebnis {
-                if let g = wandlerAnnehmen(z.vorbereitung, r) {
-                    let x = neueWeiche(g)
-                    weiche = x
-                    z.weg.setze(x)
-                    startMesser.wandler(ProcessInfo.processInfo.systemUptime - wandlerAb, weg: "glaettung \(g.modus.rawValue)",
-                                        einrichten: z.vorbereitung.dauer, parallel: true)
-                    deadline = Date().addingTimeInterval(5 + vorpuffer)
+            if let z = promise, z.method.pending, let r = z.preparation.result {
+                if let g = acceptConverter(z.preparation, r) {
+                    let x = newSwitch(g)
+                    switcher = x
+                    z.method.set(x)
+                    startMeter.converter(ProcessInfo.processInfo.systemUptime - converterStart, method: "smoothing \(g.mode.rawValue)",
+                                        setUp: z.preparation.duration, parallel: true)
+                    deadline = Date().addingTimeInterval(5 + prebuffer)
                     continue
                 }
-                z.weg.scheitern()
+                z.method.fail()
                 break
             }
             try? await Task.sleep(for: .milliseconds(10))
         }
         guard feeder === f, !Task.isCancelled else { return }
-        if let z = zusage, z.weg.gescheitert {
-            // Einrichten gescheitert: ohne Glaettung neu aufsetzen (der Fehler steht in glaettungProblem und gilt fuer
-            // diese Datei und diesen Modus, siehe `einrichtungGescheitert`)
-            restartReason = "Glaettung nicht eingerichtet"
+        if let z = promise, z.method.failed {
+            // Setup failed: restart without smoothing (the error is in smoothingProblem and applies to
+            // this file and this mode, see `setupFailed`)
+            restartReason = "Smoothing not set up"
             await restart(at: target)
             return
         }
-        startMesser.vorrat()
+        startMeter.burst()
         if let failure = f.snapshot.failure, f.snapshot.videoEnqueued == 0 {
             state = .failed(failure)
             return
         }
-        setzeTakt(wantsPlay ? playbackRate : 0, time: time, "aufgesetzt")
+        setClock(wantsPlay ? playbackRate : 0, time: time, "resumed")
         state = wantsPlay ? .playing : .paused
         currentTime = target.seconds
     }
 
-    /// Die App hat den Anzeigemodus umgeschaltet (Bildwiederholrate): das Display ist kurz dunkel, Bilder kommen zu spaet.
-    /// Das Sicherheitsnetz der Glaettung beginnt einen neuen Anlauf.
-    public func anzeigeUmgeschaltet() {
-        netz.anlauf("anzeigemodus", jetzt: ProcessInfo.processInfo.systemUptime)
+    /// The app switched the display mode (refresh rate): the display is dark briefly, frames arrive too late.
+    /// The smoothing safety net begins a new startup.
+    public func displaySwitched() {
+        network.warmup("display_mode", now: ProcessInfo.processInfo.systemUptime)
     }
 
-    /// Im Hintergrund eingerichteter Wandler fuer die naechste Wiedergabe (beim Oeffnen, sobald das Format feststeht)
-    @ObservationIgnored private var vorbereitet: WandlerVorbereitung?
-    /// Nur fuer Tests: richtet den Wandler ein statt des Frame-Prozessors (Attrappe, kuenstliche Dauer je Groesse)
-    @ObservationIgnored var wandlerFabrik: (@Sendable (VideoFormat, Glaettung, Bildklasse?) throws -> BildratenWandler)?
-    /// Einrichten fuer diese Datei und diesen Modus gescheitert: nicht bei jedem Spulen neu versuchen (das naechste Oeffnen
-    /// und ein neuer Wert in `glaettung` heben es auf, wie die Sperre)
-    @ObservationIgnored private var einrichtungGescheitert: (modus: Glaettung, format: VideoFormat, fehler: String)?
+    /// Converter set up in the background for the next playback (when opening, as soon as the format is known)
+    @ObservationIgnored private var prepared: ConverterPreparation?
+    /// Only for tests: sets up the converter instead of the frame processor (mock, artificial duration per size)
+    @ObservationIgnored var makeConverter: (@Sendable (VideoFormat, Smoothing, ResolutionClass?) throws -> FrameRateConverter)?
+    /// Setup failed for this file and this mode: do not retry on every seek (the next open and a new value in
+    /// `smoothing` lift it, like the lock)
+    @ObservationIgnored private var setupFailed: (mode: Smoothing, format: VideoFormat, failure: String)?
 
-    private func wandlerVorbereiten(_ vf: VideoFormat, _ modus: Glaettung) {
-        vorbereitetVerwerfen()
-        if let w = wandler, w.modus == modus,
+    private func prepareConverter(_ vf: VideoFormat, _ mode: Smoothing) {
+        discardPrepared()
+        if let w = converter, w.mode == mode,
            CMFormatDescriptionEqual(w.format.formatDescription, otherFormatDescription: vf.formatDescription) { return }
-        let arbeit = arbeitsgroesse(modus, vf)
-        let fabrik = wandlerFabrik
-        vorbereitet = WandlerVorbereitung(modus: modus, format: vf) {
-            if let fabrik { return try fabrik(vf, modus, arbeit) }
-            return try BildratenWandler(format: vf, modus: modus, arbeitsgroesse: arbeit)
+        let work = workingSize(mode, vf)
+        let factory = makeConverter
+        prepared = ConverterPreparation(mode: mode, format: vf) {
+            if let factory { return try factory(vf, mode, work) }
+            return try FrameRateConverter(format: vf, mode: mode, workingSize: work)
         }
     }
 
-    private func vorbereitetVerwerfen() {
-        guard let v = vorbereitet else { return }
-        vorbereitet = nil
-        v.verwerfen()
+    private func discardPrepared() {
+        guard let v = prepared else { return }
+        prepared = nil
+        v.dismiss()
     }
 
-    /// Weg der Glaettung fuer ein Aufsetzen: keiner, ein fertiger Wandler oder einer, der noch eingerichtet wird
-    private enum WandlerWahl {
+    /// Smoothing path for a restart: none, a finished converter, or one still being set up
+    private enum ConverterChoice {
         case normal
-        case fertig(BildratenWandler)
-        case ausstehend(WandlerVorbereitung)
+        case done(FrameRateConverter)
+        case pending(ConverterPreparation)
     }
 
-    private func neueWeiche(_ g: BildratenWandler) -> GlaettungsWeiche {
-        let x = GlaettungsWeiche(g)
-        x.onWechsel = { [weak self] neu in Task { @MainActor in self?.wechselFertig(neu) } }
+    private func newSwitch(_ g: FrameRateConverter) -> SmoothingSwitch {
+        let x = SmoothingSwitch(g)
+        x.onSwitch = { [weak self] new in Task { @MainActor in self?.switchFinished(new) } }
         return x
     }
 
-    /// Fertig eingerichteten (oder gescheiterten) Wandler uebernehmen; nil, wenn das Einrichten scheiterte
-    private func wandlerAnnehmen(_ v: WandlerVorbereitung, _ r: Result<BildratenWandler, Error>) -> BildratenWandler? {
-        if vorbereitet === v { vorbereitet = nil }
+    /// Take over a finished (or failed) converter; nil if the setup failed
+    private func acceptConverter(_ v: ConverterPreparation, _ r: Result<FrameRateConverter, Error>) -> FrameRateConverter? {
+        if prepared === v { prepared = nil }
         switch r {
         case .success(let w):
-            w.takt = synchronizer.timebase
-            // In Ruhe bleibt sie es auch nach dem Spulen (Wiederanlauf erst nach 2 Minuten ruhig)
-            w.ruhe = netz.stand.urteil == "ruht" || glaettungSchonungRuht
-            w.vergleichAus = glaettungVergleichAus
-            wandler = w
-            messlaufNeu()
-            glaettungAktiv = v.modus
-            glaettungProblem = nil
-            // Schon beim Anlegen verborgen oder heiss (etwa Start im Hintergrund): gleich ruhen, nicht erst nach 1 s
-            schonungPruefen()
+            w.tick = synchronizer.timebase
+            // If idle, it stays idle even after seeking (restart only after 2 calm minutes)
+            w.idle = network.snapshot.verdict == "idle" || smoothingPowerSavingIdle
+            w.comparisonOff = smoothingComparisonOff
+            converter = w
+            startNewMeasurementRun()
+            activeSmoothing = v.mode
+            smoothingProblem = nil
+            // Already hidden or hot at creation (e.g. start in the background): idle right away, not only after 1 s
+            checkPowerSaving()
             return w
         case .failure(let error):
-            einrichtungGescheitert = (v.modus, v.format, "\(error)")
-            glaettungAktiv = .aus
-            glaettungProblem = "\(error)"
-            zielratePlan = nil
-            zielrateAktualisieren()
+            setupFailed = (v.mode, v.format, "\(error)")
+            activeSmoothing = .off
+            smoothingProblem = "\(error)"
+            targetRatePlan = nil
+            updateTargetRate()
             return nil
         }
     }
 
-    /// Wandler fuer den gewuenschten Glaettungsmodus: vorhandenen zuruecksetzen, vorbereiteten nehmen oder einrichten
-    /// lassen (abseits des Hauptthreads; beim ersten Mal je Groesse dauert das, der Prozessor uebersetzt sein Modell).
-    /// Wartet nicht: ein Wandler, der noch eingerichtet wird, kommt als `ausstehend`.
-    private func wandlerFuerWiedergabe() -> WandlerWahl {
-        var e = entscheidung(videoFormat)
-        if let u = modusUeberschrieben, e.modus != .aus, u != e.modus {
-            e.grund += "; gewechselt auf \(u.rawValue) ohne Neustart"
-            e.modus = u
+    /// Converter for the requested smoothing mode: reset the existing one, take the prepared one or have one set up
+    /// (off the main thread; the first time per size that takes a while, the processor compiles its model).
+    /// Does not wait: a converter still being set up comes as `pending`.
+    private func converterForPlayback() -> ConverterChoice {
+        var e = decision(videoFormat)
+        if let u = modeOverride, e.mode != .off, u != e.mode {
+            e.reason += "; switched to \(u.rawValue) without restart"
+            e.mode = u
         }
-        if e != glaettungEntscheidung { glaettungEntscheidung = e }
-        guard e.modus != .aus, !glaettungGesperrt, !bildImBild, let vf = videoFormat else {
-            zielratePlan = nil
-            wandler?.invalidate(); wandler = nil
-            vorbereitetVerwerfen()
-            glaettungAktiv = .aus
-            if !glaettungGesperrt { glaettungProblem = bildImBild && e.modus != .aus ? "ruht waehrend Bild-in-Bild" : nil }
+        if e != smoothingDecision { smoothingDecision = e }
+        guard e.mode != .off, !isSmoothingLocked, !pictureInPicture, let vf = videoFormat else {
+            targetRatePlan = nil
+            converter?.invalidate(); converter = nil
+            discardPrepared()
+            activeSmoothing = .off
+            if !isSmoothingLocked { smoothingProblem = pictureInPicture && e.mode != .off ? "idle during picture in picture" : nil }
             return .normal
         }
-        zielratePlan = Self.geplanteZielrate(vf)
-        if let w = wandler, w.modus == e.modus, CMFormatDescriptionEqual(w.format.formatDescription, otherFormatDescription: vf.formatDescription) {
+        targetRatePlan = Self.scheduledTargetRate(vf)
+        if let w = converter, w.mode == e.mode, CMFormatDescriptionEqual(w.format.formatDescription, otherFormatDescription: vf.formatDescription) {
             w.reset()
-            w.takt = synchronizer.timebase
-            // In Ruhe bleibt sie es auch nach dem Spulen (Wiederanlauf erst nach 2 Minuten ruhig)
-            w.ruhe = netz.stand.urteil == "ruht" || glaettungSchonungRuht
-            w.vergleichAus = glaettungVergleichAus
-            zielrateAktualisieren()
-            return .fertig(w)
+            w.tick = synchronizer.timebase
+            // If idle, it stays idle even after seeking (restart only after 2 calm minutes)
+            w.idle = network.snapshot.verdict == "idle" || smoothingPowerSavingIdle
+            w.comparisonOff = smoothingComparisonOff
+            updateTargetRate()
+            return .done(w)
         }
-        messungMelden(wandler)
-        wandler?.invalidate(); wandler = nil
-        let modus = e.modus
-        if let g = einrichtungGescheitert, g.modus == modus,
+        reportMeasurement(converter)
+        converter?.invalidate(); converter = nil
+        let mode = e.mode
+        if let g = setupFailed, g.mode == mode,
            CMFormatDescriptionEqual(g.format.formatDescription, otherFormatDescription: vf.formatDescription) {
-            vorbereitetVerwerfen()
-            glaettungAktiv = .aus
-            glaettungProblem = g.fehler
-            zielratePlan = nil
-            zielrateAktualisieren()
+            discardPrepared()
+            activeSmoothing = .off
+            smoothingProblem = g.failure
+            targetRatePlan = nil
+            updateTargetRate()
             return .normal
         }
-        if vorbereitet?.passt(modus, vf) != true { wandlerVorbereiten(vf, modus) }
-        guard let v = vorbereitet else { return .normal }
-        if let r = v.ergebnis {
-            return wandlerAnnehmen(v, r).map { .fertig($0) } ?? .normal
+        if prepared?.matches(mode, vf) != true { prepareConverter(vf, mode) }
+        guard let v = prepared else { return .normal }
+        if let r = v.result {
+            return acceptConverter(v, r).map { .done($0) } ?? .normal
         }
-        return .ausstehend(v)
+        return .pending(v)
     }
 
-    /// NTSC-MPEG-2 mit 29,97 Bildern/s (DVD ohne Soft-Telecine) laeuft ueber `UmkehrTelecine`: Hard-Telecine wird dort
-    /// erkannt und als 24p ausgegeben, Zeilensprung-Video laeuft unveraendert durch. `ENGINE_TELECINE=0` schaltet es ab.
-    private func telecineFuerWiedergabe() -> UmkehrTelecine? {
+    /// NTSC MPEG-2 at 29.97 frames/s (DVD without soft telecine) runs via `InverseTelecine`: hard telecine is detected
+    /// there and output as 24p, interlaced video passes through unchanged. `ENGINE_TELECINE=0` turns it off.
+    private func telecineForPlayback() -> InverseTelecine? {
         guard let vf = videoFormat, vf.codecType == kCMVideoCodecType_MPEG2Video, let fps = vf.frameRate,
               abs(fps - 30000.0 / 1001) < 0.01, ProcessInfo.processInfo.environment["ENGINE_TELECINE"] != "0" else {
-            telecineWeg?.invalidate(); telecineWeg = nil
+            telecinePath?.invalidate(); telecinePath = nil
             return nil
         }
-        if let t = telecineWeg, CMFormatDescriptionEqual(t.format.formatDescription, otherFormatDescription: vf.formatDescription) {
+        if let t = telecinePath, CMFormatDescriptionEqual(t.format.formatDescription, otherFormatDescription: vf.formatDescription) {
             t.reset()
             return t
         }
-        telecineWeg?.invalidate()
-        telecineWeg = try? UmkehrTelecine(format: vf)
-        return telecineWeg
+        telecinePath?.invalidate()
+        telecinePath = try? InverseTelecine(format: vf)
+        return telecinePath
     }
 
-    /// MPEG-2 mit 25 Bildern/s (PAL-DVD, meist im Zeilensprung kodiert) laeuft ueber `Zeilensprung`: eigene
-    /// Dekodierung zu 4:2:0, Film bleibt 25p, echtes 50i wird 50p (docs/offen.md 0s (1)). Ohne diesen Weg zeigte der
-    /// Renderer 2vuy-Bilder gewebt und verwarf am Mac mit 120 Hz 5 von 25 Bildern je Sekunde.
-    private func zeilensprungFuerWiedergabe() -> Zeilensprung? {
+    /// MPEG-2 at 25 frames/s (PAL DVD, mostly encoded interlaced) runs via `Deinterlacer`: own decoding to 4:2:0,
+    /// film stays 25p, real 50i becomes 50p (docs/offen.md 0s (1)). Without this path the renderer showed 2vuy frames
+    /// woven and on the Mac at 120 Hz discarded 5 of 25 frames per second.
+    private func deinterlacerForPlayback() -> Deinterlacer? {
         guard let vf = videoFormat, vf.codecType == kCMVideoCodecType_MPEG2Video, let fps = vf.frameRate, abs(fps - 25) < 0.01,
-              let verfahren = zeilensprungVerfahren else {
-            zeilensprungWeg?.invalidate(); zeilensprungWeg = nil
+              let procedure = deinterlaceMethod else {
+            deinterlacerPath?.invalidate(); deinterlacerPath = nil
             return nil
         }
-        if let z = zeilensprungWeg, z.verfahren == verfahren,
+        if let z = deinterlacerPath, z.procedure == procedure,
            CMFormatDescriptionEqual(z.format.formatDescription, otherFormatDescription: vf.formatDescription) {
             z.reset()
             return z
         }
-        zeilensprungWeg?.invalidate()
-        zeilensprungWeg = try? Zeilensprung(format: vf, verfahren: verfahren)
-        return zeilensprungWeg
+        deinterlacerPath?.invalidate()
+        deinterlacerPath = try? Deinterlacer(format: vf, procedure: procedure)
+        return deinterlacerPath
     }
 
-    /// Ausgaberate des Deinterlacings (50 im Videomodus, 25 bei Film), solange der Weg laeuft
-    public var zeilensprungAusgaberate: Double? { zeilensprungWeg?.statistik.ausgaberate }
+    /// Output rate of the deinterlacing (50 in video mode, 25 for film) while the path runs
+    public var deinterlaceOutputRate: Double? { deinterlacerPath?.statsSnapshot.outputRate }
 
-    /// Puffern: reicht der gelesene Vorrat nicht mehr, Takt anhalten statt Bilder zu spaet zu zeigen.
-    /// Der periodische Zeitbeobachter feuert bei angehaltenem Takt nicht, deshalb eine eigene Schleife.
+    /// Buffering: if the read reserve is no longer enough, pause the clock instead of showing frames too late.
+    /// The periodic time observer does not fire while the clock is paused, hence a separate loop.
     private func checkBuffer() {
-        guard state == .playing, !isSeeking, let f = feeder else { lastAhead = nil; taktMarke = nil; return }
+        guard state == .playing, !isSeeking, let f = feeder else { lastAhead = nil; clockMark = nil; return }
         let s = f.snapshot
-        let now = taktZeit().seconds
-        // Haengt ein Aufruf auf der Takt-Queue (Ton-Ausgabe, Befund 3), den Ton-Weg erneuern statt den Waechter
-        // dieselbe Blockade wiederholen zu lassen
-        if takt.haengt, !tonWegInArbeit {
-            taktMarke = nil
-            tonWegErneuern(grund: "Ton-Ausgabe haengt (\(takt.stand.laeuft ?? "?"))", ziel: now)
+        let now = clockTime().seconds
+        // If a call on the clock queue hangs (audio output, finding 3), renew the audio path instead of letting the
+        // watchdog repeat the same blockage
+        if tick.attached, !audioPathInProgress {
+            clockMark = nil
+            renewAudioPath(reason: "Audio output hangs (\(tick.snapshot.running ?? "?"))", target: now)
             return
         }
-        // Waechter: "playing", nicht am Puffern, Rate > 0, aber der Takt steht (etwa Ton-Ausgabe nach kaputtem Rahmen
-        // stehen geblieben): nach 5 s 1 s weiter neu aufsetzen und in der Diagnose zaehlen. Wiederholt er sich innerhalb
-        // einer Minute: Glaettung aus und Ton-Weg neu, beim dritten Mal ohne Ton (`HaengerStufe`)
-        if let e = ersterIOZyklus {
-            if now - e.stelle > 0.05 || isBuffering || taktRate == 0 || !f.hasAudio || tonAus != nil {
-                // Takt laeuft (oder es gibt nichts zu pruefen): erster IO-Zyklus da
-                if now - e.stelle > 0.05 || !f.hasAudio || tonAus != nil { ersterIOZyklus = nil }
-            } else if Date() >= e.frist, !tonWegInArbeit, !tonGeraetPruefungLaeuft {
-                ersterIOZyklus = nil
-                // Geraet in Ordnung: der Takt steht aus anderem Grund, der Waechter bleibt zustaendig
-                tonGeraetPruefen(anlass: "erster_io_zyklus", ziel: now) {}
+        // Watchdog: "playing", not buffering, rate > 0, but the clock stands still (e.g. audio output stopped after a
+        // broken frame): after 5 s restart 1 s further on and count it in the diagnostics. If it repeats within
+        // one minute: smoothing off and new audio path, the third time without audio (`StallLevel`)
+        if let e = firstIOCycle {
+            if now - e.spot > 0.05 || isBuffering || clockRate == 0 || !f.hasAudio || audioOff != nil {
+                // Clock runs (or there is nothing to check): first IO cycle is there
+                if now - e.spot > 0.05 || !f.hasAudio || audioOff != nil { firstIOCycle = nil }
+            } else if Date() >= e.deadline, !audioPathInProgress, !isAudioDeviceCheckRunning {
+                firstIOCycle = nil
+                // Device fine: the clock stands still for another reason, the watchdog stays in charge
+                checkAudioDevice(occasion: "first_io_cycle", target: now) {}
             }
         }
-        if isBuffering || taktRate == 0 || s.endOfStream || tonWegInArbeit || tonGeraetPruefungLaeuft {
-            taktMarke = nil
-        } else if let m = taktMarke, now - m.stelle < 0.05 {
-            if Date().timeIntervalSince(m.zeit) >= Self.haengerSekunden {
-                haenger += 1
-                taktMarke = nil
+        if isBuffering || clockRate == 0 || s.endOfStream || audioPathInProgress || isAudioDeviceCheckRunning {
+            clockMark = nil
+        } else if let m = clockMark, now - m.spot < 0.05 {
+            if Date().timeIntervalSince(m.time) >= Self.stallSeconds {
+                stallCount += 1
+                clockMark = nil
                 let uptime = ProcessInfo.processInfo.systemUptime
-                let stufe = HaengerStufe.fuer(jetzt: uptime, frueher: haengerZeiten)
-                haengerZeiten.append(uptime)
-                if haengerZeiten.count > 10 { haengerZeiten.removeFirst() }
-                haengerMerken(stufe, s, now)
-                let ziel = min(now + 1, max(duration - 0.5, 0))
-                switch stufe {
-                case .neuAufsetzen:
-                    restartReason = "Takt stand \(Int(Self.haengerSekunden)) s, 1 s weiter"
-                    seek(to: ziel)
-                case .glaettungAusTonNeu:
-                    // Vorher das Ton-Geraet pruefen: ohne IO-Zyklus gleich neu waehlen (Auftrag Engine 22, Punkt 4)
-                    tonGeraetPruefen(anlass: "vor_ton_neu", ziel: ziel) { [weak self] in
-                        self?.tonWegErneuern(grund: "Takt stand zweimal in einer Minute", ziel: ziel)
+                let level = StallLevel.forValue(now: uptime, earlier: stallTimes)
+                stallTimes.append(uptime)
+                if stallTimes.count > 10 { stallTimes.removeFirst() }
+                recordStall(level, s, now)
+                let target = min(now + 1, max(duration - 0.5, 0))
+                switch level {
+                case .rebuild:
+                    restartReason = "Clock stood still \(Int(Self.stallSeconds)) s, 1 s further"
+                    seek(to: target)
+                case .smoothingOffNewAudio:
+                    // Check the audio device first: without IO cycle reselect right away (task Engine 22, item 4)
+                    checkAudioDevice(occasion: "forward_audio_new", target: target) { [weak self] in
+                        self?.renewAudioPath(reason: "Clock stood still twice in one minute", target: target)
                     }
-                case .ohneTon:
-                    tonGeraetPruefen(anlass: "vor_ohne_ton", ziel: ziel) { [weak self] in
-                        self?.ohneTonWeiter(grund: "Takt stand dreimal in einer Minute", ziel: ziel, problem: .stehtWiederholt)
+                case .withoutAudio:
+                    checkAudioDevice(occasion: "forward_without_audio", target: target) { [weak self] in
+                        self?.continueWithoutAudio(reason: "Clock stood still three times in one minute", target: target, problem: .stallsRepeatedly)
                     }
                 }
                 return
             }
         } else {
-            taktMarke = (now, Date())
+            clockMark = (now, Date())
         }
         var ahead = Double.infinity
         if f.hasVideo { ahead = min(ahead, s.lastVideoPTS.seconds - now) }
         if f.hasAudio { ahead = min(ahead, s.lastAudioEnd.seconds - now) }
         lastAhead = ahead.isFinite ? ahead : nil
-        // Lesefehler mitten im Film (Netz weg, Datei umgezogen): bis der Vorrat fast leer ist weiterspielen, dann als
-        // Fehler melden, nicht als Ende (der Feeder setzt nach dem Fehler auch endOfStream); die App kann dann neu
-        // ansetzen (anderer Speicherort, gleiche Stelle), statt zur naechsten Datei zu springen
-        if let fehler = s.failure, ahead < Self.stallThreshold {
-            setzeRate(0, "lesefehler")
+        // Read error in the middle of the movie (network gone, file moved): keep playing until the reserve is almost
+        // empty, then report it as an error, not as the end (the feeder also sets endOfStream after the error); the app
+        // can then restart (other storage location, same position) instead of jumping to the next file
+        if let failure = s.failure, ahead < Self.stallThreshold {
+            applyRate(0, "read_errors")
             isBuffering = false
             wantsPlay = false
-            state = .failed(fehler)
+            state = .failed(failure)
             return
         }
         if s.endOfStream || s.failure != nil {
-            if isBuffering { isBuffering = false; setzeRate(playbackRate, "ende des stroms") }
+            if isBuffering { isBuffering = false; applyRate(playbackRate, "end of stream") }
             return
         }
-        // Am Netz schon bei 0,5 s anhalten: der Renderer braucht Vorlauf, sonst spielt er Luecken (Knacken) statt zu warten
-        if !isBuffering, ahead < max(Self.stallThreshold, pufferung.anhalten) {
+        // On the network pause already at 0.5 s: the renderer needs lead, otherwise it plays gaps (clicks) instead of
+        // waiting
+        if !isBuffering, ahead < max(Self.stallThreshold, bufferingProfile.pauseControl) {
             isBuffering = true
             stalls += 1
-            setzeRate(0, "puffern", puffern: true)
-        } else if isBuffering, ahead >= max(Self.resumeThreshold, pufferung.weiter)
+            applyRate(0, "buffer", forBuffering: true)
+        } else if isBuffering, ahead >= max(Self.resumeThreshold, bufferingProfile.next)
                     || f.isQueueFull {
             isBuffering = false
-            setzeRate(playbackRate, "weiter", puffern: true)
+            applyRate(playbackRate, "next", forBuffering: true)
         }
     }
 
@@ -2309,128 +2320,130 @@ public final class PlaybackEngine {
         guard !isSeeking, t.isValid else { return }
         currentTime = t.seconds
         if videoRenderer.status == .failed {
-            state = .failed("Video: \(videoRenderer.error.map { "\($0)" } ?? "unbekannt")")
-            setzeRate(0, "videofehler")
+            state = .failed("Video: \(videoRenderer.error.map { "\($0)" } ?? "unknown")")
+            applyRate(0, "video_errors")
             return
         }
         if audioRenderer.status == .failed {
-            // Ton defekt: Video weiterlaufen lassen, Fehler nur melden
-            print("[Engine] Audio-Renderer: \(audioRenderer.error.map { "\($0)" } ?? "unbekannt")")
+            // Audio broken: let the video keep running, only report the error
+            print("[Engine] Audio renderer: \(audioRenderer.error.map { "\($0)" } ?? "unknown")")
         }
         guard state == .playing, let f = feeder else { return }
         let s = f.snapshot
-        let jetzt = ProcessInfo.processInfo.systemUptime
-        if jetzt - verlaufZuletzt >= 5 {
-            // Energie: Probe fuer den Verlauf (der merkt sie alle 30 s und bei jedem Wechsel), auch ohne Glaettung
-            verlaufZuletzt = jetzt
-            let strom = GlaettungsStrom.jetzt()
-            stromVerlauf.merke(StromProbe(zeit: Date(), akku: strom.akku, amNetz: strom.amNetz, thermik: GlaettungsSchonung.thermikJetzt(),
-                                          glatt: wandler != nil && !glaettungRuht && !glaettungGesperrt))
+        let now = ProcessInfo.processInfo.systemUptime
+        if now - lastHistoryTime >= 5 {
+            // Energy: sample for the history (it records them every 30 s and on every change), also without smoothing
+            lastHistoryTime = now
+            let stream = SmoothingPower.now()
+            powerHistory.remember(PowerSample(time: Date(), battery: stream.battery, onPower: stream.onPower, thermal: SmoothingPowerSaving.currentThermal(),
+                                          smooth: converter != nil && !smoothingIdle && !isSmoothingLocked))
         }
-        if f.hasWandler, wandler != nil, !glaettungGesperrt, !rendererAbfrageLaeuft, jetzt - rendererAbfrageZuletzt >= 0.5 {
-            // Zaehler des Renderers (verworfene Bilder) fuer das Sicherheitsnetz, asynchron alle 0,5 s
-            rendererAbfrageLaeuft = true
-            rendererAbfrageZuletzt = jetzt
+        if f.hasConverter, converter != nil, !isSmoothingLocked, !isRendererQueryRunning, now - lastRendererQuery >= 0.5 {
+            // Renderer counters (discarded frames) for the safety net, asynchronously every 0.5 s
+            isRendererQueryRunning = true
+            lastRendererQuery = now
             Task { [weak self] in
                 let m = await self?.rendererFrameMetrics()
-                self?.rendererVerworfen = m?.dropped
-                self?.rendererAbfrageLaeuft = false
+                self?.rendererDropped = m?.dropped
+                self?.isRendererQueryRunning = false
             }
         }
-        if f.hasWandler, wandler != nil, jetzt - lastZuletzt >= 1 {
-            // Last des Geraets (System, App, Fremdlast, Thermik) fuer Grund und Wiederanlauf, etwa jede Sekunde
-            lastZuletzt = jetzt
-            let l = lastMesser.messen()
-            netz.last(l)
-            messlauf.sekunde(lastUrsache: l?.ursache)
-            messlaufZustand()
+        if f.hasConverter, converter != nil, now - loadLastAt >= 1 {
+            // Device load (system, app, foreign load, thermals) for reason and restart, about every second
+            loadLastAt = now
+            let l = loadMeter.measure()
+            network.last(l)
+            measurementRun.second(loadCause: l?.cause)
+            measurementRunState()
         }
-        if !glaettungGesperrt, automatik != nil || wandler != nil, jetzt - stromZuletzt >= 1 {
-            // Schonung, etwa jede Sekunde: Anzeige verborgen, Thermik serious/critical, Strom (Stromsparmodus oder Akku
-            // unter 20 % ohne Netz auf iPhone/iPad); die Anzeige meldet die App auch sofort (`anzeigeVerborgen`)
-            stromZuletzt = jetzt
-            schonungPruefen()
+        if !isSmoothingLocked, autoSmoothing != nil || converter != nil, now - lastPowerCheck >= 1 {
+            // Power saving, about every second: display hidden, thermals serious/critical, power (low power mode or
+            // battery below 20 % without power on iPhone/iPad); the app also reports the display right away (`displayHidden`)
+            lastPowerCheck = now
+            checkPowerSaving()
         }
-        if glaettungSchonungRuht {
-            // Ruht zur Schonung: das Sicherheitsnetz bewertet nichts (die Ruhe ist gewollt, kein Rueckfall)
-        } else if f.hasWandler, let w = wandler, !glaettungGesperrt, netz.stand.urteil != "ruht",
-           w.statistik.ueberfaelligeAufrufe > (ueberfaelligGesehen?.wandler == ObjectIdentifier(w) ? ueberfaelligGesehen!.anzahl : 0) {
-            // Befund f657137-2: ein Aufruf brauchte 6,6 s, der Takt stand, Haenger-Schleife. Der Wandler laeuft
-            // seit der Grenze im Notlauf mit Quellbildern; hier ruht er (zaehlt als Rueckfall), statt den Takt anzuhalten
-            let st = w.statistik
-            ueberfaelligGesehen = (ObjectIdentifier(w), st.ueberfaelligeAufrufe)
-            netz.ruhen(String(format: "Prozessor-Aufruf ueber %.0f ms", BildratenWandler.aufrufGrenzeS * 1000), jetzt: jetzt,
-                       verworfen: rendererVerworfen)
-            w.ruhe = true
-            glaettungProblem = netz.stand.grund
-            if netz.stand.urteil == "abgeschaltet" {
-                glaettungGesperrt = true
-                wandlerZuletzt = st
+        if smoothingPowerSavingIdle {
+            // Idle for power saving: the safety net evaluates nothing (the idling is intended, no fallback)
+        } else if f.hasConverter, let w = converter, !isSmoothingLocked, network.snapshot.verdict != "idle",
+           w.statsSnapshot.overdueCalls > (overdueSeen?.converter == ObjectIdentifier(w) ? overdueSeen!.count : 0) {
+            // Finding f657137-2 (testmac): one call took 6.6 s, the clock stood still, stall loop. Since the limit the
+            // converter runs in emergency mode with source frames; here it idles (counts as a fallback) instead of pausing
+            // the clock
+            let st = w.statsSnapshot
+            overdueSeen = (ObjectIdentifier(w), st.overdueCalls)
+            network.resting(String(format: "Processor call over %.0f ms", FrameRateConverter.callLimitS * 1000), now: now,
+                       discarded: rendererDropped)
+            w.idle = true
+            smoothingProblem = network.snapshot.reason
+            if network.snapshot.verdict == "disabled" {
+                isSmoothingLocked = true
+                lastConverter = st
             }
-            zielrateAktualisieren()
-            ruheProtokoll("Aufruf ueberfaellig")
-        } else if f.hasWandler, let w = wandler, !glaettungGesperrt, netz.stand.urteil == "ruht" {
-            // Ruhe: nach 2 Minuten ohne verworfene Bilder laeuft die Glaettung wieder an, ohne Neustart
-            if netz.pruefeRuhe(verworfen: rendererVerworfen, jetzt: jetzt) {
-                w.ruhe = false
-                zielrateAktualisieren()
-                glaettungProblem = nil
-                ruheProtokoll("Wiederanlauf")
+            updateTargetRate()
+            logSmoothingEvent("Call overdue")
+        } else if f.hasConverter, let w = converter, !isSmoothingLocked, network.snapshot.verdict == "idle" {
+            // Idle: after 2 minutes without discarded frames smoothing starts again, without restart
+            if network.checkIdle(discarded: rendererDropped, now: now) {
+                w.idle = false
+                updateTargetRate()
+                smoothingProblem = nil
+                logSmoothingEvent("Restart")
             }
-        } else if f.hasWandler, let w = wandler, !glaettungGesperrt,
-           netz.pruefe(.init(ausgegeben: s.videoEnqueued, spaetAlle: s.videoLate, spaetDeutlich: s.videoLateDeutlich,
-                             spaetMsSumme: s.videoLateMsSumme, spaetMsMax: s.videoLateMsMax,
-                             vorsprungMsSumme: s.videoVorsprungMsSumme, vorsprungMsMin: s.videoVorsprungMsMin,
-                             verworfen: rendererVerworfen, uebersprungen: w.statistik.uebersprungeneBilder),
-                       jetzt: jetzt) {
-            // Geraet kommt nicht nach (nach dem Anlauf, im gleitenden Fenster): Rueckfall auf die Originalrate ohne
-            // Neustart (Wandler ruht, Anzeige folgt); nach dem dritten Rueckfall bis zum Ende dieser Wiedergabe
-            w.ruhe = true
-            glaettungProblem = netz.stand.grund
-            if netz.stand.urteil == "abgeschaltet" {
-                glaettungGesperrt = true
-                wandlerZuletzt = w.statistik
+        } else if f.hasConverter, let w = converter, !isSmoothingLocked,
+           network.check(.init(emitted: s.videoEnqueued, lateTotal: s.videoLate, lateSignificant: s.videoLateSignificant,
+                             lateMsSum: s.videoLateMsSum, lateMsMax: s.videoLateMsMax,
+                             leadMsSum: s.videoLeadMsSum, leadMsMin: s.videoLeadMsMin,
+                             discarded: rendererDropped, skipped: w.statsSnapshot.skippedFrames),
+                       now: now) {
+            // Device cannot keep up (after the startup, in the moving window): fallback to the original rate without
+            // restart (converter idles, display follows); after the third fallback until the end of this playback
+            w.idle = true
+            smoothingProblem = network.snapshot.reason
+            if network.snapshot.verdict == "disabled" {
+                isSmoothingLocked = true
+                lastConverter = w.statsSnapshot
             }
-            zielrateAktualisieren()
-            ruheProtokoll("Rueckfall")
-            // Owner: beim Schub zuerst auf den schnelleren Modus statt auf aus. Bis die Weiche umschaltet, ruht der alte.
-            if netz.stand.urteil == "ruht" { _ = herabstufen("Schub", laufendMs: w.statistik.prozessorMsSchaetzung) }
-        } else if f.hasWandler, let w = wandler, !glaettungGesperrt, automatik != nil, netz.stand.urteil == "beobachtet",
-                  modusUeberschrieben == nil, let fps = videoFormat?.frameRate, fps > 0 {
-            // Laufende Messung: liegt die gleitende Prozessorzeit `ueberBudgetS` lang ueber der Reserve, auf einen
-            // schnelleren Modus wechseln, bevor ein Schub die Glaettung kippt (Befund 68af257: 35 von 41,7 ms)
-            let st = w.statistik
+            updateTargetRate()
+            logSmoothingEvent("Fallback")
+            // Owner: on a surge first switch to the faster mode instead of off. Until the switcher switches, the old one
+            // idles.
+            if network.snapshot.verdict == "idle" { _ = downgrade("surge", runningMs: w.statsSnapshot.processorMsEstimate) }
+        } else if f.hasConverter, let w = converter, !isSmoothingLocked, autoSmoothing != nil, network.snapshot.verdict == "observed",
+                  modeOverride == nil, let fps = videoFormat?.frameRate, fps > 0 {
+            // Running measurement: if the moving processor time stays above the budget for `overBudgetS`, switch to a
+            // faster mode before a surge topples smoothing (finding 68af257: 35 of 41.7 ms)
+            let st = w.statsSnapshot
             let budget = 1000 / fps
-            if st.prozessorAufrufe > 50, st.prozessorMsSchaetzung > budget * GlaettungsAutomatik.reserveAnteil {
-                let seit = ueberBudgetSeit ?? jetzt
-                ueberBudgetSeit = seit
-                if jetzt - seit >= Self.ueberBudgetS {
-                    ueberBudgetSeit = nil
-                    _ = herabstufen(String(format: "laufend %.1f ms je Paar, ueber %.0f %% von %.1f ms", st.prozessorMsSchaetzung,
-                                           GlaettungsAutomatik.reserveAnteil * 100, budget), laufendMs: st.prozessorMsSchaetzung)
+            if st.processorCalls > 50, st.processorMsEstimate > budget * AutoSmoothing.reserveFraction {
+                let since = overBudgetSince ?? now
+                overBudgetSince = since
+                if now - since >= Self.overBudgetS {
+                    overBudgetSince = nil
+                    _ = downgrade(String(format: "running %.1f ms per pair, above %.0f %% of %.1f ms", st.processorMsEstimate,
+                                           AutoSmoothing.reserveFraction * 100, budget), runningMs: st.processorMsEstimate)
                 }
             } else {
-                ueberBudgetSeit = nil
+                overBudgetSince = nil
             }
         }
-        if f.hasWandler, !glaettungGesperrt, let w = wandler, w.statistik.prozessorFehler >= Self.maxProzessorFehler,
-           w.statistik.prozessorFehler * 2 > w.statistik.prozessorAufrufe {
-            // Prozessor scheitert bei jedem Aufruf (z. B. VM ohne passenden Treiber, -19740): sonst kommen nur noch die
-            // durchgereichten Bilder an. Ruhe bis zum Ende (kein Prozessor-Aufruf mehr), ohne Neustart.
-            let st = w.statistik
-            glaettungGesperrt = true
-            glaettungProblem = "Frame-Prozessor scheitert: \(st.prozessorFehler) von \(st.prozessorAufrufe) Aufrufen"
-                + (st.letzterFehler.map { " (\($0))" } ?? "") + ", Originalrate"
-            netz.abgeschaltet(glaettungProblem ?? "")
-            w.ruhe = true
-            zielrateAktualisieren()
-            wandlerZuletzt = st
-            ruheProtokoll("Prozessor scheitert")
+        if f.hasConverter, !isSmoothingLocked, let w = converter, w.statsSnapshot.processorErrors >= Self.maxProcessorErrors,
+           w.statsSnapshot.processorErrors * 2 > w.statsSnapshot.processorCalls {
+            // Processor fails on every call (e.g. VM without a matching driver, -19740): otherwise only the
+            // passed-through frames arrive. Idle until the end (no more processor calls), without restart.
+            let st = w.statsSnapshot
+            isSmoothingLocked = true
+            smoothingProblem = "Frame processor fails: \(st.processorErrors) of \(st.processorCalls) calls"
+                + (st.lastError.map { " (\($0))" } ?? "") + ", original rate"
+            network.disabled(smoothingProblem ?? "")
+            w.idle = true
+            updateTargetRate()
+            lastConverter = st
+            logSmoothingEvent("Processor fails")
         }
         if s.endOfStream, s.failure == nil, s.videoQueued == 0, s.audioQueued == 0 {
             let end = max(s.lastVideoPTS, s.lastAudioEnd).seconds
             if currentTime >= end - 0.05 {
-                setzeRate(0, "ende")
+                applyRate(0, "end")
                 state = .ended
                 wantsPlay = false
             }
@@ -2451,24 +2464,24 @@ public final class PlaybackEngine {
             if let videoError { detail += " – \(videoError)" }
         case .audio:
             playable = AudioTrackChoice.isPlayable(t)
-            if let a = t.audio { detail = "\(a.channels) Kan. \(Int(a.samplingFrequency)) Hz" }
-            if t.playbackCodecID == "A_DTS" { detail += " · DTS-Kern" }
-            if let core = t.coreCodecID { detail += " · spielt Kern \(codecName(core))" }
-            if t.begleitton { detail += " · Begleitton" }
+            if let a = t.audio { detail = "\(a.channels) ch. \(Int(a.samplingFrequency)) Hz" }
+            if t.playbackCodecID == "A_DTS" { detail += " · DTS core" }
+            if let core = t.coreCodecID { detail += " · plays core \(codecName(core))" }
+            if t.companionAudio { detail += " · Companion audio" }
         case .subtitle:
             playable = SubtitleText.isText(t.codecID) || SubtitleText.isBitmap(t.codecID)
-            detail = SubtitleText.isText(t.codecID) ? "Text" : t.codecID == "S_VOBSUB" ? "Bild (VobSub)" : playable ? "Bild (PGS)" : "nicht unterstuetzt"
-            if t.isForced { detail += " · erzwungen" }
+            detail = SubtitleText.isText(t.codecID) ? "Text" : t.codecID == "S_VOBSUB" ? "Image (VobSub)" : playable ? "Image (PGS)" : "not supported"
+            if t.isForced { detail += " · forced" }
         case .other:
             break
         }
-        if let enc = t.unsupportedEncoding { playable = false; detail += " – \(enc) nicht unterstuetzt" }
+        if let enc = t.unsupportedEncoding { playable = false; detail += " – \(enc) not supported" }
         let note = t.kind == .video ? (playable ? nil : AudioTrackChoice.needsConverter) : AudioTrackChoice.note(t)
         var s = TrackSummary(number: t.number, kind: "\(t.kind)", codec: t.kind == .video ? videoCodecName(t) : codecName(t.codecID),
                              language: t.languageBCP47 ?? t.language, name: t.name, isDefault: t.isDefault,
                              isPlayable: playable, detail: detail, note: note)
         s.isLimited = AudioTrackChoice.isLimited(t)
-        s.isBegleitton = t.begleitton
+        s.isCompanion = t.companionAudio
         return s
     }
 
@@ -2490,7 +2503,7 @@ public final class PlaybackEngine {
         case "A_MPEG/L2": "MPEG-1 Layer II"
         case "V_VC1": "VC-1"
         case "S_HDMV/PGS": "PGS"
-        case "S_HDMV/IG": "Menue (IG)"
+        case "S_HDMV/IG": "Menu (IG)"
         case "S_VOBSUB": "VobSub"
         case "S_TEXT/UTF8": "SRT"
         case let a where a.hasPrefix("A_AAC"): "AAC"
@@ -2498,42 +2511,42 @@ public final class PlaybackEngine {
         }
     }
 
-    // MARK: - Diagnose
+    // MARK: - Diagnostics
 
-    // MARK: - Zaehlung gezeigter Bilder (HUD)
+    // MARK: - Counting displayed frames (HUD)
 
-    /// Zeit der Timebase des Video-Renderers (Synchronizer), in Sekunden
+    /// Time of the video renderer's timebase (synchronizer), in seconds
     public var videoTimebaseSeconds: Double {
         let t = CMTimebaseGetTime(videoRenderer.timebase)
         return t.isValid ? t.seconds : 0
     }
 
-    /// Zeit der Timebase des Video-Renderers zur Host-Zeit `host` (Sekunden wie `CACurrentMediaTime`, etwa der
-    /// Zeitstempel eines Display-Takts). Unabhaengig davon, wann der Aufruf laeuft: der Display-Link ruft auf dem
-    /// Hauptthread verspaetet, die Timebase an seinem Zeitstempel ist trotzdem genau.
+    /// Time of the video renderer's timebase at host time `host` (seconds like `CACurrentMediaTime`, e.g. the
+    /// timestamp of a display tick). Independent of when the call runs: the display link calls on the
+    /// main thread late, but the timebase at its timestamp is still exact.
     public func videoTimebaseSeconds(host: Double) -> Double? {
         let h = CMTime(seconds: host, preferredTimescale: 1_000_000_000)
         let t = CMSyncConvertTime(h, from: CMClockGetHostTimeClock(), to: videoRenderer.timebase)
         return t.isValid ? t.seconds : nil
     }
 
-    /// PTS sichtbar eingereihter Bilder in (von, bis] der Timebase, aufsteigend (leer ohne Wiedergabe)
-    public func videoFramePTS(after von: Double, upTo bis: Double) -> [Double] {
-        feeder?.shownFramePTS(after: von, upTo: bis) ?? []
+    /// PTS of visibly enqueued frames in (von, bis] of the timebase, ascending (empty without playback)
+    public func videoFramePTS(after from: Double, upTo to: Double) -> [Double] {
+        feeder?.shownFramePTS(after: from, upTo: to) ?? []
     }
 
-    /// Verschiedene PTS sichtbar eingereihter Bilder in (von, bis] der Timebase (nil ohne Wiedergabe)
-    public func dueVideoFrames(after von: Double, upTo bis: Double) -> Int? {
-        feeder?.shownFrames(after: von, upTo: bis)
+    /// Distinct PTS of visibly enqueued frames in (von, bis] of the timebase (nil without playback)
+    public func dueVideoFrames(after from: Double, upTo to: Double) -> Int? {
+        feeder?.shownFrames(after: from, upTo: to)
     }
 
-    /// Sichtbar eingereiht seit dem Start dieses Durchlaufs und davon an der Timebase noch nicht faellig
-    public func shownVideoFrames(at zeit: Double) -> (enqueued: Int, pending: Int)? {
-        feeder.map { let p = $0.pendingShownFrames(after: zeit); return (p.eingereiht, p.ausstehend) }
+    /// Visibly enqueued since the start of this run and of those not yet due at the timebase
+    public func shownVideoFrames(at time: Double) -> (enqueued: Int, pending: Int)? {
+        feeder.map { let p = $0.pendingShownFrames(after: time); return (p.queued, p.pending) }
     }
 
-    /// Zaehler des Video-Renderers (AVVideoPerformanceMetrics, tvOS/iOS 17.4, macOS 14.4): Bilder gesamt (auch
-    /// verworfene), verworfen, beschaedigt, mit optimierter Komposition gezeigt, aufgelaufene Verspaetung
+    /// Video renderer counters (AVVideoPerformanceMetrics, tvOS/iOS 17.4, macOS 14.4): total frames (including
+    /// discarded ones), discarded, corrupted, shown with optimized compositing, accumulated delay
     public struct RendererFrameMetrics: Sendable {
         public let total: Int
         public let dropped: Int
@@ -2551,60 +2564,60 @@ public final class PlaybackEngine {
                                     accumulatedDelay: m.totalAccumulatedFrameDelay)
     }
 
-    /// Zuletzt gezeigtes Videobild als CGImage mit seiner Geometrie (Befund Apple TV 13: das Bildschirmfoto zeichnet die
-    /// Display-Layer nicht mit; die App setzt das Bild an die berechnete Stelle). nil ohne gezeigtes Bild.
-    public func gezeigtesVideobild() -> (bild: CGImage, geometrie: BildGeometrie)? {
-        guard let p = gezeigterBildpuffer(), let bild = Self.videobild(aus: p) else { return nil }
-        return (bild, p.geometrie)
+    /// Most recently displayed video frame as a CGImage with its geometry (finding Apple TV 13: the screenshot does not
+    /// capture the display layer; the app places the image at the computed position). nil without a displayed frame.
+    public func displayedVideoFrame() -> (image: CGImage, geometry: FrameGeometry)? {
+        guard let p = displayedFrameBuffer(), let image = Self.videoFrame(off: p) else { return nil }
+        return (image, p.geometry)
     }
 
-    /// Zuletzt gezeigtes Videobild als Pixelpuffer (nur greifen, nichts rechnen: fuer den Hauptthread). Das Wandeln in
-    /// ein CGImage macht `videobild(aus:)` auf einer beliebigen Warteschlange (Auftrag Engine 47: Bild der Steuerung
-    /// ohne Haenger des Hauptthreads).
-    public func gezeigterBildpuffer() -> GezeigterBildpuffer? {
+    /// Most recently displayed video frame as a pixel buffer (only grab, compute nothing: for the main thread). Converting
+    /// to a CGImage is done by `videobild(off:)` on any queue (task Engine 47: picture for the control API
+    /// without stalling the main thread).
+    public func displayedFrameBuffer() -> DisplayedFrameBuffer? {
         guard let pb = videoRenderer.displayedPixelBuffer() else { return nil }
-        return GezeigterBildpuffer(puffer: pb, geometrie: BildGeometrie.aus(gezeigt: pb))
+        return DisplayedFrameBuffer(buffer: pb, geometry: FrameGeometry.off(wasShown: pb))
     }
 
-    /// Pixelpuffer in ein CGImage wandeln (VideoToolbox), auf die saubere Apertur beschnitten. Von jedem Thread.
-    public nonisolated static func videobild(aus p: GezeigterBildpuffer) -> CGImage? {
-        let pb = p.puffer
+    /// Convert a pixel buffer to a CGImage (VideoToolbox), cropped to the clean aperture. From any thread.
+    public nonisolated static func videoFrame(off p: DisplayedFrameBuffer) -> CGImage? {
+        let pb = p.buffer
         var cg: CGImage?
-        guard VTCreateCGImageFromCVPixelBuffer(pb, options: nil, imageOut: &cg) == noErr, var bild = cg else { return nil }
-        // Nur die saubere Apertur zeigt der Renderer (Ursprung oben links wie beim CGImage)
-        let sauber = CVImageBufferGetCleanRect(pb).integral
-        if sauber.width > 0, sauber.height > 0, sauber != CGRect(x: 0, y: 0, width: bild.width, height: bild.height),
-           let k = bild.cropping(to: sauber) { bild = k }
-        return bild
+        guard VTCreateCGImageFromCVPixelBuffer(pb, options: nil, imageOut: &cg) == noErr, var image = cg else { return nil }
+        // The renderer only shows the clean aperture (origin top left as with CGImage)
+        let clean = CVImageBufferGetCleanRect(pb).integral
+        if clean.width > 0, clean.height > 0, clean != CGRect(x: 0, y: 0, width: image.width, height: image.height),
+           let k = image.cropping(to: clean) { image = k }
+        return image
     }
 
     public func diagnostics() async -> PlaybackDiagnostics {
-        var d = PlaybackDiagnostics(state: "\(state)", time: taktZeit().seconds, rate: taktRate, duration: duration)
-        d.hls = hls?.beschreibung ?? hlsRueckfall.map { "Rueckfall auf die eigene Engine: \($0)" }
-        let ts = takt.stand
-        var tk = ["aufrufe": "\(ts.aufrufe)", "ueberfaellig": "\(ts.ueberfaellig)", "dauer_ms_max": "\(ts.dauerMsMax)"]
-        if let l = ts.laeuft { tk["laeuft"] = l; tk["laeuft_seit_s"] = ts.laeuftSeitS.map { "\($0)" } }
-        if let l = ts.letzterUeberfaellig { tk["letzter_ueberfaellig"] = l }
-        d.takt = tk
-        if !ersteHaenger.isEmpty { d.ersteHaenger = ersteHaenger }
-        d.tonAus = tonAus
-        if tonAusTestbetrieb { d.tonAusTestbetrieb = true }
-        d.tonWegNeu = tonWegNeu
-        d.tonProblem = tonProblem?.rawValue
-        if !tonGeraetPruefungen.isEmpty {
-            d.tonGeraetPruefungen = tonGeraetPruefungen.map {
-                var t = "\($0.anlass): \($0.befund.rawValue)"
-                if let g = $0.geraet { t += " (\(g))" }
-                if let n = $0.samples { t += String(format: ", %.0f Samples", n) }
-                return t + String(format: ", %.0f ms", $0.dauerMs)
+        var d = PlaybackDiagnostics(state: "\(state)", time: clockTime().seconds, rate: clockRate, duration: duration)
+        d.hls = hls?.description ?? hlsFallback.map { "Fallback to the own engine: \($0)" }
+        let ts = tick.snapshot
+        var tk = ["calls": "\(ts.calls)", "overdue": "\(ts.overdue)", "duration_ms_max": "\(ts.durationMsMax)"]
+        if let l = ts.running { tk["running"] = l; tk["running_since_s"] = ts.runningSinceS.map { "\($0)" } }
+        if let l = ts.lastOverdue { tk["last_overdue"] = l }
+        d.tick = tk
+        if !firstStalls.isEmpty { d.firstStalls = firstStalls }
+        d.audioOff = audioOff
+        if audioOffTestMode { d.audioOffTestMode = true }
+        d.audioPathRenewals = audioPathRenewals
+        d.audioProblem = audioProblem?.rawValue
+        if !audioDeviceChecks.isEmpty {
+            d.audioDeviceChecks = audioDeviceChecks.map {
+                var t = "\($0.occasion): \($0.finding.rawValue)"
+                if let g = $0.device { t += " (\(g))" }
+                if let n = $0.samples { t += String(format: ", %.0f samples", n) }
+                return t + String(format: ", %.0f ms", $0.durationMs)
             }
         }
-        d.glaettungStrom = glaettungStrom
-        d.glaettungStromGrund = glaettungStromGrund
-        d.glaettungStromRuht = glaettungStromRuht
-        d.glaettungSchonung = glaettungSchonung
-        d.glaettungSchonungGrund = glaettungSchonung?.grund
-        d.glaettungSchonungRuht = glaettungSchonungRuht
+        d.smoothingPower = smoothingPower
+        d.smoothingPowerReason = smoothingPowerReason
+        d.smoothingPowerIdle = smoothingPowerIdle
+        d.smoothingPowerSaving = smoothingPowerSaving
+        d.smoothingPowerSavingReason = smoothingPowerSaving?.reason
+        d.smoothingPowerSavingIdle = smoothingPowerSavingIdle
         if let s = feeder?.snapshot {
             d.videoEnqueued = s.videoEnqueued; d.videoHidden = s.videoHidden; d.videoLate = s.videoLate
             d.audioBroken = s.audioBroken; d.audioDuplicate = s.audioDuplicate
@@ -2614,7 +2627,7 @@ public final class PlaybackEngine {
             if feeder?.hasVideo == true, s.videoEnqueued + s.videoQueued > 0 { d.videoReadUntil = s.lastVideoPTS.seconds }
             if feeder?.hasAudio == true, s.audioEnqueued + s.audioQueued > 0 { d.audioReadUntil = s.lastAudioEnd.seconds }
             d.audioStart = s.firstAudioPTS?.seconds
-            if !s.geometrie.isEmpty { d.bildGeometrie = s.geometrie }
+            if !s.geometry.isEmpty { d.frameGeometry = s.geometry }
         }
         d.videoRendererStatus = Self.name(videoRenderer.status)
         d.videoRendererError = videoRenderer.error.map { "\($0)" }
@@ -2624,8 +2637,8 @@ public final class PlaybackEngine {
         if let pb = videoRenderer.displayedPixelBuffer() {
             d.displayedPixelFormat = DecoderProbe.fourCC(CVPixelBufferGetPixelFormatType(pb))
             d.displayedSize = "\(CVPixelBufferGetWidth(pb))x\(CVPixelBufferGetHeight(pb))"
-            // Nur die Anhaengung des gezeigten Bildes belegt, wie die Layer skaliert; ohne sie quadratisch, mit
-            // Hinweis, wenn das Format etwas anderes sagt
+            // Only the attachment of the displayed frame proves how the layer scales; without it square, with a
+            // hint when the format says something else
             var ph = 1.0, pv = 1.0
             if let par = CVBufferCopyAttachment(pb, kCVImageBufferPixelAspectRatioKey, nil) as? NSDictionary,
                let h = (par[kCVImageBufferPixelAspectRatioHorizontalSpacingKey] as? NSNumber)?.doubleValue,
@@ -2635,22 +2648,22 @@ public final class PlaybackEngine {
             d.displayedAspect = VideoFormat.aspectText(width: Double(CVPixelBufferGetWidth(pb)) * ph / pv,
                                                        height: Double(CVPixelBufferGetHeight(pb)))
             if ph == pv, let f = videoFormat, f.pixelAspect != nil {
-                d.displayedAspect! += " (Bild ohne PAR, Format \(f.displayAspectText))"
+                d.displayedAspect! += " (frame without PAR, format \(f.displayAspectText))"
             }
             d.displayedTransfer = CVBufferCopyAttachment(pb, kCVImageBufferTransferFunctionKey, nil) as? String
             d.displayedDolbyVision = CVBufferCopyAttachment(pb, "DolbyVisionRPUData" as CFString, nil) != nil
             d.displayedPrimaries = CVBufferCopyAttachment(pb, kCVImageBufferColorPrimariesKey, nil) as? String
-            d.displayedGeometrie = BildGeometrie.aus(gezeigt: pb)
+            d.displayedGeometry = FrameGeometry.off(wasShown: pb)
         }
-        d.leser = demuxer == nil ? nil : leserName
+        d.reader = demuxer == nil ? nil : readerName
         if let f = videoFormat {
-            d.pixelAspect = f.pixelAspect.map { "\($0.h):\($0.v)" + (seitenverhaeltnisVomServer ? " (Server)" : "") }
+            d.pixelAspect = f.pixelAspect.map { "\($0.h):\($0.v)" + (aspectRatioFromServer ? " (Server)" : "") }
             if d.displayedAspect == nil { d.displayedAspect = f.displayAspectText }
             d.videoFormat = "\(DecoderProbe.fourCC(f.codecType)) \(f.dimensions.width)x\(f.dimensions.height) HDR=\(f.isHDR)"
             if let dv = f.dolbyVision {
                 d.videoFormat! += " \(dv.description)"
-                if let s = f.sampleRewriter?.statistik {
-                    d.videoFormat! += " (RPU \(s.rpuUmgesetzt) umgesetzt, \(s.rpuVerworfen) verworfen, EL \(s.erweiterungVerworfen) verworfen)"
+                if let s = f.sampleRewriter?.statsSnapshot {
+                    d.videoFormat! += " (RPU \(s.rpuConverted) converted, \(s.rpuDropped) discarded, EL \(s.extensionDiscarded) discarded)"
                 }
             }
         }
@@ -2661,34 +2674,34 @@ public final class PlaybackEngine {
         if demuxer != nil {
             d.audioChoice = audioChoice
             d.audioNotPlayable = tracks.filter { $0.kind == "audio" && !$0.isPlayable }
-                .map { "#\($0.number) \($0.codec) \($0.language): \($0.note ?? "nicht spielbar")" }
+                .map { "#\($0.number) \($0.codec) \($0.language): \($0.note ?? "not playable")" }
         }
         if let io = await demuxer?.ioStatistics { d.ioReads = io.reads; d.ioBytes = io.bytes }
         d.io = IOMeter.shared.snapshot
         d.ahead = lastAhead
-        var ab = AudioBufferStatus(autoFlushes: tonLeerungen, bufferingStops: stalls, pufferung: pufferung.beschreibung)
+        var fromPoint = AudioBufferStatus(autoFlushes: audioFlushes, bufferingStops: stalls, bufferingProfile: bufferingProfile.description)
         if let f = feeder, f.hasAudio {
-            let s = f.snapshot, jetzt = taktZeit().seconds
+            let s = f.snapshot, now = clockTime().seconds
             if s.audioEnqueued + s.audioQueued > 0 {
-                ab.seconds = max(0, s.lastAudioEnd.seconds - jetzt)
-                ab.rendererSeconds = max(0, s.audioRendererEnd.seconds - jetzt)
+                fromPoint.seconds = max(0, s.lastAudioEnd.seconds - now)
+                fromPoint.rendererSeconds = max(0, s.audioRendererEnd.seconds - now)
             }
-            ab.late = tonFrueher.spaet + s.audioLate; ab.underruns = tonFrueher.unterlaeufe + s.audioUnderruns
-            ab.lateMaxMs = s.audioLateMaxMs
-            ab.retimed = s.audioRetimed; ab.retimeMaxMs = s.audioRetimeMaxMs; ab.discontinuities = s.audioDiscontinuities
+            fromPoint.late = audioBefore.late + s.audioLate; fromPoint.underruns = audioBefore.underrunCount + s.audioUnderruns
+            fromPoint.lateMaxMs = s.audioLateMaxMs
+            fromPoint.retimed = s.audioRetimed; fromPoint.retimeMaxMs = s.audioRetimeMaxMs; fromPoint.discontinuities = s.audioDiscontinuities
         }
-        d.audioBuffer = ab
-        d.tonRegelung = tonRegelung.stand
+        d.audioBuffer = fromPoint
+        d.audioRegulation = audioRegulation.snapshot
         d.buffering = isBuffering
         d.stalls = stalls
         d.restarts = restarts
-        d.haenger = haenger
-        d.winkel = winkel
-        d.winkelAnzahl = winkelAnzahl
-        d.winkelFehler = winkelFehler
+        d.stallCount = stallCount
+        d.angle = angle
+        d.angleCount = angleCount
+        d.angleError = angleError
         #if os(macOS)
-        d.tonGeraet = tonGeraet
-        d.tonGeraetWechsel = tonGeraetWechsel
+        d.audioDevice = audioDevice
+        d.audioDeviceChanges = audioDeviceChanges
         #endif
         d.restartReasons = restartReasons
         d.playbackRate = playbackRate
@@ -2697,36 +2710,36 @@ public final class PlaybackEngine {
         d.subtitleOffset = subtitleOffset
         d.subtitleTrack = selectedSubtitleTrack
         d.subtitleText = subtitleText
-        d.glaettung = automatik != nil ? "automatisch" : glaettung.rawValue
-        d.glaettungWahl = glaettungEntscheidung
-        d.glaettungRuht = glaettungRuht
-        d.glaettungVergleichAus = wandler == nil ? nil : glaettungVergleichAus
-        d.glaettungProtokoll = glaettungProtokoll.isEmpty ? nil : glaettungProtokoll
-        d.glaettungAktiv = glaettungAktiv.rawValue
-        d.glaettungProblem = glaettungProblem
-        d.wandler = wandler?.statistik
-        startMesser.aktualisieren(erstesSichtbar: feeder?.snapshot.erstesSichtbar, anlauf: d.wandler?.anlauf)
-        d.wiedergabestart = startMesser.alle
-        d.vorgewaermt = vorwaermProtokoll.isEmpty ? nil : vorwaermProtokoll
-        d.wandlerZuletzt = wandler == nil ? wandlerZuletzt : nil
-        d.glaettungNetz = (glaettungEntscheidung?.modus ?? glaettung) != .aus && (wandler != nil || glaettungGesperrt) ? netz.stand : nil
-        d.telecine = telecineWeg?.statistik
-        d.zeilensprung = zeilensprungWeg?.statistik
+        d.smoothing = autoSmoothing != nil ? "automatic" : smoothing.rawValue
+        d.smoothingChoice = smoothingDecision
+        d.smoothingIdle = smoothingIdle
+        d.smoothingComparisonOff = converter == nil ? nil : smoothingComparisonOff
+        d.smoothingLog = smoothingLog.isEmpty ? nil : smoothingLog
+        d.activeSmoothing = activeSmoothing.rawValue
+        d.smoothingProblem = smoothingProblem
+        d.converter = converter?.statsSnapshot
+        startMeter.update(firstVisible: feeder?.snapshot.firstVisible, warmup: d.converter?.warmup)
+        d.playbackStarts = startMeter.all
+        d.prewarmed = prewarmLog.isEmpty ? nil : prewarmLog
+        d.lastConverter = converter == nil ? lastConverter : nil
+        d.smoothingSafetyNet = (smoothingDecision?.mode ?? smoothing) != .off && (converter != nil || isSmoothingLocked) ? network.snapshot : nil
+        d.telecine = telecinePath?.statsSnapshot
+        d.interlaced = deinterlacerPath?.statsSnapshot
         d.subtitles = subtitles.statistics
-        if let n = selectedSubtitleTrack, let t = tracks.first(where: { $0.number == n }), t.detail.hasPrefix("Bild") {
-            d.subtitleSource = t.isServerImages ? "Server-Bilder" + (subtitleForcedOnly ? " (nur erzwungene)" : "") : "eigener Dekoder"
+        if let n = selectedSubtitleTrack, let t = tracks.first(where: { $0.number == n }), t.detail.hasPrefix("Image") {
+            d.subtitleSource = t.isServerImages ? "Server images" + (subtitleForcedOnly ? " (forced only)" : "") : "own decoder"
         }
-        if let n = selectedSubtitleTrack, let s = serverSubtitles[n] { d.serverSubtitles = s.statistik }
+        if let n = selectedSubtitleTrack, let s = serverSubtitles[n] { d.serverSubtitles = s.statsSnapshot }
         if let n = selectedSubtitleTrack, let s = serverTexts[n] {
-            d.subtitleSource = "Datei vom Server"
-            d.serverSubtitleFile = s.statistik
+            d.subtitleSource = "File from server"
+            d.serverSubtitleFile = s.statsSnapshot
         }
         if let u = subtitleImage {
             d.subtitleImage = "\(Int(u.frame.minX)),\(Int(u.frame.minY)) \(Int(u.frame.width))×\(Int(u.frame.height)) / \(Int(u.canvas.width))×\(Int(u.canvas.height))"
         }
         if let n = selectedSubtitleTrack, let set = subtitles.pgsDisplaySet(at: Nanoseconds.from(seconds: d.time - subtitleOffset), track: n) {
-            d.pgs = String(format: "%.3f ", set.time.seconds) + "\(set.videoWidth)×\(set.videoHeight) \(set.bitmaps.count) Bilder "
-                + set.bitmaps.map { "[\($0.x),\($0.y) \($0.width)×\($0.height)\($0.isForced ? " erzwungen" : "")]" }.joined(separator: " ")
+            d.pgs = String(format: "%.3f ", set.time.seconds) + "\(set.videoWidth)×\(set.videoHeight) \(set.bitmaps.count) images "
+                + set.bitmaps.map { "[\($0.x),\($0.y) \($0.width)×\($0.height)\($0.isForced ? " forced" : "")]" }.joined(separator: " ")
         }
         return d
     }
@@ -2741,51 +2754,51 @@ public final class PlaybackEngine {
     }
 }
 
-/// Fuer die Takt-Queue: AVFoundation-Objekte, deren Methoden dort laufen (der Synchronizer und die Renderer sind fuer
-/// Aufrufe von beliebigen Threads gedacht, aber nicht als `Sendable` markiert)
-struct Unverschickbar<T>: @unchecked Sendable {
-    let wert: T
-    init(_ w: T) { wert = w }
+/// For the clock queue: AVFoundation objects whose methods run there (the synchronizer and the renderers are meant
+/// for calls from any thread, but are not marked `Sendable`)
+struct NonSendableBox<T>: @unchecked Sendable {
+    let value: T
+    init(_ w: T) { value = w }
 }
 
-/// Ein gezeigtes Videobild zum Weiterreichen an eine andere Warteschlange. Der Renderer gibt den Puffer nur zum Lesen
-/// heraus; niemand schreibt mehr hinein.
-public struct GezeigterBildpuffer: @unchecked Sendable {
-    public let puffer: CVPixelBuffer
-    public let geometrie: BildGeometrie
+/// A displayed video frame for passing on to another queue. The renderer hands out the buffer read-only;
+/// nobody writes into it anymore.
+public struct DisplayedFrameBuffer: @unchecked Sendable {
+    public let buffer: CVPixelBuffer
+    public let geometry: FrameGeometry
 }
 
-// MARK: - HLS (Auftrag Engine 52, Teil 2)
+// MARK: - HLS (task Engine 52, part 2)
 
 extension PlaybackEngine {
-    /// UHD-Abbild ueber AVPlayer/HLS vom Server. Die eigene Engine ruht; Kapitel, Dauer und Videoformat (fuer den
-    /// Anzeigemodus und HDR) liest sie nebenher aus dem Abbild. Scheitert HLS beim Start oder mittendrin, spielt die
-    /// eigene Engine das Abbild an derselben Stelle weiter (`hlsRueckfallen`).
-    func openHLS(_ z: HLSWeg.Ziel, ab: Double?) {
-        winkelOeffnen = nil
-        startposition = nil
-        messungStarten()
+    /// UHD disc image via AVPlayer/HLS from the server. The own engine idles; it reads chapters, duration and video
+    /// format (for the display mode and HDR) from the disc image on the side. If HLS fails at start or midway, the
+    /// own engine continues playing the disc image at the same position (`performHLSFallback`).
+    func openHLS(_ z: HLSPath.Target, fromPoint: Double?) {
+        openAngle = nil
+        startPosition = nil
+        startMeasurement()
         enqueue { [self] in
-            hlsBeenden()
+            hlsStop()
             await stopFeeder()
-            messungMelden(wandler)
-            weiche?.abbrechen(); weiche = nil
-            wandler?.invalidate(); wandler = nil
-            vorbereitetVerwerfen()
-            telecineWeg?.invalidate(); telecineWeg = nil
-            zeilensprungWeg?.invalidate(); zeilensprungWeg = nil
-            glaettungAktiv = .aus
-            glaettungEntscheidung = nil
-            zielratePlan = nil
-            zielrateAktualisieren()
-            setzeTakt(0, time: .zero, "hls")
-            leeren(bildEntfernen: true)
-            zuletztGeoeffnet = nil
+            reportMeasurement(converter)
+            switcher?.cancel(); switcher = nil
+            converter?.invalidate(); converter = nil
+            discardPrepared()
+            telecinePath?.invalidate(); telecinePath = nil
+            deinterlacerPath?.invalidate(); deinterlacerPath = nil
+            activeSmoothing = .off
+            smoothingDecision = nil
+            targetRatePlan = nil
+            updateTargetRate()
+            setClock(0, time: .zero, "hls")
+            empty(removeFrame: true)
+            lastOpened = nil
             demuxer = nil
             subtitles.reset()
-            for s in serverSubtitles.values { s.beenden() }
+            for s in serverSubtitles.values { s.stop() }
             serverSubtitles = [:]
-            for s in serverTexts.values { s.beenden() }
+            for s in serverTexts.values { s.stop() }
             serverTexts = [:]
             subtitleForcedOnly = false
             subtitleText = nil
@@ -2795,14 +2808,14 @@ extension PlaybackEngine {
             chapters = []
             videoFormat = nil
             videoTrack = nil
-            winkelAnzahl = 1; winkel = 1
+            angleCount = 1; angle = 1
             duration = 0
-            currentTime = ab ?? 0
+            currentTime = fromPoint ?? 0
             stalls = 0
-            stockerBeginn = nil; stockerLetzterMs = nil; stockerMsSumme = 0
+            hitchStart = nil; lastHitchMs = nil; hitchMsSum = 0
             audioOffset = 0
             subtitleOffset = Self.normalizedOffset(z.subtitleOffset)
-            hlsRueckfall = nil
+            hlsFallback = nil
             title = z.hls.absoluteString
             state = .loading
             #if os(iOS) || os(tvOS)
@@ -2811,57 +2824,57 @@ extension PlaybackEngine {
             try? AVAudioSession.sharedInstance().setActive(true)
             #endif
             do {
-                let v = try HLSVermittler(ziel: z.hls, kopf: z.kopf, sitzung: z.sitzung)
-                try await v.starten()
-                let h = HLSWeg(z, vermittler: v)
+                let v = try HLSProxy(target: z.hls, header: z.header, session: z.session)
+                try await v.start()
+                let h = HLSPath(z, proxy: v)
                 hls = h
-                hlsSpieler = h.spieler
-                h.spieler.volume = volume
+                hlsPlayer = h.attachPlayer
+                h.attachPlayer.volume = volume
                 Task { [weak self] in await self?.hlsInfo(h) }
-                try await h.bereit()
+                try await h.ready()
                 guard hls === h, !Task.isCancelled else { return }
-                if let ab, ab > 0 {
-                    _ = await h.spieler.seek(to: CMTime(seconds: ab, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
+                if let fromPoint, fromPoint > 0 {
+                    _ = await h.attachPlayer.seek(to: CMTime(seconds: fromPoint, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
                 }
-                await h.untertitelAus()
-                tracks = await h.tonSpuren() + tracks
-                selectedAudioTrack = h.gewaehlterTon() ?? tracks.first { $0.kind == "audio" }?.number
-                audioChoice = "HLS (Auswahl des Servers)"
+                await h.disableSubtitles()
+                tracks = await h.audioTracks() + tracks
+                selectedAudioTrack = h.selectedAudio() ?? tracks.first { $0.kind == "audio" }?.number
+                audioChoice = "HLS (server's choice)"
                 let d = h.item.duration.seconds
                 if duration == 0, d.isFinite, d > 0 { duration = d }
-                hlsBeobachten(h)
+                hlsObserve(h)
                 wantsPlay = false
                 state = .ready
-                startMesser.bereit()
-                print("[Engine] HLS bereit: \(h.beschreibung)")
+                startMeter.ready()
+                print("[Engine] HLS ready: \(h.description)")
             } catch {
                 if Task.isCancelled { return }
-                hlsRueckfallen("\(error)", ab: ab)
+                performHLSFallback("\(error)", fromPoint: fromPoint)
             }
         }
     }
 
-    /// Kapitel, Dauer und Videoformat aus dem Abbild (eigener Demuxer, nur Kopf, Playlist und Probe)
-    private func hlsInfo(_ h: HLSWeg) async {
-        let z = h.ziel
-        guard let d = try? await MediaOpener.open(url: z.rueckfall, headers: z.kopf, session: z.sitzung, playlist: z.playlist),
+    /// Chapters, duration and video format from the disc image (own demuxer, only header, playlist and probe)
+    private func hlsInfo(_ h: HLSPath) async {
+        let z = h.target
+        guard let d = try? await MediaOpener.open(url: z.fallback, headers: z.header, session: z.session, playlist: z.playlist),
               hls === h else { return }
         h.info = d
         chapters = await d.chapters
         if let s = await d.info.duration?.seconds, s > 0 { duration = s }
         if let video = await d.tracks.first(where: { $0.kind == .video && $0.isEnabled }), var f = try? VideoFormatFactory.make(for: video) {
-            if let a = z.anzeige, let g = f.mitAnzeige(breite: a.breite, hoehe: a.hoehe) { f = g }
+            if let a = z.display, let g = f.withDisplaySize(width: a.width, height: a.height) { f = g }
             videoFormat = f
             videoTrack = video.number
         }
     }
 
-    private func hlsBeobachten(_ h: HLSWeg) {
-        h.zeitBeobachter = h.spieler.addPeriodicTimeObserver(forInterval: CMTime(value: 1, timescale: 10), queue: .main) { [weak self] t in
-            MainActor.assumeIsolated { self?.hlsTakt(t) }
+    private func hlsObserve(_ h: HLSPath) {
+        h.periodicObserver = h.attachPlayer.addPeriodicTimeObserver(forInterval: CMTime(value: 1, timescale: 10), queue: .main) { [weak self] t in
+            MainActor.assumeIsolated { self?.hlsTick(t) }
         }
         let nc = NotificationCenter.default
-        h.endeBeobachter = [
+        h.endObservers = [
             nc.addObserver(forName: AVPlayerItem.didPlayToEndTimeNotification, object: h.item, queue: .main) { [weak self] _ in
                 MainActor.assumeIsolated {
                     guard let self, self.hls === h else { return }
@@ -2871,37 +2884,37 @@ extension PlaybackEngine {
                 }
             },
             nc.addObserver(forName: AVPlayerItem.failedToPlayToEndTimeNotification, object: h.item, queue: .main) { [weak self] n in
-                let f = (n.userInfo?[AVPlayerItemFailedToPlayToEndTimeErrorKey] as? Error).map { "\($0)" } ?? "unbekannt"
+                let f = (n.userInfo?[AVPlayerItemFailedToPlayToEndTimeErrorKey] as? Error).map { "\($0)" } ?? "unknown"
                 MainActor.assumeIsolated {
                     guard let self, self.hls === h else { return }
-                    self.hlsRueckfallen("HLS brach ab: \(f)", ab: self.currentTime)
+                    self.performHLSFallback("HLS aborted: \(f)", fromPoint: self.currentTime)
                 }
             },
         ]
     }
 
-    private func hlsTakt(_ t: CMTime) {
+    private func hlsTick(_ t: CMTime) {
         guard let h = hls else { return }
         if h.item.status == .failed {
-            hlsRueckfallen("HLS: \(h.item.error.map { "\($0)" } ?? "Item gescheitert")", ab: currentTime)
+            performHLSFallback("HLS: \(h.item.error.map { "\($0)" } ?? "item failed")", fromPoint: currentTime)
             return
         }
         if !isSeeking, t.isValid, t.seconds.isFinite { currentTime = t.seconds }
         updateSubtitle(t)
-        // Stocker: das System wartet auf Daten, obwohl gespielt werden soll
-        let wartet = state == .playing && h.spieler.timeControlStatus == .waitingToPlayAtSpecifiedRate
-            && h.spieler.reasonForWaitingToPlay == .toMinimizeStalls
-        if wartet != isBuffering {
-            isBuffering = wartet
-            if wartet { stalls += 1 }
+        // Hitch: the system is waiting for data although it should be playing
+        let waiting = state == .playing && h.attachPlayer.timeControlStatus == .waitingToPlayAtSpecifiedRate
+            && h.attachPlayer.reasonForWaitingToPlay == .toMinimizeStalls
+        if waiting != isBuffering {
+            isBuffering = waiting
+            if waiting { stalls += 1 }
         }
     }
 
-    func hlsSpielen() {
+    func hlsPlay() {
         guard let h = hls else { return }
         wantsPlay = true
-        if state == .ended { hlsSpulen(0) }
-        h.spieler.rate = playbackRate
+        if state == .ended { hlsSeek(0) }
+        h.attachPlayer.rate = playbackRate
         state = .playing
     }
 
@@ -2909,45 +2922,45 @@ extension PlaybackEngine {
         guard let h = hls else { return }
         wantsPlay = false
         isBuffering = false
-        h.spieler.pause()
+        h.attachPlayer.pause()
         if state == .playing { state = .paused }
     }
 
-    func hlsSpulen(_ sekunden: Double) {
+    func hlsSeek(_ seconds: Double) {
         guard let h = hls else { return }
-        let ziel = max(0, duration > 0 ? min(sekunden, duration) : sekunden)
-        currentTime = ziel
+        let target = max(0, duration > 0 ? min(seconds, duration) : seconds)
+        currentTime = target
         if state == .ended { state = .paused }
         isSeeking = true
-        h.spieler.seek(to: CMTime(seconds: ziel, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero) { [weak self] _ in
+        h.attachPlayer.seek(to: CMTime(seconds: target, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero) { [weak self] _ in
             Task { @MainActor in
                 guard let self, self.hls === h else { return }
                 self.isSeeking = false
-                self.updateSubtitle(h.spieler.currentTime())
+                self.updateSubtitle(h.attachPlayer.currentTime())
             }
         }
     }
 
-    func hlsBeenden() {
+    func hlsStop() {
         guard let h = hls else { return }
-        h.beenden()
+        h.stop()
         hls = nil
-        hlsSpieler = nil
+        hlsPlayer = nil
         isBuffering = false
         isSeeking = false
     }
 
-    /// HLS gescheitert: dasselbe Abbild mit der eigenen Engine, an derselben Stelle
-    private func hlsRueckfallen(_ grund: String, ab: Double?) {
-        guard let z = hls?.ziel else { return }
-        print("[Engine] HLS-Rueckfall auf die eigene Engine: \(grund)")
-        WiedergabeMesswerte.log.notice("hls_rueckfall grund=\(grund, privacy: .public)")
-        let spielen = wantsPlay
-        hlsBeenden()
-        hlsRueckfall = grund
-        open(url: z.rueckfall, headers: z.kopf, session: z.sitzung, playlist: z.playlist, audioOffset: z.audioOffset,
-             subtitleOffset: z.subtitleOffset, anzeige: z.anzeige, ab: ab, begleitton: z.begleitton)
-        if spielen {
+    /// HLS failed: the same disc image with the own engine, at the same position
+    private func performHLSFallback(_ reason: String, fromPoint: Double?) {
+        guard let z = hls?.target else { return }
+        print("[Engine] HLS fallback to the own engine: \(reason)")
+        PlaybackMetrics.log.notice("hls_rueckfall grund=\(reason, privacy: .public)")
+        let onPlay = wantsPlay
+        hlsStop()
+        hlsFallback = reason
+        open(url: z.fallback, headers: z.header, session: z.session, playlist: z.playlist, audioOffset: z.audioOffset,
+             subtitleOffset: z.subtitleOffset, display: z.display, fromPoint: fromPoint, companionAudio: z.companionAudio)
+        if onPlay {
             enqueue { [self] in if state == .ready || state == .paused { play() } }
         }
     }

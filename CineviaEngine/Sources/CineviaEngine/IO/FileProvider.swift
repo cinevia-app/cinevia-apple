@@ -1,13 +1,13 @@
 import Foundation
 
-/// Zugriff auf eine Verzeichnisstruktur (BDMV), lokal oder per HTTP.
-/// Pfade sind relativ zur Wurzel und benutzen "/" ("BDMV/PLAYLIST/00800.mpls").
+/// Access to a directory structure (BDMV), local or via HTTP.
+/// Paths are relative to the root and use "/" ("BDMV/PLAYLIST/00800.mpls").
 public protocol FileProvider: Sendable {
     func source(_ path: String) throws -> any ByteSource
-    /// Dateinamen in einem Ordner
+    /// File names in a folder
     func list(_ directory: String) async throws -> [String]
-    /// Ganze (kleine) Datei; nil, wenn es sie nicht gibt. Andere Fehler (Netz, Rechte) werden geworfen.
-    /// Bei HTTP ein einziger GET ohne Range: jede Rundreise zaehlt, wenn der Server weit weg ist.
+    /// Whole (small) file; nil if it does not exist. Other errors (network, permissions) are thrown.
+    /// For HTTP a single GET without Range: every round trip counts when the server is far away.
     func contents(of path: String) async throws -> Data?
     var description: String { get }
 }
@@ -17,14 +17,14 @@ public enum FileProviderError: Error, CustomStringConvertible, Sendable {
     case tooLarge(String, Int)
     public var description: String {
         switch self {
-        case let .notFound(p): "Datei fehlt: \(p)"
-        case let .tooLarge(p, n): "Datei zu gross fuer vollstaendiges Lesen: \(p) (\(n) Byte)"
+        case let .notFound(p): "File missing: \(p)"
+        case let .tooLarge(p, n): "File too large for reading completely: \(p) (\(n) bytes)"
         }
     }
 }
 
 public extension FileProvider {
-    /// Obergrenze fuer contents(of:): MPLS/CLPI/index.bdmv sind klein, eine CLPI selten ueber 1 MB.
+    /// Upper limit for contents(of:): MPLS/CLPI/index.bdmv are small, a CLPI rarely over 1 MB.
     static var contentsLimit: Int { 32 << 20 }
 
     func readAll(_ path: String) async throws -> Data {
@@ -55,8 +55,8 @@ public struct LocalFileProvider: FileProvider {
     }
 }
 
-/// HTTP-Variante. Ordnerliste: GET auf "<ordner>/" liefert ein JSON-Array der Namen
-/// (Vereinbarung mit werkzeuge/range-server.py; das Server-Protokoll in `filmhort` folgt spaeter).
+/// HTTP variant. Folder listing: GET on "<folder>/" returns a JSON array of the names
+/// (agreement with scripts/range-server.py; the server protocol follows later).
 public struct HTTPFileProvider: FileProvider {
     public let root: URL
     public let headers: [String: String]
@@ -97,12 +97,12 @@ public struct HTTPFileProvider: FileProvider {
     }
 }
 
-/// Dateien eines Abbilds ueber den Server: `GET /dateien/{id}/inhalt/{innerer_pfad}` (Erweiterung `abbild_inhalt`),
-/// der innere Pfad als ein URL-kodiertes Segment ("BDMV%2FSTREAM%2F00800.m2ts"). `root` endet auf ".../inhalt/".
-/// Ordnerliste: Pfad mit "/" am Ende liefert `AbbildOrdner` `{"pfad", "eintraege": [{"name", "verzeichnis", "groesse"}]}`
-/// (docs/server.md, Abschnitt Abbild-Inhalt); ein blosses JSON-Array der Namen (aeltere Vereinbarung wie bei
-/// `HTTPFileProvider`) wird weiter verstanden. Der Server nennt den Weg in `/server` als Erweiterung `abbild_inhalt`.
-public struct InhaltFileProvider: FileProvider {
+/// Files of an image via the server: `GET /files/{id}/content/{inner_path}` (extension `disc_image_content`),
+/// the inner path as one URL-encoded segment ("BDMV%2FSTREAM%2F00800.m2ts"). `root` ends in ".../inhalt/".
+/// Folder listing: a path with "/" at the end returns `DiscImageFolder` `{"path", "items": [{"name", "directory", "size"}]}`
+/// (server protocol, disc image content); a bare JSON array of the names (older agreement as with
+/// `HTTPFileProvider`) is still understood. The server names the route in `/server` as extension `disc_image_content`.
+public struct ContentFileProvider: FileProvider {
     public let root: URL
     public let headers: [String: String]
     public let session: URLSession
@@ -126,20 +126,20 @@ public struct InhaltFileProvider: FileProvider {
     public func list(_ directory: String) async throws -> [String] {
         var request = URLRequest(url: url(directory.hasSuffix("/") ? directory : directory + "/"))
         for (k, v) in headers { request.setValue(v, forHTTPHeaderField: k) }
-        let data = try await holen(request)
-        return try Self.namen(data)
+        let data = try await fetch(request)
+        return try Self.names(data)
     }
 
-    /// Eine Antwort mit 200; `503 datei_in_bewegung` wartet die Zeit des Servers ab (DateiBewegung), jeder andere Status
-    /// wird `ByteSourceError.http`
-    private func holen(_ request: URLRequest) async throws -> Data {
+    /// A response with 200; `503 file_moving` waits out the server's time (`FileMotion`), any other status
+    /// becomes `ByteSourceError.http`
+    private func fetch(_ request: URLRequest) async throws -> Data {
         let url = request.url!, session = session
-        return try await DateiBewegung.geteilt.warte(weg: DateiBewegung.weg(url), datei: DateiBewegung.dateiID(url), aufgegeben: { _ in
-            ByteSourceError.http(status: 503, url: url, code: DateiInBewegung.code)
+        return try await FileMotion.shared.waitFor(method: FileMotion.method(url), file: FileMotion.fileID(url), givenUp: { _ in
+            ByteSourceError.http(status: 503, url: url, code: FileInMotion.code)
         }) {
             let (data, response) = try await session.data(for: request)
             guard let http = response as? HTTPURLResponse else { throw ByteSourceError.invalidResponse(url) }
-            if let b = DateiInBewegung.aus(status: http.statusCode, kopf: http.allHeaderFields, daten: data) { throw b }
+            if let b = FileInMotion.off(status: http.statusCode, header: http.allHeaderFields, data: data) { throw b }
             guard http.statusCode == 200 else {
                 throw ByteSourceError.http(status: http.statusCode, url: url, code: HTTPByteSource.problemCode(data))
             }
@@ -147,14 +147,14 @@ public struct InhaltFileProvider: FileProvider {
         }
     }
 
-    /// Antwort von GET .../inhalt/<ordner>/ (Ordner mit "/" am Ende, wie `LocalFileProvider` sie nicht nennt: ohne)
-    struct AbbildOrdner: Decodable {
-        struct Eintrag: Decodable { var name: String; var verzeichnis: Bool? }
-        var eintraege: [Eintrag]
+    /// Response of GET .../content/<folder>/ (folder with "/" at the end, as `LocalFileProvider` does not name them: without)
+    struct DiscImageFolder: Decodable {
+        struct Entry: Decodable { var name: String; var directory: Bool? }
+        var items: [Entry]
     }
 
-    static func namen(_ data: Data) throws -> [String] {
-        if let o = try? JSONDecoder().decode(AbbildOrdner.self, from: data) { return o.eintraege.map(\.name).sorted() }
+    static func names(_ data: Data) throws -> [String] {
+        if let o = try? JSONDecoder().decode(DiscImageFolder.self, from: data) { return o.items.map(\.name).sorted() }
         return try JSONDecoder().decode([String].self, from: data).sorted()
     }
 
@@ -163,7 +163,7 @@ public struct InhaltFileProvider: FileProvider {
         for (k, v) in headers { request.setValue(v, forHTTPHeaderField: k) }
         let data: Data
         do {
-            data = try await holen(request)
+            data = try await fetch(request)
         } catch let ByteSourceError.http(status, _, _) where status == 404 || status == 410 {
             return nil
         }

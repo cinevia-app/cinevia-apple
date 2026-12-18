@@ -1,0 +1,11 @@
+// Signing and bundle ID for all targets (included via configFiles in project.yml).
+// Do not edit here: put your own values into Local.xcconfig in the repository root
+// (template: Local.xcconfig.example, ignored by git).
+
+// Empty = no team (build without signing, e.g. CI with CODE_SIGNING_ALLOWED=NO).
+DEVELOPMENT_TEAM =
+
+// Bundle ID of the app in the App Store. Set your own to build it yourself (bundle IDs are unique per team).
+CINEVIA_BUNDLE_ID = software.juergenkoller.cinevia
+
+#include? "../Local.xcconfig"

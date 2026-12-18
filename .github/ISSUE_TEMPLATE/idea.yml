@@ -1,0 +1,23 @@
+name: Idea
+description: Suggest an improvement or a new feature.
+labels: ["idea"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Which problem would it solve?
+      description: Describe the situation, not only the solution.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposal
+  - type: dropdown
+    id: contribute
+    attributes:
+      label: Would you work on it?
+      options:
+        - "No, just an idea"
+        - "Yes, with guidance"
+        - "Yes"

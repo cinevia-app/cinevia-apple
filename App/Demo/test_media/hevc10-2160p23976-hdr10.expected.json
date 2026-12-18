@@ -1,0 +1,139 @@
+{
+ "name": "hevc10-2160p23976-hdr10",
+ "file": "hevc10-2160p23976-hdr10.mkv",
+ "container": "mkv",
+ "duration": 10.01,
+ "video": {
+  "codec": "hevc",
+  "width": 3840,
+  "height": 2160,
+  "frame_rate": "24000/1001",
+  "frame_rate_value": 23.976,
+  "frames": 240,
+  "scan": "progressive",
+  "hdr": "hdr10",
+  "color_space": "bt2020",
+  "transfer": "smpte2084",
+  "bit_depth": 10,
+  "counter": {
+   "height": 160,
+   "cell": 48,
+   "bit_x": 16,
+   "bit_y": 16,
+   "marker": [
+    "white",
+    "black"
+   ],
+   "bits": 24,
+   "order": "msb_first",
+   "flash": [
+    1312,
+    16,
+    48,
+    48
+   ],
+   "white": 235,
+   "black": 16,
+   "counts": "frames",
+   "timecode_rate": 24
+  },
+  "mastering": "G(13250,34500)B(7500,3000)R(34000,16000)WP(15635,16450)L(10000000,1)",
+  "max_cll": 1000,
+  "max_fall": 400
+ },
+ "audio": [
+  {
+   "track": 1,
+   "codec": "eac3",
+   "file_language": "ger",
+   "language": "ger",
+   "channels": 6,
+   "sample_rate": 48000,
+   "frequencies": [
+    440,
+    450,
+    460,
+    470,
+    480,
+    490
+   ]
+  },
+  {
+   "track": 2,
+   "codec": "ac3",
+   "file_language": "eng",
+   "language": "eng",
+   "channels": 2,
+   "sample_rate": 48000,
+   "frequencies": [
+    660,
+    670
+   ]
+  }
+ ],
+ "subtitles": [
+  {
+   "codec": "srt",
+   "file_language": "ger",
+   "language": "ger",
+   "forced": false,
+   "entries": [
+    {
+     "start": 1.0,
+     "end": 2.5,
+     "text": "U01 00:00:01.000"
+    },
+    {
+     "start": 4.0,
+     "end": 5.5,
+     "text": "U02 00:00:04.000"
+    },
+    {
+     "start": 7.0,
+     "end": 8.5,
+     "text": "U03 00:00:07.000"
+    }
+   ]
+  },
+  {
+   "codec": "srt",
+   "file_language": "ger",
+   "language": "ger",
+   "forced": true,
+   "entries": [
+    {
+     "start": 5.0,
+     "end": 6.0,
+     "text": "F01 00:00:05.000"
+    }
+   ]
+  }
+ ],
+ "chapters": [
+  {
+   "number": 1,
+   "start": 0.0,
+   "title": "Chapter 1"
+  },
+  {
+   "number": 2,
+   "start": 2.5,
+   "title": "Chapter 2"
+  },
+  {
+   "number": 3,
+   "start": 5.0,
+   "title": "Chapter 3"
+  },
+  {
+   "number": 4,
+   "start": 7.5,
+   "title": "Chapter 4"
+  }
+ ],
+ "click": {
+  "frequency": 3000,
+  "duration": 0.01,
+  "times": "every full second"
+ }
+}

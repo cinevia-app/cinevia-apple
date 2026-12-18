@@ -1,14 +1,14 @@
 import Foundation
 
-/// H.264/HEVC im Annex-B-Format (Startcodes 00 00 01), wie in MPEG-TS.
-/// Umsetzung in das Format der Display-Layer: NAL-Einheiten mit 4-Byte-Laenge, Parametersaetze in avcC/hvcC.
+/// H.264/HEVC in Annex B format (start codes 00 00 01), as in MPEG-TS.
+/// Conversion to the display layer's format: NAL units with a 4-byte length, parameter sets in avcC/hvcC.
 public enum AnnexB {
-    /// NAL-Einheiten ohne Startcode (Bereiche im Puffer).
+    /// NAL units without start code (ranges in the buffer).
     public static func split(_ b: [UInt8]) -> [Range<Int>] {
         var starts: [(code: Int, payload: Int)] = []
         let n = b.count
-        // Nach dem 01 des Startcodes mit memchr suchen und die zwei (drei) Nullen davor pruefen: dasselbe Ergebnis wie
-        // Byte fuer Byte, aber ein Vielfaches schneller (Auftrag Engine 52: nach dem PES-Fix die teuerste Stelle beim Demuxen)
+        // Search for the 01 of the start code with memchr and check the two (three) zeros before it: the same result as
+        // byte by byte, but many times faster (task Engine 52: after the PES fix the most expensive spot in demuxing)
         b.withUnsafeBufferPointer { p in
             guard let base = p.baseAddress, n >= 3 else { return }
             var i = 2
@@ -33,7 +33,7 @@ public enum AnnexB {
         codec == .hevc ? (first >> 1) & 0x3F : first & 0x1F
     }
 
-    /// Zugriffseinheit (Annex B) -> NAL-Einheiten mit 4-Byte-Laenge. AUD und Fuelldaten fallen weg.
+    /// Access unit (Annex B) -> NAL units with a 4-byte length. AUD and filler data are dropped.
     public static func toLengthPrefixed(_ b: [UInt8], codec: DecoderConfiguration.Codec) -> (data: Data, isKeyframe: Bool) {
         var out = Data()
         out.reserveCapacity(b.count + 16)
@@ -55,7 +55,7 @@ public enum AnnexB {
         return (out, key)
     }
 
-    /// Parametersaetze (Typ, NAL mit Kopf) aus einer Zugriffseinheit.
+    /// Parameter sets (type, NAL with header) from an access unit.
     public static func parameterSets(_ b: [UInt8], codec: DecoderConfiguration.Codec) -> [(type: UInt8, data: Data)] {
         let wanted: Set<UInt8> = codec == .hevc ? [32, 33, 34, 39] : [7, 8]
         return split(b).compactMap { r in
@@ -65,7 +65,7 @@ public enum AnnexB {
     }
 }
 
-/// Kernangaben eines SPS (Abmessungen nach Beschnitt, Profil, Bittiefe).
+/// Key data of an SPS (dimensions after cropping, profile, bit depth).
 public struct SPSInfo: Sendable, Equatable {
     public var width: Int
     public var height: Int
@@ -77,9 +77,9 @@ public struct SPSInfo: Sendable, Equatable {
     /// HEVC: sps_max_sub_layers_minus1 + 1
     public var temporalLayers = 1
     public var temporalIdNested = true
-    /// HEVC: profile_tier_level (12 Byte: Profil, 4 Byte Kompatibilitaet, 6 Byte Constraints, Level)
+    /// HEVC: profile_tier_level (12 bytes: profile, 4 bytes compatibility, 6 bytes constraints, level)
     public var hevcPTL: [UInt8] = []
-    /// AVC: constraint_set-Flags
+    /// AVC: constraint_set flags
     public var avcConstraints: UInt8 = 0
 }
 
@@ -173,12 +173,12 @@ public enum SPSParser {
 }
 
 public enum DecoderConfigurationRecord {
-    /// hvcC (ISO/IEC 14496-15, 8.3.3.1) aus VPS, SPS, PPS (und Prefix-SEI), NAL-Laenge 4.
+    /// hvcC (ISO/IEC 14496-15, 8.3.3.1) from VPS, SPS, PPS (and prefix SEI), NAL length 4.
     public static func hvcC(parameterSets: [(type: UInt8, data: Data)]) -> Data? {
         guard let sps = parameterSets.first(where: { $0.type == 33 }), let info = SPSParser.hevc(sps.data),
               parameterSets.contains(where: { $0.type == 32 }), parameterSets.contains(where: { $0.type == 34 }) else { return nil }
         var d = Data([1])
-        d.append(contentsOf: info.hevcPTL)                      // Profil, Kompatibilitaet, Constraints, Level
+        d.append(contentsOf: info.hevcPTL)                      // profile, compatibility, constraints, level
         d.append(contentsOf: [0xF0, 0x00])                      // min_spatial_segmentation_idc
         d.append(0xFC)                                          // parallelismType
         d.append(0xFC | UInt8(info.chromaFormat & 3))
@@ -200,7 +200,7 @@ public enum DecoderConfigurationRecord {
         return d
     }
 
-    /// avcC (ISO/IEC 14496-15, 5.3.3.1) aus SPS und PPS, NAL-Laenge 4.
+    /// avcC (ISO/IEC 14496-15, 5.3.3.1) from SPS and PPS, NAL length 4.
     public static func avcC(parameterSets: [(type: UInt8, data: Data)]) -> Data? {
         let sps = uniqued(parameterSets.filter { $0.type == 7 }.map(\.data))
         let pps = uniqued(parameterSets.filter { $0.type == 8 }.map(\.data))

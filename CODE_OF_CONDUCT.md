@@ -31,8 +31,4 @@ This code applies in all project spaces (repositories, discussions, issues, pull
 and when someone represents the project elsewhere. It is inspired by the
 [Contributor Covenant](https://www.contributor-covenant.org/version/2/1/code_of_conduct/), version 2.1.
 
----
-
-**Kurz auf Deutsch:** Freundlich bleiben, gute Absicht unterstellen, Sachen kritisieren statt Menschen,
-keine Belästigung, keine fremden Filme oder Schlüssel teilen, keine Massen-Beiträge. Verstöße bitte
-vertraulich an support@juergenkoller.software melden.
+A German summary is in the organization-wide [code of conduct](https://github.com/cinevia-app/.github/blob/main/CODE_OF_CONDUCT.md).

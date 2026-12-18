@@ -1,6 +1,6 @@
 <div align="center">
 
-<a href="https://cinevia-app.github.io"><img src="docs/bilder/logo.png" width="112" height="112" alt="Cinevia app icon"></a>
+<a href="https://cinevia-app.github.io"><img src="docs/images/logo.png" width="112" height="112" alt="Cinevia app icon"></a>
 
 # Cinevia for Apple TV, iPhone, iPad and Mac
 
@@ -21,13 +21,13 @@ with its own playback engine. No account, no subscription, no tracking.
 [MCP](#help-from-your-assistant) ·
 [Server](https://github.com/cinevia-app/cinevia) ·
 [Support](https://juergenkoller.software/en/cinevia/support/) ·
-[Deutsch](#deutsch)
+[Deutsch](README.de.md)
 
-<!-- APP-STORE-BADGE: ab 24.12.2026 einkommentieren (offizielles Apple-Badge, Link auf die App)
-<a href="https://apps.apple.com/app/id6846833034"><img src="docs/bilder/app-store-badge-en.svg" height="54" alt="Download on the App Store"></a>
+<!-- APP-STORE-BADGE: uncomment from 24.12.2026 (official Apple badge, link to the app)
+<a href="https://apps.apple.com/app/id6846833034"><img src="docs/images/app-store-badge-en.svg" height="54" alt="Download on the App Store"></a>
 APP-STORE-BADGE -->
 
-<img src="docs/bilder/geraete.jpg" width="880" alt="Cinevia on Apple TV, Mac, iPad and iPhone (demo mode, invented titles)">
+<img src="docs/images/devices.jpg" width="880" alt="Cinevia on Apple TV, Mac, iPad and iPhone (demo mode, invented titles)">
 
 </div>
 
@@ -56,19 +56,19 @@ enough). Without a server, the app shows a demo with invented titles.
 
 | Apple TV | Mac |
 |:---:|:---:|
-| <img src="docs/bilder/tvos-film.jpg" width="420" alt="Film details on Apple TV: version, audio tracks, subtitles"> | <img src="docs/bilder/macos-bibliothek.jpg" width="420" alt="Library on the Mac"> |
+| <img src="docs/images/tvos-film.jpg" width="420" alt="Film details on Apple TV: version, audio tracks, subtitles"> | <img src="docs/images/macos-library.jpg" width="420" alt="Library on the Mac"> |
 
 | iPad | iPhone | iPhone |
 |:---:|:---:|:---:|
-| <img src="docs/bilder/ipad-bibliothek.jpg" width="270" alt="Library on iPad"> | <img src="docs/bilder/iphone-start.jpg" width="166" alt="Home screen on iPhone"> | <img src="docs/bilder/iphone-film.jpg" width="166" alt="Film details on iPhone"> |
+| <img src="docs/images/ipad-library.jpg" width="270" alt="Library on iPad"> | <img src="docs/images/iphone-start.jpg" width="166" alt="Home screen on iPhone"> | <img src="docs/images/iphone-film.jpg" width="166" alt="Film details on iPhone"> |
 
 All screenshots come from the app's demo mode: every title, poster and person is invented.
 
 ## App Store
 
-<!-- APP-STORE-LINK: https://apps.apple.com/app/id6846833034 (erst nach Freigabe eintragen) -->
-<!-- APP-STORE-BADGE: ab 24.12.2026 einkommentieren
-<a href="https://apps.apple.com/app/id6846833034"><img src="docs/bilder/app-store-badge-en.svg" height="54" alt="Download on the App Store"></a>
+<!-- APP-STORE-LINK: https://apps.apple.com/app/id6846833034 (add only after approval) -->
+<!-- APP-STORE-BADGE: uncomment from 24.12.2026
+<a href="https://apps.apple.com/app/id6846833034"><img src="docs/images/app-store-badge-en.svg" height="54" alt="Download on the App Store"></a>
 APP-STORE-BADGE -->
 **Cinevia in the App Store: 4.99 €, one purchase for Apple TV, iPhone, iPad and Mac.** No subscription,
 no in-app purchases.
@@ -93,7 +93,7 @@ open Cinevia.xcodeproj                        # scheme Cinevia-tvOS, Cinevia-iOS
   follow it automatically.
 - `project.yml` is the source of the Xcode project: after changing it run `xcodegen generate`
   ([XcodeGen](https://github.com/yonaskolb/XcodeGen), `brew install xcodegen`).
-- The server packages (`Abhaengigkeiten/…`) come as a Git submodule from the
+- The server packages (`Dependencies/cinevia`) come as a Git submodule from the
   [server repository](https://github.com/cinevia-app/cinevia); `git submodule update --init` if you cloned
   without `--recurse-submodules`.
 
@@ -109,14 +109,14 @@ xcodebuild -project Cinevia.xcodeproj -scheme Cinevia-macOS -destination 'generi
 
 Read [AGENTS.md](AGENTS.md) (for Claude Code, Codex, Copilot and others): building, testing, connecting the
 app's MCP endpoint, writing good bug reports. Bug reports are best with the output of the server's
-`bericht_erstellen` tool and the app's diagnosis from its settings.
+`create_report` tool and the app's diagnostics from its settings.
 
 ## Documentation
 
 | Topic | Where |
 |---|---|
-| Remote control via MCP and REST | [docs/mcp-app.md](docs/mcp-app.md) · [docs/steuerung.md](docs/steuerung.md) · [docs/steuerung-openapi.json](docs/steuerung-openapi.json) |
-| Accessibility | [docs/barrierefreiheit.md](docs/barrierefreiheit.md) |
+| Remote control via MCP and REST | [docs/mcp-app.md](docs/mcp-app.md) · [docs/control.md](docs/control.md) · [docs/control-openapi.json](docs/control-openapi.json) |
+| Accessibility | [docs/accessibility.md](docs/accessibility.md) |
 | Playback engine: design notes (HEVC, Dolby Vision, DTS, disc images …) | [docs/](docs/) (`spike-*.md`) |
 | For assistants | [AGENTS.md](AGENTS.md) |
 | Server, protocol, installation | [cinevia-app/cinevia](https://github.com/cinevia-app/cinevia) |
@@ -133,22 +133,6 @@ answer to "tested on a real device?" — the engine is sensitive to hardware.
 "Cinevia" or the app icon (Apache-2.0, section 6): you are welcome to fork and publish your own build under
 a different name and icon.
 
-Made by Jürgen Koller Software GmbH. Imprint: <https://juergenkoller.software>.
-Privacy: <https://cinevia-app.github.io/datenschutz/> · Support: <https://juergenkoller.software/en/cinevia/support/>
+Made by Juergen Koller Software GmbH. Imprint: <https://juergenkoller.software>.
+Privacy: <https://cinevia-app.github.io/en/privacy/> · Support: <https://juergenkoller.software/en/cinevia/support/>
 
----
-
-## Deutsch
-
-**Deine Filme in voller Qualität auf jedem Apple-Bildschirm: Apple TV (tvOS), iPhone (iOS), iPad (iPadOS)
-und Mac (macOS).** Die Cinevia-App spielt Filme, Blu-ray- und
-DVD-Sicherungen von deinem [Cinevia-Server](https://github.com/cinevia-app/cinevia) ab, mit eigener
-Wiedergabe-Engine: 4K HDR, Dolby Vision, alle Ton- und Untertitelspuren, Abbilder direkt. Kein Konto, kein
-Abo, keine Datenerhebung.
-
-- **App Store:** 4,99 € einmal für Apple TV, iPhone, iPad und Mac, ohne Abo und ohne In-App-Käufe.
-- **Selbst bauen:** Xcode, kostenloses Apple-Konto, `Local.xcconfig` mit eigener Team-ID und Bundle-ID
-  (siehe oben). Mit kostenlosem Konto läuft der Bau 7 Tage, dann neu bauen.
-- **Mitmachen:** [CONTRIBUTING.md](CONTRIBUTING.md); Assistenten lesen [AGENTS.md](AGENTS.md).
-- **Lizenz:** Apache-2.0. Name und Icon „Cinevia“ sind davon ausgenommen. Herausgeber: Jürgen Koller
-  Software GmbH, Impressum unter <https://juergenkoller.software>.

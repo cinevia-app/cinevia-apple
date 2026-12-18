@@ -1,5 +1,5 @@
-# CI der Apps: Bau fuer tvOS, iOS und macOS ohne Signatur, Paket-Tests auf macOS.
-# Keine Simulatoren, keine Geheimnisse. Das Server-Submodul kommt oeffentlich von cinevia-app/cinevia.
+# CI of the apps: language check, build for tvOS, iOS and macOS without signing, package tests on macOS.
+# No simulators, no secrets. The server submodule comes publicly from cinevia-app/cinevia.
 name: CI
 
 on:
@@ -16,9 +16,19 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  pakete:
+  language-check:
+    name: Language check
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      # All code, identifiers, comments, docs and commit messages are English; German only in the files of
+      # scripts/language-check/allow.txt (German translations, string catalogs)
+      - run: python3 scripts/language-check.py
+
+  packages:
     name: Package tests (engine, control)
-    runs-on: xcode-27   # macOS 27 mit Xcode 27 (Swift 6.4), wie lokal und wie die Server-CI; macos-15/26 haben nur Xcode 26
+    runs-on: xcode-27   # macOS 27 with Xcode 27 (Swift 6.4), as locally and as the server CI; macos-15/26 only have Xcode 26
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
@@ -28,12 +38,12 @@ jobs:
         with:
           xcode-version: latest-stable
       - name: CineviaEngine
-        # Speicher-Messtests (Fussabdruck des ganzen Prozesses) auf dem Runner nur protokollieren, wie auf dem
-        # internen Runner: im Gesamtlauf verfaelschen parallele Suiten die Deltas (Tests/CineviaEngineTests/Messung.swift)
+        # Memory measurement tests (footprint of the whole process) only log on the runner, as on the internal
+        # runner: in the full run parallel suites distort the deltas (Tests/CineviaEngineTests/Measurement.swift)
         env:
-          FILMHORT_MESSTESTS: protokollieren
-        # Parallelitaet je Kern wie in der Server-CI: ungebremst lag die Last bei 38 auf 3 Kernen, und Zeit-Tests
-        # (TaktSteuerungTests: Hauptthread 3,4 s ohne Kern) schlugen an der Last statt am Code fehl
+          CINEVIA_MEASUREMENT_TESTS: log
+        # Parallelism per core as in the server CI: unthrottled the load was 38 on 3 cores, and timing tests
+        # (ClockControlTests: main thread 3.4 s without a core) failed on the load instead of the code
         run: cd CineviaEngine && swift test --experimental-maximum-parallelization-width "$(sysctl -n hw.ncpu)"
       - name: Control (REST/MCP)
         run: |
@@ -42,9 +52,9 @@ jobs:
             echo "::group::$d"; (cd "$d" && swift test --experimental-maximum-parallelization-width "$(sysctl -n hw.ncpu)"); echo "::endgroup::"
           done
 
-  bauen:
+  build:
     name: Build ${{ matrix.scheme }}
-    runs-on: xcode-27   # macOS 27 mit Xcode 27 (Swift 6.4), wie lokal und wie die Server-CI; macos-15/26 haben nur Xcode 26
+    runs-on: xcode-27   # macOS 27 with Xcode 27 (Swift 6.4), as locally and as the server CI; macos-15/26 only have Xcode 26
     timeout-minutes: 60
     strategy:
       fail-fast: false
@@ -67,7 +77,7 @@ jobs:
         run: |
           brew install xcodegen
           xcodegen generate --spec project.yml --quiet
-          # Warnung statt Fehler: andere XcodeGen-Versionen schreiben das Projekt leicht anders
+          # Warning instead of error: other XcodeGen versions write the project slightly differently
           git diff --quiet -- Cinevia.xcodeproj || echo "::warning::Cinevia.xcodeproj differs from project.yml (run xcodegen generate)"
       - name: Build without signing
         run: |

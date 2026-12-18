@@ -1,15 +1,15 @@
 import Foundation
 
-/// Quelle, aus der die Engine Bytebereiche liest: lokale Datei oder HTTP mit Range-Header.
-/// Der Demuxer liest nur ueber dieses Protokoll, er weiss nichts von Dateien oder Netz.
+/// Source from which the engine reads byte ranges: a local file or HTTP with a Range header.
+/// The demuxer reads only through this protocol; it knows nothing about files or the network.
 public protocol ByteSource: Sendable {
-    /// Gesamtlaenge in Bytes, `nil` wenn unbekannt.
+    /// Total length in bytes, `nil` if unknown.
     func length() async throws -> Int64?
-    /// Liest bis zu `count` Bytes ab `offset`. Weniger Bytes nur am Ende der Quelle, leer hinter dem Ende.
+    /// Reads up to `count` bytes from `offset`. Fewer bytes only at the end of the source, empty past the end.
     func read(at offset: Int64, count: Int) async throws -> Data
-    /// Kurzbeschreibung fuer Anzeige und Protokoll.
+    /// Short description for display and log.
     var description: String { get }
-    /// Liegt hinter einem Netz (HTTP): groessere Bloecke und Vorauslesen. Auch fuer Dateien in einem Abbild per HTTP.
+    /// Sits behind a network (HTTP): larger blocks and read-ahead. Also for files in an image via HTTP.
     var isRemote: Bool { get }
 }
 
@@ -20,25 +20,25 @@ public extension ByteSource {
 public enum ByteSourceError: Error, CustomStringConvertible, Sendable {
     case cannotOpen(String, Int32)
     case readFailed(Int32)
-    /// `code`: `detail_code` (sonst `code`) einer Problem-Antwort des Servers, etwa `datei_fehlt` bei 404
+    /// `code`: `detail_code` (otherwise `code`) of a problem response from the server, e.g. `file_missing` for 404
     case http(status: Int, url: URL, code: String? = nil)
     case rangeNotSupported(URL)
     case invalidResponse(URL)
 
     public var description: String {
         switch self {
-        case let .cannotOpen(path, err): "Datei laesst sich nicht oeffnen: \(path) (errno \(err))"
-        case let .readFailed(err): "Lesefehler (errno \(err))"
-        case let .http(status, url, code): "HTTP \(status)\(code.map { " (\($0))" } ?? "") fuer \(url.absoluteString)"
-        case let .rangeNotSupported(url): "Server liefert keine Teilbereiche (Range): \(url.absoluteString)"
-        case let .invalidResponse(url): "Unerwartete Antwort von \(url.absoluteString)"
+        case let .cannotOpen(path, err): "File cannot be opened: \(path) (errno \(err))"
+        case let .readFailed(err): "Read error (errno \(err))"
+        case let .http(status, url, code): "HTTP \(status)\(code.map { " (\($0))" } ?? "") for \(url.absoluteString)"
+        case let .rangeNotSupported(url): "Server does not deliver partial ranges (Range): \(url.absoluteString)"
+        case let .invalidResponse(url): "Unexpected response from \(url.absoluteString)"
         }
     }
 }
 
-// MARK: - Lokale Datei
+// MARK: - Local file
 
-/// Liest mit `pread`, damit parallele Lesezugriffe ohne gemeinsamen Dateizeiger moeglich sind.
+/// Reads with `pread` so that parallel reads are possible without a shared file pointer.
 public final class FileByteSource: ByteSource, @unchecked Sendable {
     private let fd: Int32
     private let size: Int64
@@ -84,10 +84,10 @@ public final class FileByteSource: ByteSource, @unchecked Sendable {
     }
 }
 
-// MARK: - HTTP mit Range
+// MARK: - HTTP with Range
 
-/// Liest Bytebereiche per `Range: bytes=a-b`. Erwartet 206; ein Server, der Range ignoriert (200),
-/// wird abgelehnt, statt still die ganze Datei zu laden.
+/// Reads byte ranges via `Range: bytes=a-b`. Expects 206; a server that ignores Range (200)
+/// is rejected instead of silently loading the whole file.
 public final class HTTPByteSource: ByteSource, @unchecked Sendable {
     public var isRemote: Bool { true }
     public let url: URL
@@ -108,7 +108,7 @@ public final class HTTPByteSource: ByteSource, @unchecked Sendable {
     public func length() async throws -> Int64? {
         if let l = lock.withLock({ lengthChecked ? knownLength : nil }) { return l }
         if lock.withLock({ lengthChecked }) { return nil }
-        // Ein Byte anfragen: Content-Range liefert die Gesamtlaenge.
+        // Request one byte: Content-Range delivers the total length.
         _ = try await read(at: 0, count: 1)
         return lock.withLock { knownLength }
     }
@@ -116,56 +116,56 @@ public final class HTTPByteSource: ByteSource, @unchecked Sendable {
     public func read(at offset: Int64, count: Int) async throws -> Data {
         guard count > 0 else { return Data() }
         if let total = lock.withLock({ knownLength }), offset >= total { return Data() }
-        // Datei in Bewegung (503 datei_in_bewegung): nach Retry-After denselben Bereich erneut, mit eigener Frist
-        // (DateiBewegung); danach liefert dieselbe Kennung weiter oder es kommt 404 (endgueltig).
+        // File in motion (503 file_moving): after Retry-After the same range again, with its own deadline
+        // (`FileMotion`); after that the same id delivers again or a 404 comes (final).
         let url = url
-        return try await DateiBewegung.geteilt.warte(weg: DateiBewegung.weg(url), datei: DateiBewegung.dateiID(url), aufgegeben: { _ in
-            ByteSourceError.http(status: 503, url: url, code: DateiInBewegung.code)
+        return try await FileMotion.shared.waitFor(method: FileMotion.method(url), file: FileMotion.fileID(url), givenUp: { _ in
+            ByteSourceError.http(status: 503, url: url, code: FileInMotion.code)
         }) {
-            try await readWiederverbindend(at: offset, count: count)
+            try await readReconnecting(at: offset, count: count)
         }
     }
 
-    private func readWiederverbindend(at offset: Int64, count: Int) async throws -> Data {
-        // Server weg (Neustart, Netz): denselben Bereich mit Backoff neu anfragen, bis zur Frist (NetzWiederverbindung).
-        // Der Feeder wartet solange, die Engine puffert; danach geht es an derselben Stelle weiter.
-        let netz = NetzWiederverbindung.geteilt
-        var erster: Date?
-        var versuch = 0
+    private func readReconnecting(at offset: Int64, count: Int) async throws -> Data {
+        // Server gone (restart, network): re-request the same range with backoff, up to the deadline (NetzWiederverbindung).
+        // The feeder waits meanwhile, the engine buffers; afterwards it continues at the same position.
+        let network = NetworkReconnect.shared
+        var earliest: Date?
+        var attempt = 0
         while true {
             do {
-                let d = try await readOnce(at: offset, count: count, frist: erster == nil ? nil : netz.anfrageFrist)
-                if erster != nil { netz.wiederverbunden(url) }
+                let d = try await readOnce(at: offset, count: count, deadline: earliest == nil ? nil : network.requestDeadline)
+                if earliest != nil { network.reconnected(url) }
                 return d
-            } catch let f where NetzWiederverbindung.voruebergehend(f) {
-                let jetzt = Date()
-                if erster == nil { erster = jetzt }
-                let rest = netz.frist - jetzt.timeIntervalSince(erster!)
+            } catch let f where NetworkReconnect.temporary(f) {
+                let now = Date()
+                if earliest == nil { earliest = now }
+                let rest = network.deadline - now.timeIntervalSince(earliest!)
                 guard rest > 0 else {
-                    netz.aufgegeben(url, f)
+                    network.givenUp(url, f)
                     throw f
                 }
-                let warten = min(netz.abstand(versuch), rest)
-                netz.versuch(url, f, nummer: versuch + 1, warten: warten)
-                versuch += 1
-                try await Task.sleep(for: .seconds(warten))
+                let waitFor = min(network.distance(attempt), rest)
+                network.attempt(url, f, number: attempt + 1, waitFor: waitFor)
+                attempt += 1
+                try await Task.sleep(for: .seconds(waitFor))
             }
         }
     }
 
-    private func readOnce(at offset: Int64, count: Int, frist: TimeInterval?) async throws -> Data {
+    private func readOnce(at offset: Int64, count: Int, deadline: TimeInterval?) async throws -> Data {
         var request = URLRequest(url: url)
-        if let frist { request.timeoutInterval = frist }
+        if let deadline { request.timeoutInterval = deadline }
         request.setValue("bytes=\(offset)-\(offset + Int64(count) - 1)", forHTTPHeaderField: "Range")
         for (k, v) in headers { request.setValue(v, forHTTPHeaderField: k) }
-        // Messwerte der Wiedergabe: angefordert, erhalten, offen, Dauer (WiedergabeZaehler)
-        let zaehler = WiedergabeZaehler.geteilt
-        zaehler.anfrageBeginn(count)
-        let beginn = DispatchTime.now().uptimeNanoseconds
-        var erhalten = 0
-        defer { zaehler.anfrageEnde(angefordert: count, erhalten: erhalten, ns: DispatchTime.now().uptimeNanoseconds - beginn) }
+        // Playback metrics: requested, received, outstanding, duration (`PlaybackCounter`)
+        let counter = PlaybackCounter.shared
+        counter.requestBegin(count)
+        let beginning = DispatchTime.now().uptimeNanoseconds
+        var preserved = 0
+        defer { counter.requestEnd(requested: count, preserved: preserved, ns: DispatchTime.now().uptimeNanoseconds - beginning) }
         let (data, response) = try await session.data(for: request)
-        erhalten = data.count
+        preserved = data.count
         guard let http = response as? HTTPURLResponse else { throw ByteSourceError.invalidResponse(url) }
         switch http.statusCode {
         case 206:
@@ -180,14 +180,14 @@ public final class HTTPByteSource: ByteSource, @unchecked Sendable {
         case 200:
             throw ByteSourceError.rangeNotSupported(url)
         default:
-            // Kein neuer Versuch bei 404 (datei_fehlt): die App zeigt den Grund. 502/503/504 gelten als voruebergehend;
-            // 503 datei_in_bewegung wartet die Zeit des Servers ab (DateiBewegung).
-            if let b = DateiInBewegung.aus(status: http.statusCode, kopf: http.allHeaderFields, daten: data) { throw b }
+            // No new attempt on 404 (file_missing): the app shows the reason. 502/503/504 count as temporary;
+            // 503 file_moving waits out the server's time (`FileMotion`).
+            if let b = FileInMotion.off(status: http.statusCode, header: http.allHeaderFields, data: data) { throw b }
             throw ByteSourceError.http(status: http.statusCode, url: url, code: Self.problemCode(data))
         }
     }
 
-    /// `detail_code` bzw. `code` aus application/problem+json (kurz, nur die ersten 4 KiB)
+    /// `detail_code` or `code` from application/problem+json (short, only the first 4 KiB)
     static func problemCode(_ data: Data) -> String? {
         guard !data.isEmpty, data.count < 4096,
               let o = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return nil }
@@ -203,7 +203,7 @@ public final class HTTPByteSource: ByteSource, @unchecked Sendable {
 }
 
 public enum ByteSources {
-    /// Datei-URL -> lokale Quelle, sonst HTTP(S).
+    /// File URL -> local source, otherwise HTTP(S).
     public static func make(for url: URL, headers: [String: String] = [:], session: URLSession? = nil) throws -> any ByteSource {
         if url.isFileURL { return try FileByteSource(url: url) }
         return HTTPByteSource(url: url, headers: headers, session: session ?? .shared)

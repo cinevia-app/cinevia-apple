@@ -1,5 +1,5 @@
-/// Liest Bits von vorn (MSB zuerst), auch Exp-Golomb (H.264/HEVC). Hinter dem Ende liefert er Nullen
-/// und setzt `overrun`, statt abzustuerzen.
+/// Reads bits from the front (MSB first), including Exp-Golomb (H.264/HEVC). Past the end it returns zeros
+/// and sets `overrun` instead of crashing.
 struct BitReader {
     let bytes: [UInt8]
     private(set) var pos = 0

@@ -1,0 +1,855 @@
+{
+  "_note": "Demo library for store images and the app review. All titles, names and contents are made up; any resemblance to real movies is unintended. The candidates' TMDB IDs are deliberately outside the real range (99000000 and higher). Posters and candidate images (candidates/<id>.png, except candidates_without_image): scripts/demo-poster.py. Server: scripts/demo-server.sh.",
+  "candidates_without_image": [
+    "tmdb-99000106"
+  ],
+  "name": "Mediathek",
+  "source": "Movies and Series",
+  "pairing_permissions": [
+    "read",
+    "play",
+    "control",
+    "maintain"
+  ],
+  "title": [
+    {
+      "id": "tit-2001",
+      "title": "Die Uhrmacherin von Kessendorf",
+      "year": 2021,
+      "runtime": 6420,
+      "backdrop_attribution": {
+        "source": "commons",
+        "author": "Mara Beispiel",
+        "license": "CC BY-SA 4.0",
+        "license_url": "https://creativecommons.org/licenses/by-sa/4.0/",
+        "page": "https://commons.wikimedia.org/wiki/File:Kessendorf_Uhrturm_(Beispiel).jpg"
+      },
+      "medium": "h264-1080p23976-sdr",
+      "bitmapSubtitle": [
+        {
+          "track": 3,
+          "format": "vobsub",
+          "language": "ger"
+        },
+        {
+          "track": 6,
+          "format": "pgs",
+          "language": "eng"
+        }
+      ],
+      "content": "Eine junge Uhrmacherin erbt eine Werkstatt, in der jede Uhr eine andere Zeit zeigt – und eine davon die Zukunft.",
+      "director": [
+        "Mara Lindqvist"
+      ],
+      "genres": [
+        "Drama",
+        "Fantasy"
+      ],
+      "fsk": 6,
+      "releaseDate": "2021-10-14",
+      "cast": [
+        "Lea Brenner",
+        "Johann Falk",
+        "Sigrun Ahlvers",
+        "Tilo Marquardt"
+      ],
+      "description": "Fantasyfilm von Mara Lindqvist (2021)",
+      "genre_ids": [
+        "Q130232",
+        "Q157394"
+      ],
+      "en": {
+        "description": "2021 fantasy film by Mara Lindqvist",
+        "content": "A young watchmaker inherits a workshop where every clock shows a different time – and one of them shows the future.",
+        "genres": [
+          "drama film",
+          "fantasy film"
+        ]
+      }
+    },
+    {
+      "id": "tit-2002",
+      "title": "Nordlicht über Varnsholm",
+      "year": 2019,
+      "runtime": 5880,
+      "medium": "hevc10-2160p23976-hdr10",
+      "backdrop_attribution": {
+        "source": "tmdb",
+        "page": "https://www.themoviedb.org/movie/99000002",
+        "credit": "This product uses the TMDB API but is not endorsed or certified by TMDB."
+      },
+      "content": "Zwei Brüder kehren auf die Insel ihrer Kindheit zurück, als dort im Winter plötzlich die Lichter ausgehen.",
+      "director": [
+        "Jonas Ebberfeld"
+      ],
+      "genres": [
+        "Abenteuer"
+      ],
+      "fsk": 12,
+      "releaseDate": "2019-02-07",
+      "originalTitle": "Norrsken över Varnsholm",
+      "language": "swe",
+      "cast": [
+        "Erik Sandvall",
+        "Nils Sandvall",
+        "Maja Örnberg"
+      ],
+      "description": "Abenteuerfilm von Jonas Ebberfeld (2019)",
+      "genre_ids": [
+        "Q319221"
+      ],
+      "en": {
+        "description": "2019 adventure film by Jonas Ebberfeld",
+        "content": "Two brothers return to the island of their childhood when all its lights suddenly go out one winter.",
+        "genres": [
+          "adventure film"
+        ]
+      }
+    },
+    {
+      "id": "tit-2003",
+      "title": "Der Kartograf der Wolken",
+      "year": 2023,
+      "runtime": 7260,
+      "medium": "h264-1080p23976-sdr-m2ts",
+      "content": "Ein Meteorologe zeichnet Karten des Himmels, bis eine Wolke genau so aussieht wie die Küste, die er sucht.",
+      "director": [
+        "Ilka Domröse"
+      ],
+      "genres": [
+        "Drama"
+      ],
+      "fsk": 0,
+      "releaseDate": "2023",
+      "cast": [
+        "Ansgar Weißhaupt",
+        "Rieke Tamm"
+      ],
+      "description": "Filmdrama von Ilka Domröse (2023)",
+      "genre_ids": [
+        "Q130232"
+      ],
+      "en": {
+        "description": "2023 drama film by Ilka Domröse",
+        "content": "A meteorologist draws maps of the sky until a cloud looks exactly like the coast he is searching for.",
+        "genres": [
+          "drama film"
+        ]
+      }
+    },
+    {
+      "id": "tit-2004",
+      "title": "Projekt Halbmond-7",
+      "year": 2024,
+      "runtime": 6960,
+      "medium": "hevc10-2160p23976-hdr10",
+      "content": "Auf einer Forschungsstation am Mondrand empfängt die Crew ein Signal, das aus ihrer eigenen Station zu kommen scheint.",
+      "director": [
+        "Theo Brandauer"
+      ],
+      "genres": [
+        "Science-Fiction",
+        "Thriller"
+      ],
+      "fsk": 16,
+      "releaseDate": "2024-03-21",
+      "cast": [
+        "Dana Kowalczyk",
+        "Ruben Okafor",
+        "Jelena Marić",
+        "Piet Hollander",
+        "Sam Ito"
+      ],
+      "description": "Science-Fiction-Thriller von Theo Brandauer (2024)",
+      "genre_ids": [
+        "Q471839",
+        "Q2484376"
+      ],
+      "en": {
+        "description": "2024 science fiction thriller by Theo Brandauer",
+        "content": "At a research station on the edge of the Moon, the crew receives a signal that seems to come from their own station.",
+        "genres": [
+          "science fiction film",
+          "thriller film"
+        ]
+      }
+    },
+    {
+      "id": "tit-2005",
+      "title": "Die letzte Fähre nach Isenwerd",
+      "year": 2018,
+      "runtime": 5640,
+      "medium": "h264-576p25-pal",
+      "content": "Eine Kommissarin hat eine Nacht und eine Fähre voller Verdächtiger, bevor der Sturm den Hafen schließt.",
+      "director": [
+        "Greta Hollmann"
+      ],
+      "genres": [
+        "Krimi"
+      ],
+      "fsk": 18,
+      "releaseDate": "2018-11-01",
+      "cast": [
+        "Greta Sundermann",
+        "Hark Petersen",
+        "Ole Feddersen"
+      ],
+      "description": "Kriminalfilm von Greta Hollmann (2018)",
+      "genre_ids": [
+        "Q959790"
+      ],
+      "en": {
+        "description": "2018 crime film by Greta Hollmann",
+        "content": "A detective has one night and a ferry full of suspects before the storm closes the harbour.",
+        "genres": [
+          "crime film"
+        ]
+      }
+    },
+    {
+      "id": "tit-2006",
+      "title": "Kupfergarten",
+      "year": 2022,
+      "runtime": 5400,
+      "medium": "bdmv-zwei-clips",
+      "status": "suggestion",
+      "content": "In einer Stadt aus Kupfer und Dampf pflanzt ein Mädchen den ersten echten Baum.",
+      "director": [
+        "Pia Westrup"
+      ],
+      "genres": [
+        "Animation",
+        "Familie"
+      ],
+      "evidence": [
+        {
+          "field": "title",
+          "source": "filename",
+          "value": "Kupfergarten (2022)",
+          "matches": true
+        },
+        {
+          "field": "year",
+          "source": "filename",
+          "value": "2022",
+          "matches": true
+        },
+        {
+          "field": "runtime",
+          "source": "disc",
+          "value": "5400",
+          "matches": true
+        }
+      ],
+      "candidates": [
+        {
+          "tmdb_id": 99000006,
+          "title": "Kupfergarten",
+          "original_title": "The Copper Garden",
+          "year": 2022,
+          "points": 0.94,
+          "source": "tmdb",
+          "reasons": [
+            {
+              "text": "Titel gleich",
+              "text_code": "candidate_title_equal"
+            },
+            {
+              "text": "Jahr 2022 wie erwartet",
+              "text_code": "candidate_year_equal",
+              "text_values": {
+                "year": 2022
+              }
+            },
+            {
+              "text": "Laufzeit 90 min passt zur Datei",
+              "text_code": "candidate_runtime_matches",
+              "text_values": {
+                "minutes": 90
+              }
+            },
+            {
+              "text": "Mit TMDB-Kennung",
+              "text_code": "candidate_tmdb_id"
+            }
+          ]
+        },
+        {
+          "tmdb_id": 99000106,
+          "title": "Der Kupfergarten",
+          "original_title": "Der Kupfergarten",
+          "year": 2009,
+          "points": 0.41,
+          "source": "tmdb",
+          "reasons": [
+            {
+              "text": "Titel aehnlich",
+              "text_code": "candidate_title_similar"
+            },
+            {
+              "text": "Jahr 2009 statt 2022",
+              "text_code": "candidate_year_different",
+              "text_values": {
+                "year": 2009,
+                "expected": 2022
+              }
+            },
+            {
+              "text": "Laufzeit 118 min, die Datei hat 90 min",
+              "text_code": "candidate_runtime_different",
+              "text_values": {
+                "minutes": 118,
+                "file_minutes": 90
+              }
+            }
+          ]
+        }
+      ],
+      "fsk": 0,
+      "releaseDate": "2022-12-01",
+      "cast": [
+        "Mila Rautenberg",
+        "Fritz Kehl"
+      ],
+      "description": "Animationsfilm von Pia Westrup (2022)",
+      "genre_ids": [
+        "Q202866",
+        "Q1361932"
+      ],
+      "en": {
+        "description": "2022 animated film by Pia Westrup",
+        "content": "In a city of copper and steam, a girl plants the first real tree.",
+        "genres": [
+          "animated film",
+          "family film"
+        ]
+      }
+    },
+    {
+      "id": "tit-2008",
+      "title": "Kupfergarten",
+      "year": 2022,
+      "runtime": 5400,
+      "medium": "h264-576p25-pal",
+      "status": "suggestion",
+      "content": "In einer Stadt aus Kupfer und Dampf pflanzt ein Mädchen den ersten echten Baum.",
+      "director": [
+        "Pia Westrup"
+      ],
+      "genres": [
+        "Animation",
+        "Familie"
+      ],
+      "evidence": [
+        {
+          "field": "title",
+          "source": "filename",
+          "value": "KUPFERGARTEN_DVD",
+          "matches": true
+        },
+        {
+          "field": "runtime",
+          "source": "disc",
+          "value": "5400",
+          "matches": true
+        }
+      ],
+      "fsk": 0,
+      "releaseDate": "2022-12-01",
+      "cast": [
+        "Mila Rautenberg",
+        "Fritz Kehl"
+      ],
+      "description": "Animationsfilm von Pia Westrup (2022)",
+      "genre_ids": [
+        "Q202866",
+        "Q1361932"
+      ],
+      "en": {
+        "description": "2022 animated film by Pia Westrup",
+        "content": "In a city of copper and steam, a girl plants the first real tree.",
+        "genres": [
+          "animated film",
+          "family film"
+        ]
+      }
+    },
+    {
+      "id": "tit-2007",
+      "title": "Funkstille am Gleis 4",
+      "year": 2020,
+      "runtime": 6120,
+      "medium": "h264-1080i2997-pulldown",
+      "content": "Ein Stellwerker hört nachts Stimmen im alten Bahnfunk und folgt ihnen bis zu einem Zug, der nie angekommen ist.",
+      "director": [
+        "Konrad Ahlgrimm"
+      ],
+      "genres": [
+        "Mystery"
+      ],
+      "fsk": 12,
+      "releaseDate": "2020-09-17",
+      "cast": [
+        "Konstantin Riehl",
+        "Wanda Steffens"
+      ],
+      "description": "Mysteryfilm von Konrad Ahlgrimm (2020)",
+      "genre_ids": [
+        "Q1200678"
+      ],
+      "en": {
+        "description": "2020 mystery film by Konrad Ahlgrimm",
+        "content": "At night, a signalman hears voices on the old railway radio and follows them to a train that never arrived.",
+        "genres": [
+          "mystery film"
+        ]
+      }
+    },
+    {
+      "id": "tit-2009",
+      "title": "Funkstille am Gleis 4",
+      "year": 2020,
+      "runtime": 6120,
+      "medium": "h264-1080i2997-pulldown-m2ts",
+      "status": "suggestion",
+      "content": "Ein Stellwerker hört nachts Stimmen im alten Bahnfunk und folgt ihnen bis zu einem Zug, der nie angekommen ist.",
+      "director": [
+        "Konrad Ahlgrimm"
+      ],
+      "genres": [
+        "Mystery"
+      ],
+      "evidence": [
+        {
+          "field": "title",
+          "source": "filename",
+          "value": "Funkstille am Gleis 4 (2020)",
+          "matches": true
+        }
+      ],
+      "releaseDate": "2020",
+      "cast": [
+        "Konstantin Riehl",
+        "Wanda Steffens"
+      ],
+      "description": "Mysteryfilm von Konrad Ahlgrimm (2020)",
+      "genre_ids": [
+        "Q1200678"
+      ],
+      "en": {
+        "description": "2020 mystery film by Konrad Ahlgrimm",
+        "content": "At night, a signalman hears voices on the old railway radio and follows them to a train that never arrived.",
+        "genres": [
+          "mystery film"
+        ]
+      }
+    },
+    {
+      "id": "tit-2101",
+      "title": "Hafenamt Lindholm",
+      "year": 2022,
+      "runtime": 2700,
+      "medium": "h264-1080p23976-sdr",
+      "series": {
+        "title": "Hafenamt Lindholm",
+        "season": 1,
+        "episode": 1,
+        "episodeTitle": "Der leere Container"
+      },
+      "content": "Im kleinsten Hafen der Küste steht ein Container, den niemand bestellt hat.",
+      "genres": [
+        "Krimi",
+        "Fernsehserie"
+      ],
+      "fsk": 12,
+      "cast": [
+        "Imke Carstensen",
+        "Bent Lorenzen",
+        "Ayla Demir"
+      ],
+      "director": [
+        "Swantje Iwersen"
+      ],
+      "description": "Krimiserie von Swantje Iwersen (2022–2023)",
+      "genre_ids": [
+        "Q959790",
+        "Q5398426"
+      ],
+      "en": {
+        "description": "Crime series by Swantje Iwersen (2022–2023)",
+        "genres": [
+          "crime film",
+          "television series"
+        ],
+        "episodeTitle": "The Empty Container",
+        "content": "In the smallest harbour on the coast stands a container that nobody ordered."
+      }
+    },
+    {
+      "id": "tit-2102",
+      "title": "Hafenamt Lindholm",
+      "year": 2022,
+      "runtime": 2760,
+      "medium": "h264-1080p23976-sdr",
+      "series": {
+        "title": "Hafenamt Lindholm",
+        "season": 1,
+        "episode": 2,
+        "episodeTitle": "Ebbe"
+      },
+      "content": "Bei Niedrigwasser taucht ein Boot auf, das seit zwanzig Jahren als gesunken gilt.",
+      "genres": [
+        "Krimi",
+        "Fernsehserie"
+      ],
+      "fsk": 12,
+      "cast": [
+        "Imke Carstensen",
+        "Bent Lorenzen",
+        "Ayla Demir"
+      ],
+      "director": [
+        "Swantje Iwersen"
+      ],
+      "description": "Krimiserie von Swantje Iwersen (2022–2023)",
+      "genre_ids": [
+        "Q959790",
+        "Q5398426"
+      ],
+      "en": {
+        "description": "Crime series by Swantje Iwersen (2022–2023)",
+        "genres": [
+          "crime film",
+          "television series"
+        ],
+        "episodeTitle": "Low Tide",
+        "content": "At low tide a boat surfaces that has been missing for twenty years."
+      }
+    },
+    {
+      "id": "tit-2103",
+      "title": "Hafenamt Lindholm",
+      "year": 2022,
+      "runtime": 2640,
+      "medium": "h264-1080p23976-sdr",
+      "series": {
+        "title": "Hafenamt Lindholm",
+        "season": 1,
+        "episode": 3,
+        "episodeTitle": "Leuchtzeichen"
+      },
+      "genres": [
+        "Krimi",
+        "Fernsehserie"
+      ],
+      "fsk": 12,
+      "cast": [
+        "Imke Carstensen",
+        "Bent Lorenzen",
+        "Ayla Demir"
+      ],
+      "director": [
+        "Swantje Iwersen"
+      ],
+      "description": "Krimiserie von Swantje Iwersen (2022–2023)",
+      "genre_ids": [
+        "Q959790",
+        "Q5398426"
+      ],
+      "en": {
+        "description": "Crime series by Swantje Iwersen (2022–2023)",
+        "genres": [
+          "crime film",
+          "television series"
+        ],
+        "episodeTitle": "Beacon"
+      }
+    },
+    {
+      "id": "tit-2104",
+      "title": "Hafenamt Lindholm",
+      "year": 2023,
+      "runtime": 2820,
+      "medium": "hevc10-2160p23976-hdr10",
+      "series": {
+        "title": "Hafenamt Lindholm",
+        "season": 2,
+        "episode": 1,
+        "episodeTitle": "Neue Ladung"
+      },
+      "genres": [
+        "Krimi",
+        "Fernsehserie"
+      ],
+      "fsk": 12,
+      "cast": [
+        "Imke Carstensen",
+        "Bent Lorenzen",
+        "Ayla Demir"
+      ],
+      "director": [
+        "Swantje Iwersen"
+      ],
+      "description": "Krimiserie von Swantje Iwersen (2022–2023)",
+      "genre_ids": [
+        "Q959790",
+        "Q5398426"
+      ],
+      "en": {
+        "description": "Crime series by Swantje Iwersen (2022–2023)",
+        "genres": [
+          "crime film",
+          "television series"
+        ],
+        "episodeTitle": "New Cargo"
+      }
+    },
+    {
+      "id": "tit-2105",
+      "title": "Hafenamt Lindholm",
+      "year": 2023,
+      "runtime": 2700,
+      "medium": "hevc10-2160p23976-hdr10",
+      "series": {
+        "title": "Hafenamt Lindholm",
+        "season": 2,
+        "episode": 2,
+        "episodeTitle": "Gegenwind"
+      },
+      "genres": [
+        "Krimi",
+        "Fernsehserie"
+      ],
+      "fsk": 12,
+      "cast": [
+        "Imke Carstensen",
+        "Bent Lorenzen",
+        "Ayla Demir"
+      ],
+      "director": [
+        "Swantje Iwersen"
+      ],
+      "description": "Krimiserie von Swantje Iwersen (2022–2023)",
+      "genre_ids": [
+        "Q959790",
+        "Q5398426"
+      ],
+      "en": {
+        "description": "Crime series by Swantje Iwersen (2022–2023)",
+        "genres": [
+          "crime film",
+          "television series"
+        ],
+        "episodeTitle": "Headwind"
+      }
+    },
+    {
+      "id": "tit-2201",
+      "title": "Die Sternwarte von Ödmark",
+      "year": 2021,
+      "runtime": 1500,
+      "medium": "h264-576p25-pal",
+      "series": {
+        "title": "Die Sternwarte von Ödmark",
+        "season": 1,
+        "episode": 1,
+        "episodeTitle": "Erstes Licht"
+      },
+      "content": "Vier Kinder entdecken in der stillgelegten Sternwarte ihres Dorfes ein Teleskop, das in die Vergangenheit blickt.",
+      "genres": [
+        "Familie",
+        "Fernsehserie"
+      ],
+      "fsk": 6,
+      "cast": [
+        "Lotta Brink",
+        "Jonte Brink",
+        "Emil Haase",
+        "Pari Nasseri"
+      ],
+      "director": [
+        "Henrike Moll"
+      ],
+      "description": "Familienserie von Henrike Moll (2021–2022)",
+      "genre_ids": [
+        "Q1361932",
+        "Q5398426"
+      ],
+      "en": {
+        "description": "Family series by Henrike Moll (2021–2022)",
+        "genres": [
+          "family film",
+          "television series"
+        ],
+        "episodeTitle": "First Light",
+        "content": "Four children discover something in the disused observatory of their village."
+      }
+    },
+    {
+      "id": "tit-2202",
+      "title": "Die Sternwarte von Ödmark",
+      "year": 2021,
+      "runtime": 1500,
+      "medium": "h264-576p25-pal",
+      "series": {
+        "title": "Die Sternwarte von Ödmark",
+        "season": 1,
+        "episode": 2,
+        "episodeTitle": "Der Komet"
+      },
+      "genres": [
+        "Familie",
+        "Fernsehserie"
+      ],
+      "fsk": 6,
+      "cast": [
+        "Lotta Brink",
+        "Jonte Brink",
+        "Emil Haase",
+        "Pari Nasseri"
+      ],
+      "director": [
+        "Henrike Moll"
+      ],
+      "description": "Familienserie von Henrike Moll (2021–2022)",
+      "genre_ids": [
+        "Q1361932",
+        "Q5398426"
+      ],
+      "en": {
+        "description": "Family series by Henrike Moll (2021–2022)",
+        "genres": [
+          "family film",
+          "television series"
+        ],
+        "episodeTitle": "The Comet"
+      }
+    },
+    {
+      "id": "tit-2203",
+      "title": "Die Sternwarte von Ödmark",
+      "year": 2022,
+      "runtime": 1560,
+      "medium": "h264-1080p23976-sdr",
+      "series": {
+        "title": "Die Sternwarte von Ödmark",
+        "season": 2,
+        "episode": 1,
+        "episodeTitle": "Mondfinsternis"
+      },
+      "genres": [
+        "Familie",
+        "Fernsehserie"
+      ],
+      "fsk": 6,
+      "cast": [
+        "Lotta Brink",
+        "Jonte Brink",
+        "Emil Haase",
+        "Pari Nasseri"
+      ],
+      "director": [
+        "Henrike Moll"
+      ],
+      "description": "Familienserie von Henrike Moll (2021–2022)",
+      "genre_ids": [
+        "Q1361932",
+        "Q5398426"
+      ],
+      "en": {
+        "description": "Family series by Henrike Moll (2021–2022)",
+        "genres": [
+          "family film",
+          "television series"
+        ],
+        "episodeTitle": "Lunar Eclipse"
+      }
+    },
+    {
+      "id": "tit-2204",
+      "title": "Die Sternwarte von Ödmark",
+      "year": 2022,
+      "runtime": 1560,
+      "medium": "h264-1080p23976-sdr",
+      "series": {
+        "title": "Die Sternwarte von Ödmark",
+        "season": 2,
+        "episode": 2,
+        "episodeTitle": "Polarstern"
+      },
+      "genres": [
+        "Familie",
+        "Fernsehserie"
+      ],
+      "fsk": 6,
+      "cast": [
+        "Lotta Brink",
+        "Jonte Brink",
+        "Emil Haase",
+        "Pari Nasseri"
+      ],
+      "director": [
+        "Henrike Moll"
+      ],
+      "description": "Familienserie von Henrike Moll (2021–2022)",
+      "genre_ids": [
+        "Q1361932",
+        "Q5398426"
+      ],
+      "en": {
+        "description": "Family series by Henrike Moll (2021–2022)",
+        "genres": [
+          "family film",
+          "television series"
+        ],
+        "episodeTitle": "North Star"
+      }
+    }
+  ],
+  "same": [
+    {
+      "title": [
+        "tit-2006",
+        "tit-2008"
+      ],
+      "tmdb_id": 99000006,
+      "reason": "Gleicher Titel, gleiches Jahr und gleiche Laufzeit, anderer Datentraeger (Blu-ray und DVD)"
+    },
+    {
+      "title": [
+        "tit-2007",
+        "tit-2009"
+      ],
+      "reason": "Gleicher Titel und gleiches Jahr, zwei Dateien (MKV und M2TS)"
+    }
+  ],
+  "progressUpdates": [
+    {
+      "title": "tit-2002",
+      "position": 2310,
+      "before_minutes": 40
+    },
+    {
+      "title": "tit-2101",
+      "position": 2700,
+      "watched": true,
+      "before_minutes": 1500
+    },
+    {
+      "title": "tit-2102",
+      "position": 960,
+      "before_minutes": 90
+    },
+    {
+      "title": "tit-2004",
+      "position": 4100,
+      "before_minutes": 2900
+    },
+    {
+      "title": "tit-2201",
+      "position": 1500,
+      "watched": true,
+      "before_minutes": 4000
+    }
+  ]
+}

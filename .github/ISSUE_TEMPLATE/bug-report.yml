@@ -1,0 +1,52 @@
+name: Bug report
+description: The app does something wrong.
+labels: ["bug", "triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks! Most helpful: the output of the server's **`create_report`** tool (ask your assistant *"Create a bug
+        report for Cinevia"*) and the app's diagnostics from its settings. Please read both before pasting.
+        **Do not report security vulnerabilities here** (see SECURITY.md). Issues in English or German are welcome.
+  - type: dropdown
+    id: platform
+    attributes:
+      label: Platform
+      options: [Apple TV, iPhone, iPad, Mac]
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: Device and system
+      placeholder: e.g. Apple TV 4K (3rd gen), tvOS 26.2; TV/receiver if playback-related
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: App version
+      placeholder: Settings → About (e.g. 1.0 (13), App Store or self-built)
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: "Steps, expected and actual result. For playback: file type, codecs, HDR/Dolby Vision, audio format."
+    validations:
+      required: true
+  - type: textarea
+    id: report
+    attributes:
+      label: create_report output and app diagnostics
+      render: text
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Checks
+      options:
+        - label: No film content, posters or private data attached.
+          required: true
+        - label: I searched existing issues.
+          required: true

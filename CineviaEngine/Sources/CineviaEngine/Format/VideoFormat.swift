@@ -2,15 +2,15 @@ import CoreMedia
 import Foundation
 import VideoToolbox
 
-/// Woher eine Farbangabe stammt, fuer Diagnose und Spike-Bericht.
+/// Where a color specification comes from, for diagnostics and the spike report.
 public enum MetadataSource: String, Sendable {
     case container = "Container (Matroska Colour)"
-    case sei = "SEI im CodecPrivate"
-    case parameterSets = "VUI der Parametersaetze (CoreMedia)"
-    case none = "keine"
+    case sei = "SEI in CodecPrivate"
+    case parameterSets = "VUI of the parameter sets (CoreMedia)"
+    case none = "none"
 }
 
-/// Ergebnis der Formatbildung fuer eine Videospur.
+/// Result of building the format for a video track.
 public struct VideoFormat: @unchecked Sendable {
     public let formatDescription: CMVideoFormatDescription
     public let codecType: CMVideoCodecType
@@ -20,16 +20,16 @@ public struct VideoFormat: @unchecked Sendable {
     public let lightLevelSource: MetadataSource
     public let dimensions: CMVideoDimensions
     public let frameRate: Double?
-    /// Dolby Vision aus dem Container (BlockAdditionMapping dvcC/dvvC) und was die Engine daraus macht
+    /// Dolby Vision from the container (BlockAdditionMapping dvcC/dvvC) and what the engine makes of it
     public internal(set) var dolbyVision: DolbyVisionInfo? = nil
-    /// Profil 7 -> 8.1 oder nur Basisschicht: schreibt jedes Bild vor dem Sample-Buffer um
+    /// Profile 7 -> 8.1 or base layer only: rewrites every frame before the sample buffer
     public internal(set) var sampleRewriter: DolbyVisionSampleRewriter? = nil
 
     public var extensions: [String: Any] {
         (CMFormatDescriptionGetExtensions(formatDescription) as? [String: Any]) ?? [:]
     }
 
-    /// Pixel-Seitenverhaeltnis der Formatbeschreibung (h:v), nil = quadratisch
+    /// Pixel aspect ratio of the format description (h:v), nil = square
     public var pixelAspect: (h: Int, v: Int)? {
         guard let d = extensions[kCMFormatDescriptionExtension_PixelAspectRatio as String] as? [String: Any],
               let h = (d[kCMFormatDescriptionKey_PixelAspectRatioHorizontalSpacing as String] as? NSNumber)?.intValue,
@@ -38,24 +38,24 @@ public struct VideoFormat: @unchecked Sendable {
         return (h, v)
     }
 
-    /// Anzeige-Seitenverhaeltnis (Breite x PAR / Hoehe) als Text: "16:9", "4:3", "2.35:1"
+    /// Display aspect ratio (width x PAR / height) as text: "16:9", "4:3", "2.35:1"
     public var displayAspectText: String {
         let p = pixelAspect ?? (1, 1)
         return Self.aspectText(width: Double(dimensions.width) * Double(p.h) / Double(p.v), height: Double(dimensions.height))
     }
 
-    /// Nennt gaengige Verhaeltnisse beim Namen (1 % Spielraum), sonst "x.xx:1"
+    /// Names common ratios (1 % tolerance), otherwise "x.xx:1"
     public static func aspectText(width: Double, height: Double) -> String {
         guard width > 0, height > 0 else { return "-" }
         let r = width / height
-        for (name, wert) in [("4:3", 4.0 / 3), ("16:9", 16.0 / 9), ("1.85:1", 1.85), ("2.21:1", 2.21), ("2.35:1", 2.35),
-                             ("2.39:1", 2.39), ("1:1", 1), ("5:4", 1.25), ("3:2", 1.5)] where abs(r / wert - 1) < 0.01 {
+        for (name, value) in [("4:3", 4.0 / 3), ("16:9", 16.0 / 9), ("1.85:1", 1.85), ("2.21:1", 2.21), ("2.35:1", 2.35),
+                             ("2.39:1", 2.39), ("1:1", 1), ("5:4", 1.25), ("3:2", 1.5)] where abs(r / value - 1) < 0.01 {
             return name
         }
         return String(format: "%.2f:1", r)
     }
 
-    /// HDR-Transfer PQ oder HLG, oder Dolby Vision (Profil 5 traegt keine Transferangabe)
+    /// HDR transfer PQ or HLG, or Dolby Vision (profile 5 carries no transfer value)
     public var isHDR: Bool {
         if dolbyVision?.output != nil { return true }
         let tf = extensions[kCMFormatDescriptionExtension_TransferFunction as String] as? String
@@ -65,17 +65,17 @@ public struct VideoFormat: @unchecked Sendable {
 }
 
 public enum VideoFormatFactory {
-    /// Baut die CMVideoFormatDescription fuer eine Matroska-Videospur.
-    /// HEVC/AVC: hvcC/avcC als Atom, Farbangaben aus Container, sonst SEI, sonst VUI (ueber CoreMedia).
+    /// Builds the CMVideoFormatDescription for a Matroska video track.
+    /// HEVC/AVC: hvcC/avcC as an atom, color information from the container, otherwise SEI, otherwise VUI (via CoreMedia).
     public static func make(for track: MediaTrack) throws -> VideoFormat {
-        guard let v = track.video else { throw FormatError.unsupportedCodec("\(track.codecID) ohne Video-Element") }
+        guard let v = track.video else { throw FormatError.unsupportedCodec("\(track.codecID) without video element") }
         switch track.codecID {
         case "V_MPEGH/ISO/HEVC":
-            guard let cp = track.codecPrivate else { throw FormatError.invalidCodecPrivate("HEVC ohne hvcC") }
+            guard let cp = track.codecPrivate else { throw FormatError.invalidCodecPrivate("HEVC without hvcC") }
             return try makeHEVCOrAVC(track: track, video: v, config: try .parseHVCC(cp), atomKey: "hvcC", atom: cp,
                                      codecType: kCMVideoCodecType_HEVC)
         case "V_MPEG4/ISO/AVC":
-            guard let cp = track.codecPrivate else { throw FormatError.invalidCodecPrivate("AVC ohne avcC") }
+            guard let cp = track.codecPrivate else { throw FormatError.invalidCodecPrivate("AVC without avcC") }
             return try makeHEVCOrAVC(track: track, video: v, config: try .parseAVCC(cp), atomKey: "avcC", atom: cp,
                                      codecType: kCMVideoCodecType_H264)
         case "V_MPEG2", "V_MPEG1":
@@ -89,7 +89,7 @@ public enum VideoFormatFactory {
                               atomKey: String, atom: Data, codecType: CMVideoCodecType) throws -> VideoFormat {
         var ext: [CFString: Any] = [:]
         var atoms: [String: Data] = [atomKey: atom]
-        // Dolby Vision (nur HEVC): Profil 5 als 'dvh1' + dvcC, 8.x und 7 -> 8.1 als 'hvc1' + dvvC (wie AVFoundation aus MP4)
+        // Dolby Vision (HEVC only): profile 5 as 'dvh1' + dvcC, 8.x and 7 -> 8.1 as 'hvc1' + dvvC (like AVFoundation from MP4)
         var codecType = codecType
         var dolbyVision: DolbyVisionInfo?
         if codecType == kCMVideoCodecType_HEVC, let dv = track.dolbyVisionConfiguration {
@@ -101,12 +101,12 @@ public enum VideoFormatFactory {
         ext[kCMFormatDescriptionExtension_SampleDescriptionExtensionAtoms] = atoms
         if let par = pixelAspectRatio(v) { ext[kCMFormatDescriptionExtension_PixelAspectRatio] = par }
         else if let par = (try? vuiExtensions(config))?[kCMFormatDescriptionExtension_PixelAspectRatio], !isSquare(par) {
-            // Container ohne Display-Angabe (oder DisplayUnit 4): Seitenverhaeltnis aus der VUI (SAR, etwa 64:45 bei DVDs)
+            // Container without display information (or DisplayUnit 4): aspect ratio from the VUI (SAR, e.g. 64:45 for DVDs)
             ext[kCMFormatDescriptionExtension_PixelAspectRatio] = par
         }
         if let bits = config.bitDepthLuma, bits > 8 { ext[kCMFormatDescriptionExtension_BitsPerComponent] = bits }
 
-        // 1) Farbangaben aus dem Container
+        // 1) Color information from the container
         var colourSource = MetadataSource.none
         let colour = v.colour
         let containerColour = colourExtensions(colour)
@@ -114,7 +114,7 @@ public enum VideoFormatFactory {
             ext.merge(containerColour) { $1 }
             colourSource = .container
         }
-        // 2) Fehlende Grundangaben aus der VUI: CoreMedia liest sie beim Bau aus Parametersaetzen.
+        // 2) Missing basic information from the VUI: CoreMedia reads it from the parameter sets when building.
         if ext[kCMFormatDescriptionExtension_TransferFunction] == nil || ext[kCMFormatDescriptionExtension_ColorPrimaries] == nil {
             if let vui = try? vuiExtensions(config) {
                 for (k, val) in vui where ext[k] == nil && k != kCMFormatDescriptionExtension_PixelAspectRatio {
@@ -124,7 +124,7 @@ public enum VideoFormatFactory {
             }
         }
 
-        // Mastering Display / Content Light Level: Container, sonst SEI im hvcC
+        // Mastering display / content light level: container, otherwise SEI in the hvcC
         let sei = SEIHDRInfo.parse(seiNALs: config.seiUnits, codec: config.codec)
         var masteringSource = MetadataSource.none
         var lightSource = MetadataSource.none
@@ -135,8 +135,8 @@ public enum VideoFormatFactory {
             ext[kCMFormatDescriptionExtension_MasteringDisplayColorVolume] = m
             masteringSource = .sei
         }
-        if let cll = colour.maxCLL, let fall = colour.maxFALL {
-            ext[kCMFormatDescriptionExtension_ContentLightLevelInfo] = contentLightLevelData(maxCLL: cll, maxFALL: fall)
+        if let cll = colour.maxCLL, let caseItem = colour.maxCase {
+            ext[kCMFormatDescriptionExtension_ContentLightLevelInfo] = contentLightLevelData(maxCLL: cll, maxCase: caseItem)
             lightSource = .container
         } else if let c = sei.contentLightLevel {
             ext[kCMFormatDescriptionExtension_ContentLightLevelInfo] = c
@@ -158,7 +158,7 @@ public enum VideoFormatFactory {
         return format
     }
 
-    /// Farbangaben, die CoreMedia aus den Parametersaetzen (VUI) ableitet.
+    /// Color information that CoreMedia derives from the parameter sets (VUI).
     static func vuiExtensions(_ config: DecoderConfiguration) throws -> [CFString: Any] {
         let sets = config.parameterSets
         guard !sets.isEmpty else { return [:] }
@@ -212,10 +212,10 @@ public enum VideoFormatFactory {
                            dimensions: CMVideoFormatDescriptionGetDimensions(fd), frameRate: track.frameRate)
     }
 
-    // MARK: - Abbildungen
+    // MARK: - Mappings
 
-    /// DisplayUnit 0 (Pixel), 1 (cm), 2 (Zoll) und 3 (Seitenverhaeltnis, etwa 16 x 9 bei DVDs vom Umwandler mit
-    /// `-aspect 16:9`) geben alle das Verhaeltnis an; nur 4 (unbekannt) nicht.
+    /// DisplayUnit 0 (pixels), 1 (cm), 2 (inches) and 3 (aspect ratio, e.g. 16 x 9 for DVDs from the converter with
+    /// `-aspect 16:9`) all give the ratio; only 4 (unknown) does not.
     static func pixelAspectRatio(_ v: VideoSettings) -> [CFString: Int]? {
         guard v.displayUnit <= 3, let dw = v.displayWidth, let dh = v.displayHeight, dw > 0, dh > 0,
               v.pixelWidth > 0, v.pixelHeight > 0 else { return nil }
@@ -227,7 +227,7 @@ public enum VideoFormatFactory {
                 kCMFormatDescriptionKey_PixelAspectRatioVerticalSpacing: s]
     }
 
-    /// PAR-Eintrag aus CoreMedia quadratisch (oder unlesbar)?
+    /// PAR entry from CoreMedia square (or unreadable)?
     static func isSquare(_ par: Any) -> Bool {
         guard let d = par as? NSDictionary,
               let h = (d[kCMFormatDescriptionKey_PixelAspectRatioHorizontalSpacing] as? NSNumber)?.intValue,
@@ -237,7 +237,7 @@ public enum VideoFormatFactory {
 
     private static func gcd(_ a: Int, _ b: Int) -> Int { b == 0 ? max(a, 1) : gcd(b, a % b) }
 
-    /// Matroska-Colour (Codepunkte ISO/IEC 23091-2) -> CoreMedia-Erweiterungen.
+    /// Matroska Colour (code points ISO/IEC 23091-2) -> CoreMedia extensions.
     static func colourExtensions(_ c: ColourInfo) -> [CFString: Any] {
         var ext: [CFString: Any] = [:]
         if let p = c.primaries, let v = primaries(p) { ext[kCMFormatDescriptionExtension_ColorPrimaries] = v }
@@ -250,7 +250,7 @@ public enum VideoFormatFactory {
     static func primaries(_ code: UInt64) -> CFString? {
         switch code {
         case 1: kCMFormatDescriptionColorPrimaries_ITU_R_709_2
-        case 5, 6: kCMFormatDescriptionColorPrimaries_SMPTE_C // 470BG/170M: CoreMedia kennt EBU_3213 und SMPTE_C
+        case 5, 6: kCMFormatDescriptionColorPrimaries_SMPTE_C // 470BG/170M: CoreMedia knows EBU_3213 and SMPTE_C
         case 9: kCMFormatDescriptionColorPrimaries_ITU_R_2020
         case 11: kCMFormatDescriptionColorPrimaries_DCI_P3
         case 12: kCMFormatDescriptionColorPrimaries_P3_D65
@@ -283,8 +283,8 @@ public enum VideoFormatFactory {
         }
     }
 
-    /// 24 Byte big-endian wie SEI mastering_display_colour_volume: Primaerfarben in der Reihenfolge
-    /// G, B, R (je x, y in 0,00002), Weisspunkt x, y, max. und min. Leuchtdichte in 0,0001 cd/m².
+    /// 24 bytes big-endian like SEI mastering_display_colour_volume: primaries in the order
+    /// G, B, R (each x, y in 0.00002), white point x, y, max. and min. luminance in 0.0001 cd/m².
     public static func masteringDisplayData(_ m: MasteringDisplay) -> Data {
         var d = Data()
         func u16(_ v: Double) { let x = UInt16(clamping: Int((v * 50_000).rounded())); d.append(UInt8(x >> 8)); d.append(UInt8(x & 0xFF)) }
@@ -300,24 +300,24 @@ public enum VideoFormatFactory {
         return d
     }
 
-    /// 4 Byte big-endian: MaxCLL, MaxFALL in cd/m².
-    public static func contentLightLevelData(maxCLL: UInt64, maxFALL: UInt64) -> Data {
-        let a = UInt16(clamping: maxCLL), b = UInt16(clamping: maxFALL)
+    /// 4 bytes big-endian: MaxCLL, MaxFALL in cd/m².
+    public static func contentLightLevelData(maxCLL: UInt64, maxCase: UInt64) -> Data {
+        let a = UInt16(clamping: maxCLL), b = UInt16(clamping: maxCase)
         return Data([UInt8(a >> 8), UInt8(a & 0xFF), UInt8(b >> 8), UInt8(b & 0xFF)])
     }
 }
 
 extension VideoFormat {
-    /// Rueckfall auf das Seitenverhaeltnis des Servers (`technik.video.anzeige_breite`/`anzeige_hoehe`): nur wenn
-    /// weder Container noch VUI eines nennen (`pixelAspect` nil) und die Anzeige von den gespeicherten Bildpunkten
-    /// abweicht. Gibt nil zurueck, wenn nichts zu tun ist.
-    public func mitAnzeige(breite: Int, hoehe: Int) -> VideoFormat? {
-        guard pixelAspect == nil, breite > 0, hoehe > 0, dimensions.width > 0, dimensions.height > 0 else { return nil }
-        // PAR = (Anzeige B / H) / (gespeichert B / H) = AB * GH : AH * GB
-        var h = breite * Int(dimensions.height), v = hoehe * Int(dimensions.width)
+    /// Fallback to the server's aspect ratio (`tech.video.display_width`/`display_height`): only if
+    /// neither container nor VUI names one (`pixelAspect` nil) and the display differs from the stored
+    /// pixels. Returns nil if there is nothing to do.
+    public func withDisplaySize(width: Int, height: Int) -> VideoFormat? {
+        guard pixelAspect == nil, width > 0, height > 0, dimensions.width > 0, dimensions.height > 0 else { return nil }
+        // PAR = (display W / H) / (stored W / H) = AB * GH : AH * GB
+        var h = width * Int(dimensions.height), v = height * Int(dimensions.width)
         guard h != v else { return nil }
-        func ggt(_ a: Int, _ b: Int) -> Int { b == 0 ? max(a, 1) : ggt(b, a % b) }
-        let g = ggt(h, v); h /= g; v /= g
+        func greatestCommonDivisor(_ a: Int, _ b: Int) -> Int { b == 0 ? max(a, 1) : greatestCommonDivisor(b, a % b) }
+        let g = greatestCommonDivisor(h, v); h /= g; v /= g
         var ext = (CMFormatDescriptionGetExtensions(formatDescription) as? [CFString: Any]) ?? [:]
         ext[kCMFormatDescriptionExtension_PixelAspectRatio] = [kCMFormatDescriptionKey_PixelAspectRatioHorizontalSpacing: h,
                                                                kCMFormatDescriptionKey_PixelAspectRatioVerticalSpacing: v]
@@ -327,11 +327,11 @@ extension VideoFormat {
                                                 width: dimensions.width, height: dimensions.height,
                                                 extensions: ext as CFDictionary, formatDescriptionOut: &fd)
         guard st == noErr, let fd else { return nil }
-        var neu = VideoFormat(formatDescription: fd, codecType: codecType, configuration: configuration, colourSource: colourSource,
+        var new = VideoFormat(formatDescription: fd, codecType: codecType, configuration: configuration, colourSource: colourSource,
                               masteringSource: masteringSource, lightLevelSource: lightLevelSource, dimensions: dimensions,
                               frameRate: frameRate)
-        neu.dolbyVision = dolbyVision
-        neu.sampleRewriter = sampleRewriter
-        return neu
+        new.dolbyVision = dolbyVision
+        new.sampleRewriter = sampleRewriter
+        return new
     }
 }

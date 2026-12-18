@@ -7,8 +7,8 @@ public enum SampleBufferFactory {
 
     public static func time(_ ns: Nanoseconds) -> CMTime { CMTime(value: ns, timescale: nanoTimescale) }
 
-    /// Ein Videobild je Paket (Lacing bei Video kommt praktisch nicht vor; falls doch, je Rahmen ein Sample).
-    /// Matroska kennt nur PTS (DTS bleibt ungueltig, die Display-Layer ordnet selbst); MPEG-TS liefert auch DTS.
+    /// One video frame per packet (lacing practically never occurs for video; if it does, one sample per frame).
+    /// Matroska only knows PTS (DTS stays invalid, the display layer orders by itself); MPEG-TS also delivers DTS.
     public static func video(_ p: MediaPacket, format: CMVideoFormatDescription, frameDuration: Nanoseconds?,
                              doNotDisplay: Bool = false) throws -> CMSampleBuffer {
         let block = try blockBuffer(p.frames)
@@ -39,12 +39,12 @@ public enum SampleBufferFactory {
         return sb
     }
 
-    /// Alle Rahmen eines Blocks (Lacing) als ein Audio-Sample-Buffer mit Paketbeschreibungen.
-    /// `pts`: genaue Darstellungszeit (Feeder: aus der Rahmenzaehlung fortgeschrieben), sonst die des Pakets
+    /// All frames of a block (lacing) as one audio sample buffer with packet descriptions.
+    /// `pts`: exact presentation time (feeder: carried forward from the frame count), otherwise the packet's
     public static func audio(_ p: MediaPacket, format: AudioFormat, pts: CMTime? = nil) throws -> CMSampleBuffer {
         var p = p
-        // MP3: je Paketbeschreibung genau ein Rahmen (Container-Pakete koennen mehrere enthalten)
-        if format.formatID == kAudioFormatMPEGLayer3 { p.frames = MPEGAudioHeader.einzelrahmen(p.frames) }
+        // MP3: exactly one frame per packet description (container packets can hold several)
+        if format.formatID == kAudioFormatMPEGLayer3 { p.frames = MPEGAudioHeader.singleFrames(p.frames) }
         let block = try blockBuffer(p.frames)
         let start = pts ?? time(p.timestamp)
         if format.formatID == kAudioFormatLinearPCM, format.bytesPerFrame > 0 {
@@ -71,7 +71,7 @@ public enum SampleBufferFactory {
         return sb
     }
 
-    /// Kopiert die Rahmen in einen zusammenhaengenden CMBlockBuffer (CoreMedia verwaltet den Speicher).
+    /// Copies the frames into a contiguous CMBlockBuffer (CoreMedia manages the memory).
     static func blockBuffer(_ frames: [Data]) throws -> CMBlockBuffer {
         let total = frames.reduce(0) { $0 + $1.count }
         var bb: CMBlockBuffer?

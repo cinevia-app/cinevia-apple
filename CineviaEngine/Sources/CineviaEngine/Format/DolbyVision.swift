@@ -1,15 +1,15 @@
 import Foundation
 
-// Dolby Vision in Matroska: Die Konfiguration steht als BlockAdditionMapping (BlockAddIDType 'dvcC' bis Profil 7,
-// 'dvvC' ab Profil 8) mit dem 24-Byte-Konfigurationssatz in BlockAddIDExtraData. Die RPU (Metadaten je Bild) steht im
-// Bild selbst als HEVC-NAL-Einheit Typ 62, bei Profil 7 (Blu-ray, zwei Schichten in einer Spur, wie MakeMKV sie
-// schreibt) die Erweiterungsschicht als NAL-Typ 63. BlockAdditions (BlockAdditional) traegt bei Dolby Vision nichts.
+// Dolby Vision in Matroska: the configuration is stored as a BlockAdditionMapping (BlockAddIDType 'dvcC' up to profile 7,
+// 'dvvC' from profile 8) with the 24-byte configuration record in BlockAddIDExtraData. The RPU (metadata per frame) is in
+// the frame itself as HEVC NAL unit type 62; for profile 7 (Blu-ray, two layers in one track, as MakeMKV
+// writes it) the enhancement layer is NAL type 63. BlockAdditions (BlockAdditional) carry nothing for Dolby Vision.
 //
-// Apple beschreibt Dolby Vision wie in MP4: Profil 5 als Codec 'dvh1' mit hvcC + dvcC, Profil 8.x als 'hvc1' mit
-// hvcC + dvvC (abwaertsvertraeglich). Profil 7 kann kein Apple-Geraet; die Engine setzt es auf 8.1 um: die
-// Erweiterungsschicht faellt weg, die RPU verliert die NLQ-Daten und meldet "keine Restschicht".
+// Apple describes Dolby Vision as in MP4: profile 5 as codec 'dvh1' with hvcC + dvcC, profile 8.x as 'hvc1' with
+// hvcC + dvvC (backward compatible). No Apple device can do profile 7; the engine converts it to 8.1: the
+// enhancement layer is dropped, the RPU loses the NLQ data and reports "no residual layer".
 
-/// Dolby Vision Decoder Configuration Record (dvcC/dvvC/dvwC), 24 Byte.
+/// Dolby Vision Decoder Configuration Record (dvcC/dvvC/dvwC), 24 bytes.
 public struct DolbyVisionConfiguration: Sendable, Equatable {
     public var versionMajor: UInt8 = 1
     public var versionMinor: UInt8 = 0
@@ -18,7 +18,7 @@ public struct DolbyVisionConfiguration: Sendable, Equatable {
     public var rpuPresent: Bool
     public var elPresent: Bool
     public var blPresent: Bool
-    /// 0 = keine (Profil 5, IPTPQc2), 1 = HDR10, 2 = SDR, 4 = HLG, 6 = Blu-ray HDR10 (Profil 7)
+    /// 0 = none (profile 5, IPTPQc2), 1 = HDR10, 2 = SDR, 4 = HLG, 6 = Blu-ray HDR10 (profile 7)
     public var blSignalCompatibilityID: Int
     public var mdCompression: Int = 0
 
@@ -60,13 +60,13 @@ public struct DolbyVisionConfiguration: Sendable, Equatable {
         return Data(b)
     }
 
-    /// Atomname in der Sample-Beschreibung: dvcC bis Profil 7, dvvC fuer 8 bis 10.
+    /// Atom name in the sample description: dvcC up to profile 7, dvvC for 8 to 10.
     public var atomName: String { profile <= 7 ? "dvcC" : "dvvC" }
 
-    /// "8.1", "5", "7.6" (Profil.Kompatibilitaet; bei 5 ohne Kompatibilitaet).
+    /// "8.1", "5", "7.6" (profile.compatibility; for 5 without compatibility).
     public var name: String { blSignalCompatibilityID == 0 ? "\(profile)" : "\(profile).\(blSignalCompatibilityID)" }
 
-    /// Konfiguration fuer den Strom nach der Umsetzung von Profil 7 auf 8.1.
+    /// Configuration for the stream after converting profile 7 to 8.1.
     public var asProfile81: DolbyVisionConfiguration {
         var c = DolbyVisionConfiguration(profile: 8, level: level, blSignalCompatibilityID: 1)
         c.versionMajor = versionMajor
@@ -75,23 +75,23 @@ public struct DolbyVisionConfiguration: Sendable, Equatable {
     }
 }
 
-/// Was die Engine mit einer Dolby-Vision-Spur macht.
+/// What the engine does with a Dolby Vision track.
 public enum DolbyVisionMode: Sendable, Equatable {
-    /// Profil 5: 'dvh1', ohne Dolby Vision ist das Bild falsch (IPTPQc2).
+    /// Profile 5: 'dvh1'; without Dolby Vision the picture is wrong (IPTPQc2).
     case profile5
-    /// Profil 8.x: 'hvc1' + dvvC, die Basisschicht ist HDR10/SDR/HLG.
+    /// Profile 8.x: 'hvc1' + dvvC, the base layer is HDR10/SDR/HLG.
     case profile8
-    /// Profil 7 (Blu-ray): Erweiterungsschicht verwerfen, RPU nach 8.1 umsetzen.
+    /// Profile 7 (Blu-ray): discard the enhancement layer, convert the RPU to 8.1.
     case profile7To81
-    /// Profil, das die Engine nicht nach Dolby Vision bringt (4, 7 ohne RPU …): nur die Basisschicht, RPU und
-    /// Erweiterungsschicht werden entfernt.
+    /// A profile that the engine does not turn into Dolby Vision (4, 7 without RPU …): base layer only, RPU and
+    /// enhancement layer are removed.
     case baseLayerOnly
 }
 
 public struct DolbyVisionInfo: Sendable, Equatable {
-    /// Konfiguration aus dem Container
+    /// Configuration from the container
     public var source: DolbyVisionConfiguration
-    /// Konfiguration, mit der die Engine das Format beschreibt (nil bei `baseLayerOnly`)
+    /// Configuration with which the engine describes the format (nil for `baseLayerOnly`)
     public var output: DolbyVisionConfiguration?
     public var mode: DolbyVisionMode
 
@@ -113,18 +113,18 @@ public struct DolbyVisionInfo: Sendable, Equatable {
         }
     }
 
-    /// Fuer Diagnose und Spurliste: "Dolby Vision 8.1", "Dolby Vision 7.6 -> 8.1".
+    /// For diagnostics and the track list: "Dolby Vision 8.1", "Dolby Vision 7.6 -> 8.1".
     public var description: String {
         switch mode {
         case .profile5, .profile8: "Dolby Vision \(source.name)"
         case .profile7To81: "Dolby Vision \(source.name) -> 8.1"
-        case .baseLayerOnly: "Dolby Vision \(source.name) (nur Basisschicht)"
+        case .baseLayerOnly: "Dolby Vision \(source.name) (base layer only)"
         }
     }
 }
 
 public extension MediaTrack {
-    /// Dolby-Vision-Konfiguration aus den BlockAdditionMappings (Matroska).
+    /// Dolby Vision configuration from the BlockAdditionMappings (Matroska).
     var dolbyVisionConfiguration: DolbyVisionConfiguration? {
         let types = [DolbyVisionConfiguration.typeDVVC, DolbyVisionConfiguration.typeDVCC, DolbyVisionConfiguration.typeDVWC]
         for t in types {
@@ -144,19 +144,19 @@ public enum DolbyVisionError: Error, Equatable, CustomStringConvertible {
 
     public var description: String {
         switch self {
-        case .notAnRPU: "keine Dolby-Vision-RPU (Praefix 0x19 fehlt)"
-        case let .unsupported(s): "RPU nicht umsetzbar: \(s)"
-        case let .malformed(s): "RPU fehlerhaft: \(s)"
+        case .notAnRPU: "no Dolby Vision RPU (prefix 0x19 missing)"
+        case let .unsupported(s): "RPU cannot be converted: \(s)"
+        case let .malformed(s): "RPU malformed: \(s)"
         }
     }
 }
 
-/// RPU-Umsetzung von Profil 7 (MEL/FEL) nach 8.1. Syntax nach ETSI GS CCM 001 (rpu_data_header, rpu_data_mapping,
-/// rpu_data_nlq, vdr_dm_data_payload). Die Daten werden nicht neu kodiert, sondern bitweise kopiert; entfernt werden
-/// `nlq_method_idc` mit den NLQ-Pivots im Kopf und die NLQ-Daten, gesetzt werden `el_spatial_resampling_filter_flag = 0`
-/// und `disable_residual_flag = 1`. Danach neue Ausrichtung, CRC-32 (MPEG-2) und Endbyte 0x80.
+/// RPU conversion from profile 7 (MEL/FEL) to 8.1. Syntax per ETSI GS CCM 001 (rpu_data_header, rpu_data_mapping,
+/// rpu_data_nlq, vdr_dm_data_payload). The data is not re-encoded but copied bit by bit; removed are
+/// `nlq_method_idc` with the NLQ pivots in the header and the NLQ data; set are `el_spatial_resampling_filter_flag = 0`
+/// and `disable_residual_flag = 1`. Then new alignment, CRC-32 (MPEG-2) and end byte 0x80.
 public enum DolbyVisionRPU {
-    /// Kopf und Lage der Abschnitte einer RPU (Bitpositionen ab dem Byte nach dem Praefix 0x19).
+    /// Header and position of the sections of an RPU (bit positions from the byte after the prefix 0x19).
     public struct Layout: Sendable, Equatable {
         public var rpuType = 0
         public var rpuFormat = 0
@@ -172,22 +172,22 @@ public enum DolbyVisionRPU {
         public var dmPresent = false
         public var usePrevious = false
         public var nlqMethodIDC: Int?
-        /// Kopfteil mit nlq_method_idc und den NLQ-Pivots
+        /// Header part with nlq_method_idc and the NLQ pivots
         public var nlqHeader: Range<Int>?
         public var nlqData: Range<Int>?
         public var mappingEnd = 0
-        /// Beginn der Fuellbits vor den Erweiterungsbloecken des DM-Teils und Ende der Ausrichtung
+        /// Start of the padding bits before the extension blocks of the DM part and end of the alignment
         public var dmAlignment: Range<Int>?
-        /// Ende der Nutzdaten (Beginn der CRC)
+        /// End of the payload (start of the CRC)
         public var payloadEnd = 0
         public var crcStored: UInt32 = 0
         public var crcComputed: UInt32 = 0
     }
 
-    /// Liest die Lage der Abschnitte. `rbsp` beginnt mit 0x19 (ohne NAL-Kopf, ohne Emulationsschutz).
+    /// Reads the position of the sections. `rbsp` starts with 0x19 (without NAL header, without emulation prevention).
     public static func layout(rbsp: [UInt8], disableResidualDefault: Bool = true) throws -> Layout {
         guard rbsp.first == 0x19 else { throw DolbyVisionError.notAnRPU }
-        guard rbsp.count >= 7, rbsp.last == 0x80 else { throw DolbyVisionError.malformed("Ende 0x80 fehlt") }
+        guard rbsp.count >= 7, rbsp.last == 0x80 else { throw DolbyVisionError.malformed("end 0x80 missing") }
         let body = Array(rbsp.dropFirst())
         var L = Layout()
         L.payloadEnd = (body.count - 5) * 8
@@ -219,7 +219,7 @@ public enum DolbyVisionRPU {
                 L.disableResidual = r.bits(1) == 1
             }
         } else {
-            throw DolbyVisionError.unsupported("RPU ohne vdr_seq_info (Werte aus der vorigen RPU)")
+            throw DolbyVisionError.unsupported("RPU without vdr_seq_info (values from the previous RPU)")
         }
         guard L.coefficientDataType == 0 else { throw DolbyVisionError.unsupported("coefficient_data_type \(L.coefficientDataType)") }
         L.dmPresent = r.bits(1) == 1
@@ -234,7 +234,7 @@ public enum DolbyVisionRPU {
             var pieces = [Int]()
             for _ in 0..<3 {
                 let n = r.ue() + 2
-                guard n <= 9 else { throw DolbyVisionError.malformed("\(n) Pivots") }
+                guard n <= 9 else { throw DolbyVisionError.malformed("\(n) pivots") }
                 r.skip(n * L.blBitDepth)
                 pieces.append(n - 1)
             }
@@ -245,13 +245,13 @@ public enum DolbyVisionRPU {
                 L.nlqHeader = s..<r.pos
             }
             let nx = r.ue() + 1, ny = r.ue() + 1
-            guard nx == 1, ny == 1 else { throw DolbyVisionError.unsupported("\(nx)×\(ny) Partitionen") }
-            // rpu_data_mapping: bei einer Partition ohne Praediktoren kein mapping_param_pred_flag
+            guard nx == 1, ny == 1 else { throw DolbyVisionError.unsupported("\(nx)×\(ny) partitions") }
+            // rpu_data_mapping: with one partition without predictors there is no mapping_param_pred_flag
             for cmp in 0..<3 {
                 for _ in 0..<pieces[cmp] {
                     let idc = r.ue()
                     switch idc {
-                    case 0: // Polynom
+                    case 0: // polynomial
                         let order = r.ue() + 1
                         if order == 1, r.bits(1) == 1 { throw DolbyVisionError.unsupported("linear_interp_flag") }
                         for _ in 0...order { _ = r.se(); r.skip(denom) }
@@ -280,8 +280,8 @@ public enum DolbyVisionRPU {
         }
         if L.dmPresent {
             _ = r.ue(); _ = r.ue(); _ = r.ue() // affected/current_dm_metadata_id, scene_refresh_flag
-            r.skip(9 * 16 + 3 * 32 + 9 * 16) // ycc_to_rgb, Offsets, rgb_to_lms
-            r.skip(16 + 16 + 16 + 32) // signal_eotf, Parameter
+            r.skip(9 * 16 + 3 * 32 + 9 * 16) // ycc_to_rgb, offsets, rgb_to_lms
+            r.skip(16 + 16 + 16 + 32) // signal_eotf, parameters
             r.skip(5 + 2 + 2 + 2 + 12 + 12 + 10) // signal_*, source_min/max_pq, source_diagonal
             let blocks = r.ue()
             if blocks > 0 {
@@ -291,11 +291,11 @@ public enum DolbyVisionRPU {
             }
         }
         if L.mappingEnd == 0 { L.mappingEnd = r.pos }
-        guard !r.overrun, r.pos <= L.payloadEnd else { throw DolbyVisionError.malformed("zu kurz") }
+        guard !r.overrun, r.pos <= L.payloadEnd else { throw DolbyVisionError.malformed("too short") }
         return L
     }
 
-    /// Setzt eine RPU (rbsp ab 0x19) nach Profil 8.1 um. Ohne Restschicht bleibt nur die CRC gleich.
+    /// Converts an RPU (rbsp from 0x19) to profile 8.1. Without a residual layer only the CRC stays the same.
     public static func convertToProfile81(rbsp: [UInt8]) throws -> [UInt8] {
         let L = try layout(rbsp: rbsp)
         guard L.crcStored == L.crcComputed else { throw DolbyVisionError.malformed("CRC") }
@@ -316,10 +316,10 @@ public enum DolbyVisionRPU {
             copy(to: a.lowerBound)
             r.skip(a.count)
             w.alignZero()
-            // Ab hier steht alles in der Quelle auf Bytegrenze und bleibt es im Ziel
+            // From here on everything in the source is on a byte boundary and stays so in the target
             w.append(bytes: body[(a.upperBound / 8)..<(L.payloadEnd / 8)])
         } else {
-            // Rest bis zur CRC: ohne Erweiterungsbloecke nur Fuellbits (oder ein DM-Teil ohne Ausrichtung)
+            // Rest up to the CRC: without extension blocks only padding bits (or a DM part without alignment)
             let rest = L.payloadEnd - r.pos
             var t = r
             let trailing = rest < 8 ? t.bits(rest) : 1
@@ -341,7 +341,7 @@ public enum DolbyVisionRPU {
         return c
     }
 
-    // MARK: - Emulationsschutz (H.265 7.4.2)
+    // MARK: - Emulation prevention (H.265 7.4.2)
 
     public static func removeEmulationPrevention(_ b: some Collection<UInt8>) -> [UInt8] {
         var out = [UInt8](); out.reserveCapacity(b.count)
@@ -366,22 +366,22 @@ public enum DolbyVisionRPU {
     }
 }
 
-/// Schreibt die Bilder einer Dolby-Vision-Spur fuer die Ausgabe um (laengenpraefixierte NAL-Einheiten wie in MKV/MP4).
-/// Profil 7 -> 8.1: NAL 63 (Erweiterungsschicht) faellt weg, NAL 62 (RPU) wird umgesetzt. Nur Basisschicht: 62 und 63
-/// fallen weg. Scheitert eine RPU, faellt sie weg (das Bild bleibt HDR10); gezaehlt in `statistik`.
+/// Rewrites the frames of a Dolby Vision track for output (length-prefixed NAL units as in MKV/MP4).
+/// Profile 7 -> 8.1: NAL 63 (enhancement layer) is dropped, NAL 62 (RPU) is converted. Base layer only: 62 and 63
+/// are dropped. If an RPU fails, it is dropped (the picture stays HDR10); counted in `statsSnapshot`.
 public final class DolbyVisionSampleRewriter: @unchecked Sendable {
-    public struct Statistik: Sendable, Equatable {
-        public var bilder = 0
-        public var rpuUmgesetzt = 0
-        public var rpuVerworfen = 0
-        public var erweiterungVerworfen = 0
-        public var letzterFehler: String?
+    public struct Stats: Sendable, Equatable {
+        public var images = 0
+        public var rpuConverted = 0
+        public var rpuDropped = 0
+        public var extensionDiscarded = 0
+        public var lastError: String?
     }
 
     public let mode: DolbyVisionMode
     let nalLengthSize: Int
     private let lock = NSLock()
-    private var stat = Statistik()
+    private var stat = Stats()
 
     public init?(mode: DolbyVisionMode, nalLengthSize: Int) {
         guard mode == .profile7To81 || mode == .baseLayerOnly, (1...4).contains(nalLengthSize) else { return nil }
@@ -389,14 +389,14 @@ public final class DolbyVisionSampleRewriter: @unchecked Sendable {
         self.nalLengthSize = nalLengthSize
     }
 
-    public var statistik: Statistik { lock.withLock { stat } }
+    public var statsSnapshot: Stats { lock.withLock { stat } }
 
     public func rewrite(_ frame: Data) -> Data {
         let b = [UInt8](frame)
         var out = [UInt8](); out.reserveCapacity(b.count)
         var o = 0
-        var s = Statistik()
-        s.bilder = 1
+        var s = Stats()
+        s.images = 1
         while o + nalLengthSize <= b.count {
             var n = 0
             for i in 0..<nalLengthSize { n = n << 8 | Int(b[o + i]) }
@@ -406,20 +406,20 @@ public final class DolbyVisionSampleRewriter: @unchecked Sendable {
             let type = (b[start] >> 1) & 0x3F
             switch type {
             case 63:
-                s.erweiterungVerworfen += 1
+                s.extensionDiscarded += 1
                 continue
             case 62 where mode == .baseLayerOnly:
-                s.rpuVerworfen += 1
+                s.rpuDropped += 1
                 continue
             case 62 where end - start > 2:
                 do {
                     let rbsp = DolbyVisionRPU.removeEmulationPrevention(b[(start + 2)..<end])
-                    let neu = DolbyVisionRPU.addEmulationPrevention(try DolbyVisionRPU.convertToProfile81(rbsp: rbsp))
-                    append(nal: Array(b[start..<(start + 2)]) + neu, to: &out)
-                    s.rpuUmgesetzt += 1
+                    let new = DolbyVisionRPU.addEmulationPrevention(try DolbyVisionRPU.convertToProfile81(rbsp: rbsp))
+                    append(nal: Array(b[start..<(start + 2)]) + new, to: &out)
+                    s.rpuConverted += 1
                 } catch {
-                    s.rpuVerworfen += 1
-                    s.letzterFehler = "\(error)"
+                    s.rpuDropped += 1
+                    s.lastError = "\(error)"
                 }
                 continue
             default:
@@ -428,11 +428,11 @@ public final class DolbyVisionSampleRewriter: @unchecked Sendable {
             out += b[(start - nalLengthSize)..<end]
         }
         lock.withLock {
-            stat.bilder += s.bilder
-            stat.rpuUmgesetzt += s.rpuUmgesetzt
-            stat.rpuVerworfen += s.rpuVerworfen
-            stat.erweiterungVerworfen += s.erweiterungVerworfen
-            if let f = s.letzterFehler { stat.letzterFehler = f }
+            stat.images += s.images
+            stat.rpuConverted += s.rpuConverted
+            stat.rpuDropped += s.rpuDropped
+            stat.extensionDiscarded += s.extensionDiscarded
+            if let f = s.lastError { stat.lastError = f }
         }
         return Data(out)
     }
@@ -444,7 +444,7 @@ public final class DolbyVisionSampleRewriter: @unchecked Sendable {
     }
 }
 
-/// Bits schreiben, MSB zuerst.
+/// Write bits, MSB first.
 struct BitWriter {
     private(set) var bytes: [UInt8] = []
     private var acc: UInt8 = 0
@@ -462,7 +462,7 @@ struct BitWriter {
         while used != 0 { write(0, 1) }
     }
 
-    /// Nur auf Bytegrenze.
+    /// Only on a byte boundary.
     mutating func append(bytes b: ArraySlice<UInt8>) {
         precondition(used == 0)
         bytes += b

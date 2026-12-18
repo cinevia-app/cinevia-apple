@@ -1,6 +1,6 @@
 import Foundation
 
-/// Ein dekodiertes Bild eines PGS-Bildsatzes, positioniert im Videobild.
+/// A decoded image of a PGS display set, positioned in the video frame.
 public struct PGSBitmap: Sendable, Equatable {
     public var objectID: Int
     public var x: Int
@@ -8,14 +8,14 @@ public struct PGSBitmap: Sendable, Equatable {
     public var width: Int
     public var height: Int
     public var isForced: Bool
-    /// RGBA, 8 Bit je Kanal, Alpha vormultipliziert, zeilenweise ohne Auffuellung (width × 4 Byte je Zeile)
+    /// RGBA, 8 bits per channel, alpha premultiplied, row by row without padding (width × 4 bytes per row)
     public var rgba: Data
-    /// RLE-Zeilen, deren Laenge nicht zur Objektbreite passte, und gelesene Zeilen (Pruefung; 0 und Objekthoehe erwartet)
+    /// RLE rows whose length did not match the object width, and rows read (check; 0 and the object height expected)
     public var rleBadLines = 0
     public var rleLines = 0
 }
 
-/// Ein Bildsatz (Display Set): ab `time` gilt diese Darstellung; ohne Bitmaps wird geloescht.
+/// A display set: from `time` on this presentation applies; without bitmaps it clears.
 public struct PGSDisplaySet: Sendable, Equatable {
     public var time: Nanoseconds
     public var videoWidth: Int
@@ -32,16 +32,16 @@ public enum PGSError: Error, CustomStringConvertible, Sendable {
     case rle(String)
     public var description: String {
         switch self {
-        case let .truncated(t): "PGS-Segment 0x\(String(t, radix: 16)) abgeschnitten"
+        case let .truncated(t): "PGS segment 0x\(String(t, radix: 16)) truncated"
         case let .rle(m): "PGS-RLE: \(m)"
         }
     }
 }
 
-/// Liest PGS-Segmente (Blu-ray Presentation Graphics, auch S_HDMV/PGS in Matroska):
-/// PCS 0x16, WDS 0x17, PDS 0x14, ODS 0x15, END 0x80. Der Zustand (Paletten, Objekte) gilt je Epoche
-/// und wird ueber Pakete hinweg gehalten; jedes END liefert einen Bildsatz.
-/// Die Darstellung ueber dem Video ist noch nicht gebaut (siehe docs/offen.md).
+/// Reads PGS segments (Blu-ray Presentation Graphics, also S_HDMV/PGS in Matroska):
+/// PCS 0x16, WDS 0x17, PDS 0x14, ODS 0x15, END 0x80. The state (palettes, objects) applies per epoch
+/// and is kept across packets; each END delivers a display set.
+/// The presentation over the video is not built yet (see docs/offen.md).
 public struct PGSDecoder: Sendable {
     struct Composition {
         var time: Nanoseconds
@@ -61,7 +61,7 @@ public struct PGSDecoder: Sendable {
     private var palettes: [Int: [UInt32]] = [:]
     private var objects: [Int: Object] = [:]
     private var composition: Composition?
-    /// Rest eines Segments, das ueber das Paketende hinausreicht
+    /// Remainder of a segment that extends past the end of the packet
     private var carry: [UInt8] = []
     private var carryTime: Nanoseconds = 0
 
@@ -71,7 +71,7 @@ public struct PGSDecoder: Sendable {
         let b = carry + [UInt8](data)
         let t = carry.isEmpty ? time : carryTime
         carry = []
-        // Eine .sup-Datei hat vor jedem Segment "PG" + PTS + DTS; im Container fehlt das
+        // A .sup file has "PG" + PTS + DTS before each segment; in a container that is missing
         var out: [PGSDisplaySet] = []
         var i = 0
         while i < b.count {
@@ -84,7 +84,7 @@ public struct PGSDecoder: Sendable {
             i += 3 + len
             switch type {
             case 0x16: try parsePCS(seg, time: t)
-            case 0x17: break // WDS: Fenster; die Positionen der Objekte stehen im PCS
+            case 0x17: break // WDS: windows; the positions of the objects are in the PCS
             case 0x14: try parsePDS(seg)
             case 0x15: try parseODS(seg)
             case 0x80: if let s = try finish() { out.append(s) }
@@ -131,7 +131,7 @@ public struct PGSDecoder: Sendable {
         guard s.count >= 4 else { throw PGSError.truncated(segment: 0x15) }
         let id = u16(s, 0)
         let seq = s[3]
-        if seq & 0x80 != 0 { // erstes Stueck
+        if seq & 0x80 != 0 { // first piece
             guard s.count >= 11 else { throw PGSError.truncated(segment: 0x15) }
             let length = Int(s[4]) << 16 | Int(s[5]) << 8 | Int(s[6])
             var o = Object()
@@ -142,7 +142,7 @@ public struct PGSDecoder: Sendable {
         } else {
             objects[id]?.rle += s[4...]
         }
-        if seq & 0x40 != 0 { objects[id]?.complete = true } // letztes Stueck
+        if seq & 0x40 != 0 { objects[id]?.complete = true } // last piece
     }
 
     private mutating func finish() throws -> PGSDisplaySet? {
@@ -173,15 +173,15 @@ public struct PGSDecoder: Sendable {
                              compositionState: c.state, bitmaps: bitmaps)
     }
 
-    /// RLE der Blu-ray-Grafik: Byte != 0 ist ein Bildpunkt dieser Farbe; 0x00 leitet ein:
-    /// 0x00 Zeilenende, 0b00LLLLLL L× Farbe 0, 0b01LLLLLL LLLLLLLL (14 Bit) × Farbe 0,
-    /// 0b10LLLLLL CC L× Farbe C, 0b11LLLLLL LLLLLLLL CC (14 Bit) × Farbe C.
-    /// Ergebnis: width × height Palettenindizes; zu kurze Zeilen bleiben 0, zu lange werden abgeschnitten.
+    /// RLE of Blu-ray graphics: a byte != 0 is a pixel of that color; 0x00 introduces:
+    /// 0x00 end of line, 0b00LLLLLL L× color 0, 0b01LLLLLL LLLLLLLL (14 bits) × color 0,
+    /// 0b10LLLLLL CC L× color C, 0b11LLLLLL LLLLLLLL CC (14 bits) × color C.
+    /// Result: width × height palette indices; rows that are too short stay 0, rows that are too long are cut off.
     public static func decodeRLE(_ d: [UInt8], width: Int, height: Int) throws -> [UInt8] {
         try decodeRLEChecked(d, width: width, height: height).indices
     }
 
-    /// Wie decodeRLE, zaehlt zusaetzlich Zeilen, deren Laenge nicht der Breite entspricht (Pruefung).
+    /// Like decodeRLE, additionally counts rows whose length does not match the width (check).
     public static func decodeRLEChecked(_ d: [UInt8], width: Int, height: Int) throws -> (indices: [UInt8], badLines: Int, lines: Int) {
         var out = [UInt8](repeating: 0, count: width * height)
         var x = 0, y = 0, i = 0, bad = 0, raw = 0
@@ -198,27 +198,27 @@ public struct PGSDecoder: Sendable {
         while i < d.count, y < height {
             let b = d[i]; i += 1
             if b != 0 { put(b, 1); continue }
-            guard i < d.count else { throw PGSError.rle("Daten enden nach 0x00") }
+            guard i < d.count else { throw PGSError.rle("data ends after 0x00") }
             let f = d[i]; i += 1
             if f == 0 { if raw != width { bad += 1 }; raw = 0; x = 0; y += 1; continue }
             switch f & 0xC0 {
             case 0x00: put(0, Int(f & 0x3F))
             case 0x40:
-                guard i < d.count else { throw PGSError.rle("Laenge abgeschnitten") }
+                guard i < d.count else { throw PGSError.rle("length truncated") }
                 put(0, Int(f & 0x3F) << 8 | Int(d[i])); i += 1
             case 0x80:
-                guard i < d.count else { throw PGSError.rle("Farbe abgeschnitten") }
+                guard i < d.count else { throw PGSError.rle("color truncated") }
                 put(d[i], Int(f & 0x3F)); i += 1
             default:
-                guard i + 1 < d.count else { throw PGSError.rle("Laenge/Farbe abgeschnitten") }
+                guard i + 1 < d.count else { throw PGSError.rle("length/color truncated") }
                 put(d[i + 1], Int(f & 0x3F) << 8 | Int(d[i])); i += 2
             }
         }
         return (out, bad, y)
     }
 
-    /// YCbCr (BT.709, begrenzter Bereich, wie bei Blu-ray-HD-Grafik) nach RGBA, Alpha vormultipliziert.
-    /// Ergebnis als 0xRRGGBBAA.
+    /// YCbCr (BT.709, limited range, as with Blu-ray HD graphics) to RGBA, alpha premultiplied.
+    /// Result as 0xRRGGBBAA.
     static func rgba(y: UInt8, cr: UInt8, cb: UInt8, a: UInt8) -> UInt32 {
         let Y = 1.164383 * (Double(y) - 16), Cb = Double(cb) - 128, Cr = Double(cr) - 128
         func c(_ v: Double) -> UInt32 {

@@ -1,42 +1,42 @@
 import Foundation
 
-/// DVD-Untertitel (Subpicture, "VobSub"): ein SPU-Paket je Untertitel, aus dem VOB (Private Stream 1, 0x20-0x3F) oder
-/// aus Matroska (`S_VOBSUB`, CodecPrivate wie die .idx-Datei).
+/// DVD subtitles (subpicture, "VobSub"): one SPU packet per subtitle, from the VOB (private stream 1, 0x20-0x3F) or
+/// from Matroska (`S_VOBSUB`, CodecPrivate like the .idx file).
 ///
-/// Aufbau eines SPU (DVD-Video, Subpicture Unit): 2 Byte Groesse, 2 Byte Lage der ersten Steuerfolge, dazwischen die
-/// Bildpunkte als RLE mit 2 Bit je Punkt, oberes und unteres Halbbild getrennt. Steuerfolgen: 2 Byte Verzoegerung
-/// (Einheiten zu 1024/90000 s), 2 Byte Lage der naechsten, dann Befehle:
-/// 00 erzwungen anzeigen, 01 anzeigen, 02 ausblenden, 03 Farben (4 × 4 Bit Index in die Palette), 04 Deckkraft
-/// (4 × 4 Bit), 05 Bereich (x1, x2, y1, y2 zu je 12 Bit), 06 Lage der Halbbilder, 07 Farbwechsel (CHG_COLCON), FF Ende.
+/// Structure of an SPU (DVD-Video, subpicture unit): 2 bytes size, 2 bytes position of the first control sequence, in between the
+/// pixels as RLE with 2 bits per pixel, top and bottom field separate. Control sequences: 2 bytes delay
+/// (units of 1024/90000 s), 2 bytes position of the next one, then commands:
+/// 00 forced display, 01 display, 02 hide, 03 colors (4 × 4-bit index into the palette), 04 opacity
+/// (4 × 4 bits), 05 area (x1, x2, y1, y2 at 12 bits each), 06 position of the fields, 07 color change (CHG_COLCON), FF end.
 ///
-/// 07 (Farbwechsel, etwa Karaoke oder eine hervorgehobene Zeile): 2 Byte Laenge (mit sich selbst), dann Zeilengruppen
-/// zu 4 Byte (4 Bit frei, 12 Bit erste Zeile, 4 Bit Zahl der Spaltenwechsel, 12 Bit letzte Zeile), je Gruppe die
-/// Spaltenwechsel zu 6 Byte (2 Byte erste Spalte, 2 Byte Farben, 2 Byte Deckkraft wie 03/04); Ende 0F FF FF FF. Ein
-/// Spaltenwechsel gilt bis zum naechsten bzw. bis zum Zeilenende, ausserhalb der Gruppen gelten 03/04. Zeilen und
-/// Spalten sind Bildschirmkoordinaten wie bei 05.
+/// 07 (color change, e.g. karaoke or a highlighted line): 2 bytes length (including itself), then line groups
+/// of 4 bytes (4 bits unused, 12 bits first line, 4 bits number of column changes, 12 bits last line), per group the
+/// column changes of 6 bytes (2 bytes first column, 2 bytes colors, 2 bytes opacity like 03/04); end 0F FF FF FF. A
+/// column change applies until the next one or until the end of the line; outside the groups 03/04 apply. Lines and
+/// columns are screen coordinates as with 05.
 ///
-/// Ergebnis sind dieselben Bildsaetze wie bei PGS: einer beim Anzeigen, ein weiterer bei jeder spaeteren Steuerfolge,
-/// die Farben, Deckkraft oder Farbwechsel aendert (Karaoke laeuft so ueber mehrere Folgen), ein leerer beim Ausblenden. Anzeige,
-/// Zwischenspeicher und Skalierung (Leinwand = Bildgroesse der DVD, anamorph wie das Video) sind damit gemeinsam.
+/// The result is the same display sets as with PGS: one on display, another one for each later control sequence
+/// that changes colors, opacity or color change (karaoke runs across several sequences this way), an empty one on hide. Display,
+/// cache and scaling (canvas = picture size of the DVD, anamorphic like the video) are thus shared.
 public enum VobSub {
     public struct Setup: Sendable, Equatable {
         public var width = 720
         public var height = 576
-        /// 16 Farben als RGB
+        /// 16 colors as RGB
         public var palette: [UInt32] = (0..<16).map { UInt32($0 * 0x111111 & 0xFFFFFF) }
     }
 
-    public enum Fehler: Error, CustomStringConvertible, Sendable {
-        case kurz, steuerfolge
+    public enum Problem: Error, CustomStringConvertible, Sendable {
+        case short, controlSequence
         public var description: String {
             switch self {
-            case .kurz: "VobSub: Paket zu kurz"
-            case .steuerfolge: "VobSub: Steuerfolge ausserhalb des Pakets"
+            case .short: "VobSub: packet too short"
+            case .controlSequence: "VobSub: control sequence outside the packet"
             }
         }
     }
 
-    /// CodecPrivate im .idx-Format: "size: 720x576", "palette: rrggbb, …"
+    /// CodecPrivate in .idx format: "size: 720x576", "palette: rrggbb, …"
     public static func setup(_ codecPrivate: Data?) -> Setup {
         var s = Setup()
         guard let cp = codecPrivate, let text = String(data: cp, encoding: .utf8) else { return s }
@@ -56,86 +56,86 @@ public enum VobSub {
         return s
     }
 
-    /// Farben und Deckkraft fuer einen Teil des Bildes (je 4 Werte fuer die Punktwerte 0-3)
-    struct Faerbung: Equatable, Sendable {
+    /// Colors and opacity for a part of the image (4 values each for the pixel values 0-3)
+    struct Coloring: Equatable, Sendable {
         var colours: [Int]
         var alphas: [Int]
     }
 
-    /// Eine Zeilengruppe aus Befehl 07
-    struct Farbwechsel: Equatable, Sendable {
+    /// A line group from command 07
+    struct ColorChange: Equatable, Sendable {
         var y1: Int, y2: Int
-        /// ab Spalte x (aufsteigend)
-        var spalten: [(x: Int, faerbung: Faerbung)]
+        /// from column x (ascending)
+        var columns: [(x: Int, coloring: Coloring)]
 
         static func == (a: Self, b: Self) -> Bool {
-            a.y1 == b.y1 && a.y2 == b.y2 && a.spalten.map(\.x) == b.spalten.map(\.x) && a.spalten.map(\.faerbung) == b.spalten.map(\.faerbung)
+            a.y1 == b.y1 && a.y2 == b.y2 && a.columns.map(\.x) == b.columns.map(\.x) && a.columns.map(\.coloring) == b.columns.map(\.coloring)
         }
     }
 
-    /// Nibbles in der Reihenfolge Betonung 2, Betonung 1, Muster, Hintergrund -> Werte fuer die Punkte 3, 2, 1, 0
+    /// Nibbles in the order emphasis 2, emphasis 1, pattern, background -> values for the pixels 3, 2, 1, 0
     static func nibbles(_ hi: UInt8, _ lo: UInt8) -> [Int] { [Int(lo & 0x0F), Int(lo >> 4), Int(hi & 0x0F), Int(hi >> 4)] }
 
-    /// Befehl 07 ab `start` (dort die Laenge); nil, wenn er nicht ins Paket passt
-    static func farbwechsel(_ b: [UInt8], ab start: Int, ende size: Int) -> (gruppen: [Farbwechsel], laenge: Int)? {
+    /// Command 07 from `start` (where the length is); nil if it does not fit into the packet
+    static func colorChanges(_ b: [UInt8], fromPoint start: Int, end size: Int) -> (groups: [ColorChange], length: Int)? {
         guard start + 2 <= size else { return nil }
-        let laenge = Int(b[start]) << 8 | Int(b[start + 1])
-        guard laenge >= 2, start + laenge <= size else { return nil }
-        let ende = start + laenge
+        let length = Int(b[start]) << 8 | Int(b[start + 1])
+        guard length >= 2, start + length <= size else { return nil }
+        let end = start + length
         var p = start + 2
-        var gruppen: [Farbwechsel] = []
-        while p + 4 <= ende {
+        var groups: [ColorChange] = []
+        while p + 4 <= end {
             let w = UInt32(b[p]) << 24 | UInt32(b[p + 1]) << 16 | UInt32(b[p + 2]) << 8 | UInt32(b[p + 3])
             p += 4
             if w == 0x0FFF_FFFF { break }
             let y1 = Int(w >> 16) & 0x0FFF, n = Int(w >> 12) & 0x0F, y2 = Int(w) & 0x0FFF
-            var spalten: [(x: Int, faerbung: Faerbung)] = []
-            for _ in 0..<n where p + 6 <= ende {
-                spalten.append(((Int(b[p]) << 8 | Int(b[p + 1])) & 0x0FFF,
-                                Faerbung(colours: nibbles(b[p + 2], b[p + 3]), alphas: nibbles(b[p + 4], b[p + 5]))))
+            var columns: [(x: Int, coloring: Coloring)] = []
+            for _ in 0..<n where p + 6 <= end {
+                columns.append(((Int(b[p]) << 8 | Int(b[p + 1])) & 0x0FFF,
+                                Coloring(colours: nibbles(b[p + 2], b[p + 3]), alphas: nibbles(b[p + 4], b[p + 5]))))
                 p += 6
             }
-            gruppen.append(Farbwechsel(y1: y1, y2: y2, spalten: spalten.sorted { $0.x < $1.x }))
+            groups.append(ColorChange(y1: y1, y2: y2, columns: columns.sorted { $0.x < $1.x }))
         }
-        return (gruppen, laenge)
+        return (groups, length)
     }
 
     public static func decode(_ data: Data, time: Nanoseconds, setup: Setup) throws -> [PGSDisplaySet] {
         let b = [UInt8](data)
-        guard b.count >= 4 else { throw Fehler.kurz }
+        guard b.count >= 4 else { throw Problem.short }
         let size = min(b.count, Int(b[0]) << 8 | Int(b[1]))
         var ctrl = Int(b[2]) << 8 | Int(b[3])
-        guard ctrl + 4 <= size else { throw Fehler.steuerfolge }
+        guard ctrl + 4 <= size else { throw Problem.controlSequence }
 
-        var faerbung = Faerbung(colours: [0, 1, 2, 3], alphas: [0, 15, 15, 15])
-        var wechsel: [Farbwechsel] = []
+        var coloring = Coloring(colours: [0, 1, 2, 3], alphas: [0, 15, 15, 15])
+        var change: [ColorChange] = []
         var area: (x1: Int, x2: Int, y1: Int, y2: Int)?
         var fields: (top: Int, bottom: Int)?
         var start: Nanoseconds?, stop: Nanoseconds?
         var forced = false
         var seen = Set<Int>()
-        /// Zustaende zum Zeichnen: beim Anzeigen und nach jeder spaeteren Aenderung der Farben
-        var zustaende: [(zeit: Nanoseconds, faerbung: Faerbung, wechsel: [Farbwechsel])] = []
+        /// States for drawing: on display and after every later change of the colors
+        var states: [(time: Nanoseconds, coloring: Coloring, change: [ColorChange])] = []
         while ctrl + 4 <= size, seen.insert(ctrl).inserted {
             let delay = Nanoseconds(Int(b[ctrl]) << 8 | Int(b[ctrl + 1])) * 1024 * 1_000_000_000 / 90_000
             let next = Int(b[ctrl + 2]) << 8 | Int(b[ctrl + 3])
             var i = ctrl + 4
-            var gezeigt = false
-            let vorher = (faerbung, wechsel)
+            var wasShown = false
+            let before = (coloring, change)
             commands: while i < size {
                 let cmd = b[i]
                 i += 1
                 switch cmd {
-                case 0x00: forced = true; if start == nil { start = time + delay; gezeigt = true }
-                case 0x01: if start == nil { start = time + delay; gezeigt = true }
+                case 0x00: forced = true; if start == nil { start = time + delay; wasShown = true }
+                case 0x01: if start == nil { start = time + delay; wasShown = true }
                 case 0x02: stop = time + delay
                 case 0x03:
                     guard i + 2 <= size else { break commands }
-                    faerbung.colours = nibbles(b[i], b[i + 1])
+                    coloring.colours = nibbles(b[i], b[i + 1])
                     i += 2
                 case 0x04:
                     guard i + 2 <= size else { break commands }
-                    faerbung.alphas = nibbles(b[i], b[i + 1])
+                    coloring.alphas = nibbles(b[i], b[i + 1])
                     i += 2
                 case 0x05:
                     guard i + 6 <= size else { break commands }
@@ -147,17 +147,17 @@ public enum VobSub {
                     fields = (Int(b[i]) << 8 | Int(b[i + 1]), Int(b[i + 2]) << 8 | Int(b[i + 3]))
                     i += 4
                 case 0x07:
-                    guard let f = farbwechsel(b, ab: i, ende: size) else { break commands }
-                    wechsel = f.gruppen
-                    i += f.laenge
+                    guard let f = colorChanges(b, fromPoint: i, end: size) else { break commands }
+                    change = f.groups
+                    i += f.length
                 default:
-                    break commands   // 0xFF Ende der Folge (oder unbekannt)
+                    break commands   // 0xFF end of the sequence (or unknown)
                 }
             }
-            if gezeigt {
-                zustaende.append((start!, faerbung, wechsel))
-            } else if start != nil, stop == nil, (faerbung, wechsel) != vorher {
-                zustaende.append((time + delay, faerbung, wechsel))
+            if wasShown {
+                states.append((start!, coloring, change))
+            } else if start != nil, stop == nil, (coloring, change) != before {
+                states.append((time + delay, coloring, change))
             }
             if next == ctrl { break }
             ctrl = next
@@ -170,12 +170,12 @@ public enum VobSub {
             var bad = 0
             bad += decodeField(b, from: fields.top, end: size, width: w, rows: stride(from: 0, to: h, by: 2), into: &indices)
             bad += decodeField(b, from: fields.bottom, end: size, width: w, rows: stride(from: 1, to: h, by: 2), into: &indices)
-            for z in zustaende {
-                let rgba = zeichne(indices, breite: w, hoehe: h, x0: area.x1, y0: area.y1, faerbung: z.faerbung, wechsel: z.wechsel,
+            for z in states {
+                let rgba = draw(indices, width: w, height: h, x0: area.x1, y0: area.y1, coloring: z.coloring, change: z.change,
                                    palette: setup.palette)
                 let bitmap = PGSBitmap(objectID: 0, x: area.x1, y: area.y1, width: w, height: h, isForced: forced, rgba: Data(rgba),
                                        rleBadLines: bad, rleLines: h)
-                sets.append(PGSDisplaySet(time: z.zeit, videoWidth: setup.width, videoHeight: setup.height, compositionNumber: 0,
+                sets.append(PGSDisplaySet(time: z.time, videoWidth: setup.width, videoHeight: setup.height, compositionNumber: 0,
                                           compositionState: forced ? 0x80 : 0, bitmaps: [bitmap]))
             }
         }
@@ -186,30 +186,30 @@ public enum VobSub {
         return sets
     }
 
-    /// Punktwerte -> RGBA (vormultipliziert), je Zeile und Spalte mit der Faerbung aus 07, sonst 03/04
-    static func zeichne(_ indices: [UInt8], breite w: Int, hoehe h: Int, x0: Int, y0: Int, faerbung: Faerbung,
-                        wechsel: [Farbwechsel], palette: [UInt32]) -> [UInt8] {
-        func lut(_ f: Faerbung) -> [[UInt8]] {
+    /// Pixel values -> RGBA (premultiplied), per line and column with the coloring from 07, otherwise 03/04
+    static func draw(_ indices: [UInt8], width w: Int, height h: Int, x0: Int, y0: Int, coloring: Coloring,
+                        change: [ColorChange], palette: [UInt32]) -> [UInt8] {
+        func lut(_ f: Coloring) -> [[UInt8]] {
             (0..<4).map { k in
                 let rgb = palette[f.colours[k] & 15], a = f.alphas[k] * 17
                 return [UInt8(Int((rgb >> 16) & 0xFF) * a / 255), UInt8(Int((rgb >> 8) & 0xFF) * a / 255),
                         UInt8(Int(rgb & 0xFF) * a / 255), UInt8(a)]
             }
         }
-        let grund = lut(faerbung)
+        let reason = lut(coloring)
         var rgba = [UInt8](repeating: 0, count: w * h * 4)
         for row in 0..<h {
             let y = y0 + row
-            // Spaltenwechsel dieser Zeile als (ab Spalte im Bild, LUT)
-            var stuecke: [(ab: Int, lut: [[UInt8]])] = [(0, grund)]
-            if let g = wechsel.first(where: { $0.y1 <= y && y <= $0.y2 }) {
-                for s in g.spalten { stuecke.append((max(0, s.x - x0), lut(s.faerbung))) }
+            // Column changes of this line as (from column in the image, LUT)
+            var pieces: [(fromPoint: Int, lut: [[UInt8]])] = [(0, reason)]
+            if let g = change.first(where: { $0.y1 <= y && y <= $0.y2 }) {
+                for s in g.columns { pieces.append((max(0, s.x - x0), lut(s.coloring))) }
             }
             var k = 0
             for col in 0..<w {
-                while k + 1 < stuecke.count, stuecke[k + 1].ab <= col { k += 1 }
+                while k + 1 < pieces.count, pieces[k + 1].fromPoint <= col { k += 1 }
                 let n = row * w + col
-                let c = stuecke[k].lut[Int(indices[n])]
+                let c = pieces[k].lut[Int(indices[n])]
                 guard c[3] > 0 else { continue }
                 rgba[n * 4] = c[0]; rgba[n * 4 + 1] = c[1]; rgba[n * 4 + 2] = c[2]; rgba[n * 4 + 3] = c[3]
             }
@@ -217,8 +217,8 @@ public enum VobSub {
         return rgba
     }
 
-    /// RLE eines Halbbilds: Laengen-/Farbcodes aus 1-4 Nibbles, Zeilenende auf Bytegrenze; Lauflaenge 0 = Rest der Zeile.
-    /// Gibt die Zahl der Zeilen zurueck, die nicht aufgingen.
+    /// RLE of a field: length/color codes of 1-4 nibbles, end of line on a byte boundary; run length 0 = rest of the line.
+    /// Returns the number of lines that did not come out even.
     static func decodeField(_ b: [UInt8], from start: Int, end: Int, width: Int, rows: StrideTo<Int>,
                             into out: inout [UInt8]) -> Int {
         var nib = start * 2

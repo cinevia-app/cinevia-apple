@@ -1,11 +1,11 @@
-import FilmhortKern
+import CineviaCore
 import Foundation
 
-/// BDMV-Struktur: Playlists lesen, Hauptplaylist bestimmen, Clips oeffnen. Eigene Fassung neben `FilmhortKern.BlurayDisc`,
-/// weil sie ueber den `FileProvider` der Engine liest (`ByteSource`, HTTP mit Vorauslesen) und den Demuxer speist.
+/// BDMV structure: read playlists, determine the main playlist, open clips. Own version next to `CineviaCore.BlurayDisc`,
+/// because it reads via the engine's `FileProvider` (`ByteSource`, HTTP with read-ahead) and feeds the demuxer.
 public struct BlurayDisc: Sendable {
     public let provider: any CineviaEngine.FileProvider
-    /// Pfad zum BDMV-Ordner relativ zur Wurzel des Providers ("BDMV" oder "")
+    /// Path to the BDMV folder relative to the provider's root ("BDMV" or "")
     public let bdmv: String
     public let playlists: [BlurayPlaylist]
 
@@ -18,14 +18,14 @@ public struct BlurayDisc: Sendable {
         guard let bdmv else { throw BlurayError.noBDMV }
         let dir = bdmv.isEmpty ? "PLAYLIST" : "\(bdmv)/PLAYLIST"
         let names = try await provider.list(dir).filter { $0.lowercased().hasSuffix(".mpls") }
-        // Gleichzeitig laden: Discs haben bis zu einige hundert Playlists, per HTTP je eine Rundreise
+        // Load concurrently: discs have up to a few hundred playlists, one round trip each via HTTP
         let lists = try await withThrowingTaskGroup(of: BlurayPlaylist?.self) { group in
             var running = 0
             var out: [BlurayPlaylist] = []
             for name in names {
                 if running >= 8, let r = try await group.next() { running -= 1; if let r { out.append(r) } }
                 group.addTask {
-                    // Eine kaputte oder fehlende Playlist ist kein Grund, die Disc abzulehnen
+                    // A broken or missing playlist is no reason to reject the disc
                     guard let data = try await provider.contents(of: "\(dir)/\(name)") else { return nil }
                     return try? BlurayPlaylist.parse(data, name: name)
                 }
@@ -39,13 +39,13 @@ public struct BlurayDisc: Sendable {
 
     func path(_ sub: String) -> String { bdmv.isEmpty ? sub : "\(bdmv)/\(sub)" }
 
-    /// Hauptfilm: die Regel des Kerns (`FilmhortKern.BlurayDisc.mainPlaylist`, Schleifen zuletzt, dann Sammlungen und
-    /// angehaengter Bonus, dann meiste Spuren unter den langen, dann laengste eindeutige Spielzeit), damit App und
-    /// Server dieselbe Playlist waehlen.
+    /// Main movie: the core's rule (`CineviaCore.BlurayDisc.mainPlaylist`, loops last, then collections and
+    /// appended bonus, then most tracks among the long ones, then longest unique playing time), so that app and
+    /// server choose the same playlist.
     public var mainPlaylist: BlurayPlaylist? { Self.mainPlaylist(playlists) }
 
     public static func mainPlaylist(_ playlists: [BlurayPlaylist]) -> BlurayPlaylist? {
-        FilmhortKern.BlurayDisc.mainPlaylist(playlists)
+        CineviaCore.BlurayDisc.mainPlaylist(playlists)
     }
 
     public func clipInfo(_ clip: String) async throws -> BlurayClipInfo? {
@@ -58,18 +58,18 @@ public struct BlurayDisc: Sendable {
     }
 }
 
-/// Spielt eine Playlist: jedes PlayItem ist ein Clip (M2TS) von IN_time bis OUT_time. Die Zeitachse
-/// laeuft ueber alle Items; Spuren und Sprachen kommen aus dem ersten Item (STN_table).
+/// Plays a playlist: each PlayItem is a clip (M2TS) from IN_time to OUT_time. The timeline
+/// runs across all items; tracks and languages come from the first item (STN_table).
 public actor BlurayPlaylistDemuxer: MediaDemuxer {
     nonisolated public let disc: BlurayDisc
     nonisolated public let playlist: BlurayPlaylist
-    /// Gespielter Winkel (ab 1): je PlayItem dessen Clip (`BlurayPlayItem.clip(winkel:)`), Items mit weniger Winkeln
-    /// spielen ihren eigenen
-    nonisolated public let winkel: Int
+    /// Played angle (from 1): per PlayItem its clip (`BlurayPlayItem.clip(angle:)`), items with fewer angles
+    /// play their own
+    nonisolated public let angle: Int
     public private(set) var info = MediaInfo()
     public private(set) var tracks: [MediaTrack] = []
     public var chapters: [Chapter] { playlist.chapters }
-    /// Abgeschlossene Clips plus letzter Stand des aktuellen (alle 256 Pakete nachgezogen)
+    /// Finished clips plus the latest state of the current one (updated every 256 packets)
     public var ioStatistics: (reads: Int, bytes: Int64) { (reads + currentStats.reads, bytes + currentStats.bytes) }
 
     private var offsets: [Nanoseconds] = []
@@ -81,16 +81,16 @@ public actor BlurayPlaylistDemuxer: MediaDemuxer {
     private var clipInfos: [String: BlurayClipInfo] = [:]
     private var packetCount = 0
 
-    public static func open(disc: BlurayDisc, playlist: BlurayPlaylist, winkel: Int = 1) async throws -> BlurayPlaylistDemuxer {
-        let d = BlurayPlaylistDemuxer(disc: disc, playlist: playlist, winkel: max(1, min(winkel, playlist.winkel)))
+    public static func open(disc: BlurayDisc, playlist: BlurayPlaylist, angle: Int = 1) async throws -> BlurayPlaylistDemuxer {
+        let d = BlurayPlaylistDemuxer(disc: disc, playlist: playlist, angle: max(1, min(angle, playlist.angle)))
         try await d.setUp()
         return d
     }
 
-    private init(disc: BlurayDisc, playlist: BlurayPlaylist, winkel: Int) {
+    private init(disc: BlurayDisc, playlist: BlurayPlaylist, angle: Int) {
         self.disc = disc
         self.playlist = playlist
-        self.winkel = winkel
+        self.angle = angle
     }
 
     private func setUp() async throws {
@@ -99,12 +99,12 @@ public actor BlurayPlaylistDemuxer: MediaDemuxer {
         for i in playlist.items { offsets.append(sum); sum += i.duration }
         info.duration = sum
         info.title = playlist.name
-        info.winkel = playlist.winkel
-        info.gespielterWinkel = winkel
+        info.angle = playlist.angle
+        info.playedAngle = angle
         let first = try await openItem(0)
         var list = await first.tracks
         let stn = playlist.items[0].streams
-        // Reihenfolge und Sprachen wie im STN (so zeigt sie auch der Disc-Player); Rest danach
+        // Order and languages as in the STN (that is how the disc player shows them too); the rest afterwards
         list.sort { a, b in
             let ia = stn.firstIndex { UInt64($0.pid) == a.number } ?? Int.max
             let ib = stn.firstIndex { UInt64($0.pid) == b.number } ?? Int.max
@@ -113,7 +113,7 @@ public actor BlurayPlaylistDemuxer: MediaDemuxer {
         for i in list.indices {
             guard let s = stn.first(where: { UInt64($0.pid) == list[i].number }) else { continue }
             if let l = s.language, !l.isEmpty { list[i].language = l }
-            // Nicht dekodierbare Tonformate (DTS, TrueHD ohne Kern): Eckdaten aus dem STN statt Platzhalter
+            // Audio formats that cannot be decoded (DTS, TrueHD without core): key data from the STN instead of placeholders
             if list[i].kind == .audio, !AudioFormatFactory.isSupported(list[i]) {
                 var a = list[i].audio ?? AudioSettings()
                 if let f = s.samplingFrequency.flatMap(BlurayStream.samplingRate) { a.samplingFrequency = f }
@@ -134,7 +134,7 @@ public actor BlurayPlaylistDemuxer: MediaDemuxer {
         if let c = current { let s = await c.ioStatistics; reads += s.reads; bytes += s.bytes }
         currentStats = (0, 0)
         let item = playlist.items[index]
-        let clip = item.clip(winkel: winkel)
+        let clip = item.clip(angle: angle)
         var opts = TransportStreamDemuxer.Options()
         opts.timeZero = Int64(item.inTime) * 2
         opts.timeEnd = Int64(item.outTime) * 2

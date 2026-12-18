@@ -2,13 +2,13 @@ import Foundation
 import Testing
 @testable import CineviaEngine
 
-@Suite("Videodecoder")
+@Suite("Video decoder")
 struct VideoDecoderSupportTests {
     static func vfw(_ fourCC: String) -> MediaTrack {
         var t = MediaTrack()
         t.kind = .video
         t.codecID = "V_MS/VFW/FOURCC"
-        // BITMAPINFOHEADER: biSize 40, Breite, Hoehe, Ebenen, Bits, biCompression (FourCC) …
+        // BITMAPINFOHEADER: biSize 40, width, height, planes, bits, biCompression (FourCC) …
         var h = [UInt8](repeating: 0, count: 40)
         h[0] = 40
         h.replaceSubrange(16..<20, with: Array(fourCC.utf8))
@@ -16,7 +16,7 @@ struct VideoDecoderSupportTests {
         return t
     }
 
-    @Test func codecAusSpur() {
+    @Test func codecFromTrack() {
         #expect(VideoDecoderSupport.codec(of: Self.vfw("WVC1")) == .vc1)
         #expect(VideoDecoderSupport.codec(of: Self.vfw("WMV3")) == .vc1)
         #expect(VideoDecoderSupport.codec(of: Self.vfw("XVID")) == nil)
@@ -28,8 +28,8 @@ struct VideoDecoderSupportTests {
         #expect(VideoDecoderSupport.codec(of: ts) == .mpeg2)
     }
 
-    /// Stand 08.11.2026 auf dem Mac: MPEG-2 per Software, VC-1 gar nicht (docs/spike-9-mediathek.md).
-    @Test func verfuegbarAmMac() {
+    /// As of 08.11.2026 on the Mac: MPEG-2 in software, VC-1 not at all (docs/spike-9-library.md).
+    @Test func availableOnMac() {
         #expect(VideoDecoderSupport.isAvailable(.h264) && VideoDecoderSupport.isAvailable(.hevc))
         #if os(macOS)
         #expect(VideoDecoderSupport.isAvailable(.mpeg2))

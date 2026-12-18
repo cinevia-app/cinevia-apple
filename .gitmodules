@@ -1,5 +1,5 @@
-[submodule "Abhaengigkeiten/filmhort"]
-	path = Abhaengigkeiten/filmhort
+[submodule "Dependencies/cinevia"]
+	path = Dependencies/cinevia
 	url = https://github.com/cinevia-app/cinevia.git
 	branch = main
 	shallow = true

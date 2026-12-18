@@ -1,22 +1,22 @@
 import DTSCore
 import Foundation
 
-/// MPEG-2 Transport Stream (ISO/IEC 13818-1), 188 Byte je Paket, oder M2TS (Blu-ray) mit 192 Byte:
-/// 4 Byte TP_extra_header (2 Bit Kopierschutz, 30 Bit Ankunftszeit ATS) vor jedem TS-Paket.
+/// MPEG-2 transport stream (ISO/IEC 13818-1), 188 bytes per packet, or M2TS (Blu-ray) with 192 bytes:
+/// a 4-byte TP_extra_header (2 bits copy protection, 30 bits arrival time ATS) before each TS packet.
 ///
-/// `open` liest PAT und PMT, dann die ersten MB als Probe: Parametersaetze (-> hvcC/avcC), Bildgroesse,
-/// Bildrate aus den DTS-Abstaenden, Audio-Kopfdaten. Danach liefert `nextPacket` eine Zugriffseinheit
-/// je PES (Video als NAL mit 4-Byte-Laenge, Audio zerlegt in Syncframes).
-/// Zeiten: PTS 90 kHz, 33 Bit, gerechnet relativ zu `timeZero` (erster PTS oder IN_time der Playlist).
+/// `open` reads PAT and PMT, then the first MB as a probe: parameter sets (-> hvcC/avcC), picture size,
+/// frame rate from the DTS intervals, audio header data. After that `nextPacket` delivers one access unit
+/// per PES (video as NAL with a 4-byte length, audio split into syncframes).
+/// Times: PTS 90 kHz, 33 bits, computed relative to `timeZero` (first PTS or IN_time of the playlist).
 public actor TransportStreamDemuxer: MediaDemuxer {
     public struct Options: Sendable {
-        /// 90-kHz-PTS, der Zeit 0 entspricht. `nil`: kleinster PTS der Probe.
+        /// 90 kHz PTS corresponding to time 0. `nil`: smallest PTS of the probe.
         public var timeZero: Int64?
-        /// Ende in 90 kHz (OUT_time der Playlist); Pakete danach liefert der Demuxer nicht mehr.
+        /// End in 90 kHz (OUT_time of the playlist); the demuxer no longer delivers packets after it.
         public var timeEnd: Int64?
-        /// Sprachen je PID (aus MPLS/CLPI, Blu-ray-PMTs tragen sie meist nicht)
+        /// Languages per PID (from MPLS/CLPI; Blu-ray PMTs usually do not carry them)
         public var languages: [UInt16: String] = [:]
-        /// Einstiegspunkte (90-kHz-PTS, Byte-Offset) fuer das Spulen, aus der CLPI-EP_map
+        /// Entry points (90 kHz PTS, byte offset) for seeking, from the CLPI EP_map
         public var entryPoints: [UInt16: [(pts: Int64, offset: Int64)]] = [:]
         public var probeBytes = 24 << 20
         public init() {}
@@ -27,7 +27,7 @@ public actor TransportStreamDemuxer: MediaDemuxer {
     public var chapters: [Chapter] { [] }
     public var ioStatistics: (reads: Int, bytes: Int64) { (reader.sourceReads, reader.sourceBytes) }
     public nonisolated let packetSize: Int
-    /// Stream-Typen je PID, wie in der PMT (Diagnose)
+    /// Stream types per PID, as in the PMT (diagnostics)
     public private(set) var streamTypes: [UInt16: UInt8] = [:]
     public private(set) var timeZero: Int64 = 0
 
@@ -42,18 +42,18 @@ public actor TransportStreamDemuxer: MediaDemuxer {
     private var lastVideoPTS: Int64?
     private var finished = false
 
-    // Dolby Vision mit zweiter PID (UHD-Blu-ray, Profil 7): Basisschicht (BL) und Erweiterungsschicht (EL) als eigene
-    // HEVC-Stroeme; die RPU (NAL 62) steht in der EL. Die Engine haengt sie an das BL-Bild mit demselben PTS, der
-    // Umschreiber (DolbyVisionSampleRewriter) setzt sie dann wie bei MKV-Profil-7 auf 8.1 um. Die EL selbst faellt weg.
-    /// Konfiguration je Video-PID aus dem DOVI-Deskriptor (0xB0) der PMT
+    // Dolby Vision with a second PID (UHD Blu-ray, profile 7): base layer (BL) and enhancement layer (EL) as separate
+    // HEVC streams; the RPU (NAL 62) is in the EL. The engine attaches it to the BL frame with the same PTS, and the
+    // rewriter (DolbyVisionSampleRewriter) then converts it to 8.1 as with MKV profile 7. The EL itself is dropped.
+    /// Configuration per video PID from the DOVI descriptor (0xB0) of the PMT
     public private(set) var dolbyVision: [UInt16: DolbyVisionConfiguration] = [:]
     public private(set) var enhancementLayerPID: UInt16?
     private var baseLayerPID: UInt16?
     private var pendingBL: [(pts: Int64, dts: Int64, packet: MediaPacket)] = []
     private var rpus: [Int64: Data] = [:]
     private var lastELDTS: Int64?
-    /// RPU aus der EL an BL-Bilder gehaengt bzw. BL-Bilder ohne passende RPU
-    public private(set) var rpuStatistik = (angehaengt: 0, fehlend: 0)
+    /// RPUs from the EL attached to BL frames, and BL frames without a matching RPU
+    public private(set) var rpuStatistics = (isAttached: 0, missing: 0)
 
     private struct ElementaryStream {
         var pid: UInt16
@@ -63,10 +63,10 @@ public actor TransportStreamDemuxer: MediaDemuxer {
         var buffer: [UInt8] = []
         var bufferOffset: Int64 = 0
         var randomAccess = false
-        /// nach dem Spulen: Video bis zum naechsten Keyframe verwerfen
+        /// after seeking: discard video up to the next keyframe
         var awaitKeyframe = false
         var started = false
-        /// Dolby-Vision-Erweiterungsschicht: nur die RPU wird gelesen
+        /// Dolby Vision enhancement layer: only the RPU is read
         var isEnhancementLayer = false
     }
 
@@ -107,7 +107,7 @@ public actor TransportStreamDemuxer: MediaDemuxer {
 
     private func probe() async throws {
         var st = ProbeState()
-        // PAT/PMT und erste PES lesen; Pakete ohne Interpretation sammeln
+        // Read PAT/PMT and the first PES; collect packets without interpretation
         while position < min(length, Int64(options.probeBytes)) {
             guard let packets = try await readChunk() else { break }
             for p in packets { try handle(packet: p, probe: &st) }
@@ -145,8 +145,8 @@ public actor TransportStreamDemuxer: MediaDemuxer {
                     let type = dv.profile <= 7 ? DolbyVisionConfiguration.typeDVCC : DolbyVisionConfiguration.typeDVVC
                     t.blockAdditionMappings = [BlockAdditionMapping(idValue: 1, idType: type, extraData: dv.data)]
                 }
-                // Bilddauer: Spanne der DTS durch Anzahl (Median der Abstaende waere bei gerundeten
-                // Zeitstempeln, etwa aus MKV mit 1 ms, um bis zu einen Tick falsch)
+                // Frame duration: span of the DTS divided by count (the median of the intervals would be off by up to a tick
+                // for rounded timestamps, e.g. from MKV with 1 ms)
                 if let d = st.dts[pid], d.count >= 3 {
                     let rel = d.map { Self.unwrap($0, from: d[0]) }.sorted()
                     if let last = rel.last, last > 0 {
@@ -167,7 +167,7 @@ public actor TransportStreamDemuxer: MediaDemuxer {
                 }
                 if let l = st.lpcm[pid] {
                     a.samplingFrequency = l.rate; a.channels = l.channels; a.bitDepth = l.bits
-                    // Nach dem Abtrennen des 4-Byte-Kopfs: big-endian, gepackt (24 Bit in 3 Byte) wie A_PCM/INT/BIG
+                    // After stripping the 4-byte header: big-endian, packed (24 bits in 3 bytes) like A_PCM/INT/BIG
                     t.codecID = "A_PCM/INT/BIG"
                 }
                 t.audio = a
@@ -177,20 +177,20 @@ public actor TransportStreamDemuxer: MediaDemuxer {
             list.append(t)
         }
         tracks = list
-        // Dauer: letzter Video-PTS am Dateiende
+        // Duration: last video PTS at the end of the file
         if let end = options.timeEnd {
             info.duration = (end - timeZero) * 100_000 / 9
         } else if let last = try await lastPTS() {
             info.duration = ptsToNs(last)
         }
-        // Zuruecksetzen
+        // Reset
         position = 0
         for k in streams.keys { streams[k]!.buffer = []; streams[k]!.started = false }
         ready = []
         psi = [:]
         finished = false
         resetDolbyVision()
-        rpuStatistik = (0, 0)
+        rpuStatistics = (0, 0)
     }
 
     private func probeComplete(_ st: ProbeState) -> Bool {
@@ -203,7 +203,7 @@ public actor TransportStreamDemuxer: MediaDemuxer {
         }
     }
 
-    /// Letzter PTS der ersten Videospur (oder irgendeiner Spur) in den letzten 4 MB.
+    /// Last PTS of the first video track (or any track) in the last 4 MB.
     private func lastPTS() async throws -> Int64? {
         guard length != .max else { return nil }
         let videoPID = streams.values.first { $0.kind == .video }?.pid
@@ -233,7 +233,7 @@ public actor TransportStreamDemuxer: MediaDemuxer {
         return best.map { $0 + timeZero }
     }
 
-    // MARK: - Lesen
+    // MARK: - Reading
 
     private struct RawPacket {
         var offset: Int64
@@ -255,7 +255,7 @@ public actor TransportStreamDemuxer: MediaDemuxer {
         while i + packetSize <= bytes.count {
             let p = i + off
             if bytes[p] != 0x47 {
-                // Sync verloren: zum naechsten 0x47 im Paketabstand suchen
+                // Sync lost: search for the next 0x47 at the packet interval
                 if let r = resync(bytes, from: i) { i = r; continue }
                 break
             }
@@ -308,9 +308,9 @@ public actor TransportStreamDemuxer: MediaDemuxer {
             assembleSection(p)
             return
         }
-        // Aus dem Woerterbuch nehmen, nicht kopieren: sonst haelt es eine zweite Referenz auf den PES-Puffer, und jedes
-        // `append` unten kopierte den ganzen Puffer (je 184 Byte ein Bild lang, quadratisch in der Bildgroesse; Auftrag
-        // Engine 52: 80 % der Demux-Zeit, UHD trifft es mit drei- bis viermal groesseren Bildern am staerksten)
+        // Take it out of the dictionary, do not copy: otherwise it holds a second reference to the PES buffer, and every
+        // `append` below would copy the whole buffer (every 184 bytes for a frame's length, quadratic in the frame size; task
+        // Engine 52: 80 % of the demux time, UHD is hit hardest with three to four times larger frames)
         guard var s = streams.removeValue(forKey: p.pid) else { return }
         defer { streams[p.pid] = s }
         if p.pusi {
@@ -322,8 +322,8 @@ public actor TransportStreamDemuxer: MediaDemuxer {
         } else if s.started {
             s.buffer.append(contentsOf: p.payload)
         }
-        // PES mit bekannter Laenge sofort ausgeben, nicht erst beim naechsten PES derselben PID:
-        // bei Untertiteln kann das Minuten spaeter sein (das END-Segment eines Loeschens bliebe liegen).
+        // Emit a PES with known length immediately, not only at the next PES of the same PID:
+        // for subtitles that can be minutes later (the END segment of a clear would be left lying).
         if s.started, s.buffer.count >= 6 {
             let pesLen = Int(s.buffer[4]) << 8 | Int(s.buffer[5])
             if pesLen > 0, s.buffer.count >= 6 + pesLen {
@@ -402,13 +402,13 @@ public actor TransportStreamDemuxer: MediaDemuxer {
             }
             if let language, options.languages[pid] == nil { options.languages[pid] = language }
             guard let (codec, kind) = Self.codec(streamType: type, descriptorTags: tags) else { continue }
-            var es = ElementaryStream(pid: pid, streamType: type, codecID: codec, kind: kind)
+            var it = ElementaryStream(pid: pid, streamType: type, codecID: codec, kind: kind)
             if let dovi, codec == "V_MPEGH/ISO/HEVC" {
                 if dovi.config.blPresent {
-                    dolbyVision[pid] = dovi.config   // eine PID: RPU steht im Bild (Profil 8 u. a.)
+                    dolbyVision[pid] = dovi.config   // one PID: the RPU is in the frame (profile 8 among others)
                 } else {
-                    es.isEnhancementLayer = true
-                    es.kind = .other(0x454C)
+                    it.isEnhancementLayer = true
+                    it.kind = .other(0x454C)
                     enhancementLayerPID = pid
                     baseLayerPID = dovi.dependency
                     var c = dovi.config
@@ -416,9 +416,9 @@ public actor TransportStreamDemuxer: MediaDemuxer {
                     elConfig = c
                 }
             }
-            streams[pid] = es
+            streams[pid] = it
         }
-        // Ohne Deskriptor: UHD-Blu-ray legt die EL auf PID 0x1015 neben die BL auf 0x1011
+        // Without a descriptor: UHD Blu-ray puts the EL on PID 0x1015 next to the BL on 0x1011
         if enhancementLayerPID == nil, streams[0x1011]?.codecID == "V_MPEGH/ISO/HEVC", streams[0x1015]?.codecID == "V_MPEGH/ISO/HEVC" {
             streams[0x1015]!.isEnhancementLayer = true
             streams[0x1015]!.kind = .other(0x454C)
@@ -436,9 +436,9 @@ public actor TransportStreamDemuxer: MediaDemuxer {
 
     private var elConfig: DolbyVisionConfiguration?
 
-    /// DOVI-Video-Deskriptor (Dolby, "Dolby Vision Streams Within the MPEG-2 Transport Stream Format"):
-    /// Version, Profil (7), Level (6), rpu/el/bl_present, ohne BL die PID der Basisschicht (13 Bit),
-    /// dann (ab Version 1.0 des Deskriptors) dv_bl_signal_compatibility_id (4).
+    /// DOVI video descriptor (Dolby, "Dolby Vision Streams Within the MPEG-2 Transport Stream Format"):
+    /// version, profile (7), level (6), rpu/el/bl_present, without BL the PID of the base layer (13 bits),
+    /// then (from version 1.0 of the descriptor) dv_bl_signal_compatibility_id (4).
     static func doviDescriptor(_ b: ArraySlice<UInt8>) -> (config: DolbyVisionConfiguration, dependency: UInt16?)? {
         let a = Array(b)
         guard a.count >= 4 else { return nil }
@@ -454,7 +454,7 @@ public actor TransportStreamDemuxer: MediaDemuxer {
         return (c, dependency)
     }
 
-    /// Stream-Typ (+ DVB-Deskriptoren bei 0x06) -> engine-interne Codec-ID.
+    /// Stream type (+ DVB descriptors for 0x06) -> engine-internal codec ID.
     static func codec(streamType t: UInt8, descriptorTags: Set<UInt8> = []) -> (String, TrackKind)? {
         switch t {
         case 0x01, 0x02: ("V_MPEG2", .video)
@@ -466,7 +466,7 @@ public actor TransportStreamDemuxer: MediaDemuxer {
         case 0x82, 0x85, 0x86, 0xA2: ("A_DTS", .audio)
         case 0x83: ("A_TRUEHD", .audio)
         case 0x84, 0x87, 0xA1: ("A_EAC3", .audio)
-        case 0x0F: ("A_ADTS", .audio)        // AAC mit ADTS-Kopf, noch nicht unterstuetzt
+        case 0x0F: ("A_ADTS", .audio)        // AAC with ADTS header, not supported yet
         case 0x90: ("S_HDMV/PGS", .subtitle)
         case 0x92: ("S_HDMV/TEXTST", .subtitle)
         case 0x06 where descriptorTags.contains(0x6A): ("A_AC3", .audio)   // DVB AC-3
@@ -496,7 +496,7 @@ public actor TransportStreamDemuxer: MediaDemuxer {
 
         let ptsNs = ptsToNs(pts)
         if let end = options.timeEnd, Self.unwrap(pts, from: end) >= 0, s.kind != .subtitle {
-            // hinter OUT_time: nichts mehr liefern
+            // after OUT_time: deliver nothing more
             return
         }
         if s.isEnhancementLayer {
@@ -551,11 +551,11 @@ public actor TransportStreamDemuxer: MediaDemuxer {
                     if s.codecID == "A_TRUEHD" { st.trueHDCore.insert(s.pid) }
                 }
             case "A_PCM/BLURAY":
-                // 4 Byte Kopf: Groesse (16), Kanalbelegung (4), Abtastrate (4), Bits (2), ...
+                // 4-byte header: size (16), channel assignment (4), sample rate (4), bits (2), ...
                 guard payload.count > 4 else { return }
                 let assign = Int(payload[2] >> 4), rateCode = Int(payload[2] & 0x0F), bitsCode = Int(payload[3] >> 6)
                 let channelsByAssign = [1: 1, 3: 2, 4: 3, 5: 3, 6: 4, 7: 4, 8: 5, 9: 6, 10: 7, 11: 8]
-                let coded = channelsByAssign[assign].map { $0 + ($0 & 1) } ?? 2   // ungerade Kanalzahl ist aufgefuellt
+                let coded = channelsByAssign[assign].map { $0 + ($0 & 1) } ?? 2   // an odd channel count is padded
                 let rate: Double = rateCode == 4 ? 96000 : rateCode == 5 ? 192000 : 48000
                 let bits = bitsCode == 1 ? 16 : 24
                 if st.lpcm[s.pid] == nil { st.lpcm[s.pid] = (coded, rate, bits) }
@@ -579,7 +579,7 @@ public actor TransportStreamDemuxer: MediaDemuxer {
         }
     }
 
-    // MARK: - Dolby Vision aus der EL
+    // MARK: - Dolby Vision from the EL
 
     private func collectRPU(_ payload: [UInt8], pts: Int64, dts: Int64) {
         for r in AnnexB.split(payload) where (payload[r.lowerBound] >> 1) & 0x3F == 62 {
@@ -589,7 +589,7 @@ public actor TransportStreamDemuxer: MediaDemuxer {
         releasePendingBL()
     }
 
-    /// BL-Bilder weitergeben, sobald ihre RPU da ist oder die EL schon weiter ist (dann ohne RPU: HDR10).
+    /// Pass on BL frames as soon as their RPU is there or the EL is already further ahead (then without RPU: HDR10).
     private func releasePendingBL(force: Bool = false) {
         while let first = pendingBL.first {
             var p = first.packet
@@ -599,16 +599,16 @@ public actor TransportStreamDemuxer: MediaDemuxer {
                 f.append(contentsOf: [UInt8(n >> 24), UInt8((n >> 16) & 0xFF), UInt8((n >> 8) & 0xFF), UInt8(n & 0xFF)])
                 f.append(rpu)
                 p.frames[0] = f
-                rpuStatistik.angehaengt += 1
+                rpuStatistics.isAttached += 1
             } else if force || pendingBL.count > 32 || lastELDTS.map({ Self.unwrap($0, from: first.dts) > 0 }) == true {
-                rpuStatistik.fehlend += 1
+                rpuStatistics.missing += 1
             } else {
                 break
             }
             ready.append(p)
             pendingBL.removeFirst()
         }
-        // RPUs ohne BL-Bild (nach dem Spulen) nicht ansammeln
+        // Do not accumulate RPUs without a BL frame (after seeking)
         if rpus.count > 64, let d = pendingBL.first?.dts ?? lastELDTS {
             rpus = rpus.filter { Self.unwrap($0.key, from: d) > -90_000 }
         }
@@ -620,7 +620,7 @@ public actor TransportStreamDemuxer: MediaDemuxer {
         lastELDTS = nil
     }
 
-    // MARK: - Spulen
+    // MARK: - Seeking
 
     public func seek(to time: Nanoseconds, track: UInt64?) async throws -> Nanoseconds {
         let target = timeZero + time * 9 / 100_000
@@ -631,7 +631,7 @@ public actor TransportStreamDemuxer: MediaDemuxer {
             position = ep.offset - ep.offset % Int64(packetSize)
             landed = ep.pts
         } else {
-            // Ohne Index: Bisektion ueber die Datei nach dem Video-PTS, 3 s Vorlauf fuer den naechsten Keyframe
+            // Without an index: bisection over the file by video PTS, 3 s lead for the next keyframe
             position = try await bisect(target: target - 3 * 90_000, pid: videoPID)
             landed = try await firstPTS(at: position, pid: videoPID) ?? timeZero
         }
@@ -679,9 +679,9 @@ public actor TransportStreamDemuxer: MediaDemuxer {
         }
     }
 
-    // MARK: - Hilfen
+    // MARK: - Helpers
 
-    /// Bilddauer in Sekunden -> ns, eingerastet auf die ueblichen Raten, wenn auf 0,07 % genau.
+    /// Frame duration in seconds -> ns, snapped to the usual rates if accurate to 0.07 %.
     static func snapFrameDuration(_ seconds: Double) -> Nanoseconds {
         let rates = [24000.0 / 1001, 24, 25, 30000.0 / 1001, 30, 48, 50, 60000.0 / 1001, 60]
         let fps = 1 / seconds
@@ -693,7 +693,7 @@ public actor TransportStreamDemuxer: MediaDemuxer {
 
     func ptsToNs(_ pts: Int64) -> Nanoseconds { Self.unwrap(pts, from: timeZero) * 100_000 / 9 }
 
-    /// Differenz zweier 33-Bit-Zeitstempel mit Ueberlauf (±2^32).
+    /// Difference of two 33-bit timestamps with wraparound (±2^32).
     static func unwrap(_ pts: Int64, from base: Int64) -> Int64 {
         var d = (pts - base) & 0x1_FFFF_FFFF
         if d >= 0x1_0000_0000 { d -= 0x2_0000_0000 }
@@ -722,7 +722,7 @@ public actor TransportStreamDemuxer: MediaDemuxer {
         return nil
     }
 
-    /// MPEG-2: picture_coding_type == 1 (I) im ersten Bildkopf
+    /// MPEG-2: picture_coding_type == 1 (I) in the first picture header
     static func mpeg2IsIntra(_ b: [UInt8]) -> Bool {
         guard let i = find([0, 0, 1, 0x00], in: b), i + 5 < b.count else { return false }
         return (b[i + 5] >> 3) & 0x07 == 1
@@ -733,8 +733,8 @@ public enum TSError: Error, CustomStringConvertible, Sendable {
     case noSync, noProgram
     public var description: String {
         switch self {
-        case .noSync: "Kein MPEG-TS (Sync-Byte 0x47 fehlt)"
-        case .noProgram: "Keine PAT/PMT mit Elementarstroemen gefunden"
+        case .noSync: "Not an MPEG-TS (sync byte 0x47 missing)"
+        case .noProgram: "No PAT/PMT with elementary streams found"
         }
     }
 }
