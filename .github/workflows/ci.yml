@@ -18,7 +18,7 @@ concurrency:
 jobs:
   pakete:
     name: Package tests (engine, control)
-    runs-on: macos-15
+    runs-on: xcode-27   # macOS 27 mit Xcode 27 (Swift 6.4), wie lokal und wie die Server-CI; macos-15/26 haben nur Xcode 26
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
@@ -38,7 +38,7 @@ jobs:
 
   bauen:
     name: Build ${{ matrix.scheme }}
-    runs-on: macos-15
+    runs-on: xcode-27   # macOS 27 mit Xcode 27 (Swift 6.4), wie lokal und wie die Server-CI; macos-15/26 haben nur Xcode 26
     timeout-minutes: 60
     strategy:
       fail-fast: false
