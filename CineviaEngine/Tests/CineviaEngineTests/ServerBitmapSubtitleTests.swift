@@ -275,7 +275,7 @@ struct ServerBitmapSubtitleTests {
         #expect(s.schedule == "ready")
         #expect(s.beingReadRequests == 2)
         #expect(s.beingReadPercent == nil)
-        #expect(await a.requests.filter { $0.hasSuffix("format=frames") }.count == 3)
+        #expect(await a.requests.filter { $0.hasSuffix("format=images") }.count == 3)
         // Deselected: no further requests
         let b = ImageMock(items: [(1, 2, false)], beingRead: 1000)
         let second = ServerBitmapSubtitleTrack(schedule: ImageMock.root, fetch: b.fetcher)

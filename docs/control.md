@@ -634,7 +634,7 @@ Top Shelf (tvOS): after every load of Continue Watching, the app writes a snapsh
 ## Image subtitles from the server
 
 Tracks with PGS or VobSub that the engine does not decode itself are fetched by the app as images from the server (extension
-`subtitle_images`, `GET /files/{id}/subtitles/{track}?format=frames` and the PNG per entry). They appear in
+`subtitle_images`, `GET /files/{id}/subtitles/{track}?format=images` and the PNG per entry). They appear in
 `list_tracks` and in the playback's track list like the app's own, with `details` "Image (VobSub, server)" or "Image
 (PGS, server)" (UI: "from the server"), and are selected with `select_subtitles` (`track`, `language`).
 
