@@ -28,6 +28,10 @@ jobs:
         with:
           xcode-version: latest-stable
       - name: CineviaEngine
+        # Speicher-Messtests (Fussabdruck des ganzen Prozesses) auf dem Runner nur protokollieren, wie auf dem
+        # internen Runner: im Gesamtlauf verfaelschen parallele Suiten die Deltas (Tests/CineviaEngineTests/Messung.swift)
+        env:
+          FILMHORT_MESSTESTS: protokollieren
         run: cd CineviaEngine && swift test --parallel
       - name: Control (REST/MCP)
         run: |
