@@ -4,14 +4,15 @@
 
 # Cinevia for Apple TV, iPhone, iPad and Mac
 
-**Your films, in full quality, on every Apple screen.**<br>
+**Your films, in full quality, on every Apple screen:<br>
+Apple&nbsp;TV (tvOS), iPhone (iOS), iPad (iPadOS) and Mac (macOS).**<br>
 Plays the films, Blu-ray and DVD backups on your own [Cinevia server](https://github.com/cinevia-app/cinevia)
 with its own playback engine. No account, no subscription, no tracking.
 
 [![Licence: Apache-2.0](https://img.shields.io/github/license/cinevia-app/cinevia-apple?color=7d3cc8)](LICENSE)
 [![App Store: coming soon](https://img.shields.io/badge/App%20Store-coming%20soon-555?logo=apple)](#app-store)
 [![CI](https://github.com/cinevia-app/cinevia-apple/actions/workflows/ci.yml/badge.svg)](https://github.com/cinevia-app/cinevia-apple/actions/workflows/ci.yml)
-[![Platforms: tvOS 18, iOS 18, iPadOS 18, macOS 15](https://img.shields.io/badge/platforms-tvOS%2018%20%C2%B7%20iOS%2018%20%C2%B7%20macOS%2015-555)](#requirements)
+[![Platforms: tvOS 18, iOS 18, iPadOS 18, macOS 15](https://img.shields.io/badge/platforms-tvOS%2018%20%C2%B7%20iOS%2018%20%C2%B7%20iPadOS%2018%20%C2%B7%20macOS%2015-555?logo=apple)](#requirements)
 [![MCP: remote control](https://img.shields.io/badge/MCP-remote%20control-7d3cc8)](docs/mcp-app.md)
 
 [Website](https://cinevia-app.github.io) ·
@@ -21,6 +22,10 @@ with its own playback engine. No account, no subscription, no tracking.
 [Server](https://github.com/cinevia-app/cinevia) ·
 [Support](https://juergenkoller.software/en/cinevia/support/) ·
 [Deutsch](#deutsch)
+
+<!-- APP-STORE-BADGE: ab 24.12.2026 einkommentieren (offizielles Apple-Badge, Link auf die App)
+<a href="https://apps.apple.com/app/id6846833034"><img src="docs/bilder/app-store-badge-en.svg" height="54" alt="Download on the App Store"></a>
+APP-STORE-BADGE -->
 
 <img src="docs/bilder/geraete.jpg" width="880" alt="Cinevia on Apple TV, Mac, iPad and iPhone (demo mode, invented titles)">
 
@@ -62,6 +67,9 @@ All screenshots come from the app's demo mode: every title, poster and person is
 ## App Store
 
 <!-- APP-STORE-LINK: https://apps.apple.com/app/id6846833034 (erst nach Freigabe eintragen) -->
+<!-- APP-STORE-BADGE: ab 24.12.2026 einkommentieren
+<a href="https://apps.apple.com/app/id6846833034"><img src="docs/bilder/app-store-badge-en.svg" height="54" alt="Download on the App Store"></a>
+APP-STORE-BADGE -->
 **Cinevia in the App Store: 4.99 €, one purchase for Apple TV, iPhone, iPad and Mac.** No subscription,
 no in-app purchases.
 
@@ -132,7 +140,8 @@ Privacy: <https://cinevia-app.github.io/datenschutz/> · Support: <https://juerg
 
 ## Deutsch
 
-**Deine Filme in voller Qualität auf jedem Apple-Bildschirm.** Die Cinevia-App spielt Filme, Blu-ray- und
+**Deine Filme in voller Qualität auf jedem Apple-Bildschirm: Apple TV (tvOS), iPhone (iOS), iPad (iPadOS)
+und Mac (macOS).** Die Cinevia-App spielt Filme, Blu-ray- und
 DVD-Sicherungen von deinem [Cinevia-Server](https://github.com/cinevia-app/cinevia) ab, mit eigener
 Wiedergabe-Engine: 4K HDR, Dolby Vision, alle Ton- und Untertitelspuren, Abbilder direkt. Kein Konto, kein
 Abo, keine Datenerhebung.
