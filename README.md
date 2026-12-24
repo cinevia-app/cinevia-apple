@@ -10,7 +10,7 @@ Plays the films, Blu-ray and DVD backups on your own [Cinevia server](https://gi
 with its own playback engine. No account, no subscription, no tracking.
 
 [![Licence: Apache-2.0](https://img.shields.io/github/license/cinevia-app/cinevia-apple?color=7d3cc8)](LICENSE)
-[![App Store: coming soon](https://img.shields.io/badge/App%20Store-coming%20soon-555?logo=apple)](#app-store)
+[![App Store: available](https://img.shields.io/badge/App%20Store-available-0a7d32?logo=apple)](https://apps.apple.com/app/id6846833034)
 [![CI](https://github.com/cinevia-app/cinevia-apple/actions/workflows/ci.yml/badge.svg)](https://github.com/cinevia-app/cinevia-apple/actions/workflows/ci.yml)
 [![Platforms: tvOS 18, iOS 18, iPadOS 18, macOS 15](https://img.shields.io/badge/platforms-tvOS%2018%20%C2%B7%20iOS%2018%20%C2%B7%20iPadOS%2018%20%C2%B7%20macOS%2015-555?logo=apple)](#requirements)
 [![MCP: remote control](https://img.shields.io/badge/MCP-remote%20control-7d3cc8)](docs/mcp-app.md)
@@ -23,9 +23,7 @@ with its own playback engine. No account, no subscription, no tracking.
 [Support](https://juergenkoller.software/en/cinevia/support/) ·
 [Deutsch](README.de.md)
 
-<!-- APP-STORE-BADGE: uncomment from 24.12.2026 (official Apple badge, link to the app)
 <a href="https://apps.apple.com/app/id6846833034"><img src="docs/images/app-store-badge-en.svg" height="54" alt="Download on the App Store"></a>
-APP-STORE-BADGE -->
 
 <img src="docs/images/devices.jpg" width="880" alt="Cinevia on Apple TV, Mac, iPad and iPhone (demo mode, invented titles)">
 
@@ -66,10 +64,7 @@ All screenshots come from the app's demo mode: every title, poster and person is
 
 ## App Store
 
-<!-- APP-STORE-LINK: https://apps.apple.com/app/id6846833034 (add only after approval) -->
-<!-- APP-STORE-BADGE: uncomment from 24.12.2026
 <a href="https://apps.apple.com/app/id6846833034"><img src="docs/images/app-store-badge-en.svg" height="54" alt="Download on the App Store"></a>
-APP-STORE-BADGE -->
 **Cinevia in the App Store: 4.99 €, one purchase for Apple TV, iPhone, iPad and Mac.** No subscription,
 no in-app purchases.
 
