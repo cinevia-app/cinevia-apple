@@ -156,7 +156,7 @@ struct StartPageView: View {
                         emptyHeader(l)
                     }
                     VStack(alignment: .leading, spacing: Self.rowSpacing) {
-                        if let mld = l.message ?? w.message {
+                        if let mld = l.message ?? w.message ?? w.actionError {
                             Text(mld).foregroundStyle(Color.warningText).padding(.horizontal, Mass.rand)
                         }
                         if !w.visible.isEmpty {
@@ -167,6 +167,7 @@ struct StartPageView: View {
                                         openItem("continue_watching:\(e.titleID)")
                                     }
                                     .equatable()
+                                    .contextMenu { WatchedMenu(titleID: e.titleID, entry: e) }
                                 }
                             }
                         }

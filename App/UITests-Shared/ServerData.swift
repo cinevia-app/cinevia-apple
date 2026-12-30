@@ -66,7 +66,8 @@ final class ServerData: NSObject, URLSessionDelegate, @unchecked Sendable {
         r.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         r.setValue("application/json", forHTTPHeaderField: "Content-Type")
         let now = ISO8601DateFormatter().string(from: Date())
-        r.httpBody = try? JSONSerialization.data(withJSONObject: ["position": position, "changed_at": now])
+        // An earlier test may have stored the duration of the short clip: then this position would count as watched to the end
+        r.httpBody = try? JSONSerialization.data(withJSONObject: ["position": position, "watched": false, "changed_at": now])
         let done = DispatchSemaphore(value: 0)
         URLSession.shared.dataTask(with: r) { _, _, _ in done.signal() }.resume()
         _ = done.wait(timeout: .now() + 20)

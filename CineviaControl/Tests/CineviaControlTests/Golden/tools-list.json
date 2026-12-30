@@ -1813,6 +1813,60 @@
         "idempotentHint" : true,
         "openWorldHint" : false,
         "readOnlyHint" : true,
+        "title" : "Help: how something is done with Cinevia"
+      },
+      "description" : "Answers questions about Cinevia from texts inside the app, without internet: app, pairing, playback, picture, sound, subtitles, profiles, watching away from home, server setup and operation, discs, files, privacy, error messages. question searches (best in the user's own words); topic returns one topic; without both it lists the sections. Look here before answering a question about Cinevia instead of answering from memory. Changes nothing. [tier read, role read, REST GET /api/v2/help]",
+      "inputSchema" : {
+        "additionalProperties" : false,
+        "properties" : {
+          "language" : {
+            "description" : "Language of the answer",
+            "enum" : [
+              "en",
+              "de"
+            ],
+            "type" : "string"
+          },
+          "question" : {
+            "description" : "The question, in English or German",
+            "type" : "string"
+          },
+          "topic" : {
+            "description" : "A topic or section, also one named in an earlier answer",
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
+      "name" : "help",
+      "outputSchema" : {
+        "properties" : {
+          "language" : {
+            "type" : "string"
+          },
+          "text" : {
+            "description" : "Markdown",
+            "type" : "string"
+          },
+          "topic" : {
+            "description" : "The topic that fits best",
+            "type" : "string"
+          }
+        },
+        "required" : [
+          "language",
+          "text"
+        ],
+        "type" : "object"
+      },
+      "title" : "Help: how something is done with Cinevia"
+    },
+    {
+      "annotations" : {
+        "destructiveHint" : false,
+        "idempotentHint" : true,
+        "openWorldHint" : false,
+        "readOnlyHint" : true,
         "title" : "Read view"
       },
       "description" : "Which screen is shown, what is revealed and which elements exist (with ids for navigate). Numbers instead of an image. [tier read, role read, REST GET /api/v2/view]",

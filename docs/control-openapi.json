@@ -2144,6 +2144,99 @@
         ]
       }
     },
+    "/api/v2/help" : {
+      "get" : {
+        "description" : "Answers questions about Cinevia from texts inside the app, without internet: app, pairing, playback, picture, sound, subtitles, profiles, watching away from home, server setup and operation, discs, files, privacy, error messages. question searches (best in the user's own words); topic returns one topic; without both it lists the sections. Look here before answering a question about Cinevia instead of answering from memory. Changes nothing.",
+        "operationId" : "help",
+        "parameters" : [
+          {
+            "description" : "Language of the answer",
+            "in" : "query",
+            "name" : "language",
+            "required" : false,
+            "schema" : {
+              "description" : "Language of the answer",
+              "enum" : [
+                "en",
+                "de"
+              ],
+              "type" : "string"
+            }
+          },
+          {
+            "description" : "The question, in English or German",
+            "in" : "query",
+            "name" : "question",
+            "required" : false,
+            "schema" : {
+              "description" : "The question, in English or German",
+              "type" : "string"
+            }
+          },
+          {
+            "description" : "A topic or section, also one named in an earlier answer",
+            "in" : "query",
+            "name" : "topic",
+            "required" : false,
+            "schema" : {
+              "description" : "A topic or section, also one named in an earlier answer",
+              "type" : "string"
+            }
+          }
+        ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "properties" : {
+                    "language" : {
+                      "type" : "string"
+                    },
+                    "text" : {
+                      "description" : "Markdown",
+                      "type" : "string"
+                    },
+                    "topic" : {
+                      "description" : "The topic that fits best",
+                      "type" : "string"
+                    }
+                  },
+                  "required" : [
+                    "language",
+                    "text"
+                  ],
+                  "type" : "object"
+                }
+              }
+            },
+            "description" : "Result (like structuredContent in MCP)"
+          },
+          "400" : {
+            "$ref" : "#/components/responses/Problem"
+          },
+          "401" : {
+            "$ref" : "#/components/responses/Problem"
+          },
+          "403" : {
+            "$ref" : "#/components/responses/Problem"
+          },
+          "422" : {
+            "$ref" : "#/components/responses/Problem"
+          },
+          "503" : {
+            "$ref" : "#/components/responses/Problem"
+          }
+        },
+        "summary" : "Help: how something is done with Cinevia",
+        "tags" : [
+          "read"
+        ],
+        "x-mcp-tool" : "help",
+        "x-role" : "read",
+        "x-tier" : "read"
+      }
+    },
     "/api/v2/jobs" : {
       "get" : {
         "description" : "Jobs of the server (GET /jobs, newest first), like the app's job list (Settings > Jobs), fields as produced by the app: snapshot (present, not_supported, no_access, failure), items[] with job_id, kind (convert_video, convert_audio, smooth, scan …), art_text, title_id, title, file_id, status (waiting, running, done, error, canceled), snapshot (text as on screen), progress (0 to 1), space (when waiting, 1 = next), remaining_time (seconds, when running), message (in the app's language), message_code (e.g. waiting_on_night_window, result_inconsistent, space_low, dvd_unreadable), details (for result_inconsistent one line per finding of the self-check: joint, track, time, kind, value), retryable (error or canceled: retry_job), own (created by this device, only those can be cancelled), probe (only_seconds). With title_id also convert: card of the detail page (required: DVD without MPEG-2 and without a transcoded version, file_id, job, playing_next, may_create; otherwise transcoded, can_mpeg2). Reloads.",

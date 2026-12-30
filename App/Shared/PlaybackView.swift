@@ -996,6 +996,7 @@ private struct SubtitleLayer: View {
 /// Tracks and chapters; audio, subtitles (text, PGS; tapping again turns them off) and chapters can be selected.
 private struct TrackList: View {
     @Environment(PlaybackEngine.self) private var engine
+    @Environment(AppSession.self) private var session
     @FocusState private var focus: UInt64?
 
     var body: some View {
@@ -1003,9 +1004,9 @@ private struct TrackList: View {
             VStack(alignment: .leading, spacing: 8) {
                 ForEach(engine.tracks) { t in
                     Button {
-                        if t.kind == "audio", t.isPlayable { engine.selectAudioTrack(t.number) }
+                        if t.kind == "audio", t.isPlayable { session.selectAudio(t.number, engine: engine) }
                         if t.kind == "subtitle", t.isPlayable {
-                            engine.selectSubtitleTrack(engine.selectedSubtitleTrack == t.number ? nil : t.number)
+                            session.selectSubtitle(engine.selectedSubtitleTrack == t.number ? nil : t.number, engine: engine)
                         }
                     } label: {
                         HStack {

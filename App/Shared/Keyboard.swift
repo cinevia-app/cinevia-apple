@@ -96,23 +96,23 @@ final class KeySeeking {
 /// Every change briefly shows as a hint over the picture (`AppUI.showHint`).
 @MainActor
 enum PlaybackKeys {
-    static func subtitles(_ engine: PlaybackEngine, _ o: AppUI) {
+    static func subtitles(_ engine: PlaybackEngine, _ o: AppUI, _ session: AppSession) {
         let tracks = engine.tracks.filter { $0.kind == "subtitle" && $0.isPlayable }
         guard !tracks.isEmpty else { return }
         let i = tracks.firstIndex { $0.number == engine.selectedSubtitleTrack }
         let new: TrackSummary? = i.map { $0 + 1 < tracks.count ? tracks[$0 + 1] : nil } ?? tracks.first
         o.input()
-        engine.selectSubtitleTrack(new?.number)
+        session.selectSubtitle(new?.number, engine: engine)
         o.showHint(new.map { String(localized: "Subtitles: \(Self.name($0))") } ?? String(localized: "Subtitles Off"))
     }
 
-    static func audioTrack(_ engine: PlaybackEngine, _ o: AppUI) {
+    static func audioTrack(_ engine: PlaybackEngine, _ o: AppUI, _ session: AppSession) {
         let tracks = engine.tracks.filter { $0.kind == "audio" && $0.isPlayable }
         guard tracks.count > 1 else { return }
         let i = tracks.firstIndex { $0.number == engine.selectedAudioTrack } ?? -1
         let new = tracks[(i + 1) % tracks.count]
         o.input()
-        engine.selectAudioTrack(new.number)
+        session.selectAudio(new.number, engine: engine)
         o.showHint(String(localized: "Audio: \(Self.name(new))"))
     }
 
@@ -301,10 +301,10 @@ struct PlaybackCommands: Commands {
                 }
                 .disabled(!playing)
             }
-            Button("Switch Subtitles") { PlaybackKeys.subtitles(engine, ui) }
+            Button("Switch Subtitles") { PlaybackKeys.subtitles(engine, ui, session) }
                 .keyboardShortcut(onlyDuringPlayback("s", []))
                 .disabled(!playing || !engine.tracks.contains { $0.kind == "subtitle" && $0.isPlayable })
-            Button("Switch Audio Track") { PlaybackKeys.audioTrack(engine, ui) }
+            Button("Switch Audio Track") { PlaybackKeys.audioTrack(engine, ui, session) }
                 .keyboardShortcut(onlyDuringPlayback("a", []))
                 .disabled(!playing || engine.tracks.filter { $0.kind == "audio" && $0.isPlayable }.count < 2)
             Divider()

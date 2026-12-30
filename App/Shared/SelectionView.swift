@@ -43,6 +43,7 @@ struct SelectionView: View {
         .onChange(of: ui.openFile, initial: true) { _, new in
             guard new else { return }
             ui.openFile = false
+            guard !ui.profile.isChild else { return }
             dialogTypes = Self.fileTypes
             fileDialog = true
         }
@@ -119,45 +120,50 @@ struct SelectionView: View {
     }
     #endif
 
-    private var selection: some View {
+    @ViewBuilder private var ownFiles: some View {
         @Bindable var o = ui
-        return Form {
+        Section("Address") {
+            TextField("https://server/movie.mkv or …/disc/", text: $o.address)
+                #if os(iOS)
+                .keyboardType(.URL)
+                .textInputAutocapitalization(.never)
+                #endif
+                .autocorrectionDisabled()
+                .onSubmit(openAddress)
+                .controllable("address", focus: $focus)
+            Button("Play", action: openAddress)
+                .disabled(URL(string: ui.address)?.scheme == nil)
+                .controllable("play", focus: $focus)
+        }
+        #if !os(tvOS)
+        Section("File") {
+            Button("Choose File …") { dialogTypes = Self.fileTypes; fileDialog = true }
+            Button("Choose Blu-ray Folder …") { dialogTypes = [.folder]; fileDialog = true }
+        }
+        #endif
+        if !session.localFiles.isEmpty {
+            Section("Files on This Device") {
+                ForEach(Array(session.localFiles.enumerated()), id: \.element) { i, url in
+                    Button(url.lastPathComponent) { openItem(url) }
+                        .controllable("file:\(i)", focus: $focus)
+                }
+            }
+        }
+        if !session.last.isEmpty {
+            Section("Recent") {
+                ForEach(Array(session.last.enumerated()), id: \.element) { i, url in
+                    Button(url.isFileURL ? url.lastPathComponent : url.absoluteString) { openItem(url) }
+                        .controllable("recent:\(i)", focus: $focus)
+                }
+            }
+        }
+    }
+
+    private var selection: some View {
+        Form {
             LibraryEntryPoint(focus: $focus)
-            Section("Address") {
-                TextField("https://server/movie.mkv or …/disc/", text: $o.address)
-                    #if os(iOS)
-                    .keyboardType(.URL)
-                    .textInputAutocapitalization(.never)
-                    #endif
-                    .autocorrectionDisabled()
-                    .onSubmit(openAddress)
-                    .controllable("address", focus: $focus)
-                Button("Play", action: openAddress)
-                    .disabled(URL(string: ui.address)?.scheme == nil)
-                    .controllable("play", focus: $focus)
-            }
-            #if !os(tvOS)
-            Section("File") {
-                Button("Choose File …") { dialogTypes = Self.fileTypes; fileDialog = true }
-                Button("Choose Blu-ray Folder …") { dialogTypes = [.folder]; fileDialog = true }
-            }
-            #endif
-            if !session.localFiles.isEmpty {
-                Section("Files on This Device") {
-                    ForEach(Array(session.localFiles.enumerated()), id: \.element) { i, url in
-                        Button(url.lastPathComponent) { openItem(url) }
-                            .controllable("file:\(i)", focus: $focus)
-                    }
-                }
-            }
-            if !session.last.isEmpty {
-                Section("Recent") {
-                    ForEach(Array(session.last.enumerated()), id: \.element) { i, url in
-                        Button(url.isFileURL ? url.lastPathComponent : url.absoluteString) { openItem(url) }
-                            .controllable("recent:\(i)", focus: $focus)
-                    }
-                }
-            }
+            // A child has the library only: addresses and files know no age rating
+            if !ui.profile.isChild { ownFiles }
             if case let .failed(message) = engine.state {
                 Section("Error") { Text(message).foregroundStyle(Color.failure) }
             }
@@ -233,7 +239,7 @@ private struct AppSidebar: View {
             }
             Section("Sources") {
                 Label(server.paired ? "Server" : "Connect Server", systemImage: "server.rack").tag("server").identifier("bar:server")
-                Label("Address & Files", systemImage: "link").tag("selection").identifier("bar:selection")
+                if !ui.profile.isChild { Label("Address & Files", systemImage: "link").tag("selection").identifier("bar:selection") }
             }
         }
         .navigationTitle(Product.name)

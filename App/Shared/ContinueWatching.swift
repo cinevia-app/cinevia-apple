@@ -74,6 +74,8 @@ final class ContinueWatchingList {
     /// Server without /progress: the row stays hidden
     private(set) var notSupported = false
     private(set) var message: String?
+    /// A change by hand failed (Watched.swift)
+    var actionError: String?
     @ObservationIgnored private var query = 0
     @ObservationIgnored private var lookedUp: [String: TitleSummary] = [:]
 
@@ -145,7 +147,7 @@ final class ContinueWatchingList {
             var st: [String: PlaybackProgress] = [:]
             for f in list where st[f.titleId] == nil { st[f.titleId] = f }
             statuses = st
-            items = Self.row(list, catalog: catalog, statuses: st, known: known)
+            items = withoutHidden(Self.row(list, catalog: catalog, statuses: st, known: known), list, catalog, server, titleList.profile)
             loaded = true
             // If a report came in while loading, the state already counts as stale
             if (staleAt ?? .distantPast) <= beginning { loadedWhen = beginning }
@@ -168,7 +170,7 @@ final class ContinueWatchingList {
                 var st: [String: PlaybackProgress] = [:]
                 for x in list where st[x.titleId] == nil { st[x.titleId] = x }
                 statuses = st
-                items = Self.row(list, catalog: catalog, statuses: st, known: known + Array(catalog.values))
+                items = withoutHidden(Self.row(list, catalog: catalog, statuses: st, known: known + Array(catalog.values)), list, catalog, server, titleList.profile)
             }
             message = items.isEmpty ? ErrorText.display(f) : nil
             loaded = true
@@ -179,6 +181,60 @@ final class ContinueWatchingList {
             // Failed at the request limit (at launch): reload once instead of leaving the row empty
             StartupSequence.again("continue_watching", after: error) { [weak self] in await self?.load(server, list: titleList) }
         }
+    }
+
+    // MARK: Changes by hand (Watched.swift)
+
+    private func withoutHidden(_ row: [Entry], _ list: [PlaybackProgress], _ catalog: [String: TitleSummary], _ server: ServerConnection,
+                               _ profile: String?) -> [Entry] {
+        let hidden = HiddenSeries.load(.standard), scope = HiddenSeries.scope(server, profile: profile)
+        return row.filter { e in
+            guard let s = e.series, let at = hidden[scope + s] else { return true }
+            return !HiddenSeries.isHidden(newest: HiddenSeries.newest(s, list: list, catalog: catalog), hiddenAt: at)
+        }
+    }
+
+    func setWatched(_ title: String, _ on: Bool, ui: AppUI, server: ServerConnection) async throws {
+        if on {
+            let known = statuses[title] ?? ui.openTitleStates[title]?.snapshot
+            let duration = known?.duration
+            let m = ProgressMessage(position: duration ?? 0, duration: duration, fileId: known?.fileId, watched: true, changedAt: AppFacade.now())
+            let a = try await server.reportProgress(title, m)
+            ProgressReporter.shared?.drop(title, server: server)
+            if case .snapshot(let s) = a { statuses[title] = s; ui.openTitleStates[title]?.marked(s) }
+        } else {
+            // The same episode can exist as several titles (MKV and disc image); one watched copy would keep it watched
+            for id in Self.copies(of: title, in: ui.titleList.items) where id == title || statuses[id]?.watched == true {
+                try await server.deleteProgress(id)
+                ProgressReporter.shared?.drop(id, server: server)
+                statuses[id] = nil
+                ui.openTitleStates[id]?.marked(nil)
+            }
+        }
+        stale()
+        await load(server, list: ui.titleList)
+    }
+
+    static func copies(of title: String, in items: [TitleSummary]) -> [String] {
+        guard let r = items.first(where: { $0.id == title })?.series, r.episode > 0 else { return [title] }
+        let same = items.filter { t in t.series.map { Series.key($0) == Series.key(r) && $0.season == r.season && $0.episode == r.episode } == true }
+        return same.map(\.id)
+    }
+
+    func remove(_ e: Entry, ui: AppUI, server: ServerConnection) async throws {
+        if let s = e.series {
+            let newest = statuses.values.map { "\($0.changedAt)" }.max() ?? AppFacade.now()
+            var hidden = HiddenSeries.load(.standard)
+            hidden[HiddenSeries.scope(server, profile: ui.titleList.profile) + s] = newest
+            UserDefaults.standard.set(hidden, forKey: HiddenSeries.key)
+        } else {
+            try await server.deleteProgress(e.titleID)
+            ProgressReporter.shared?.drop(e.titleID, server: server)
+            ui.openTitleStates[e.titleID]?.marked(nil)
+        }
+        items.removeAll { $0.id == e.id }
+        stale()
+        await load(server, list: ui.titleList)
     }
 
     /// Order like the server (most recently changed first); one entry per series with the next episode.

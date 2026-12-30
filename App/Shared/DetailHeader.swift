@@ -28,8 +28,10 @@ struct DetailHeader: View {
         let f = s.selectedVersion
         VStack(alignment: .leading, spacing: Self.section) {
             up(f)
-            if !s.variants.isEmpty { versionPicker(f) }
-            if let f { columns(f) }
+            if !ui.profile.isChild {
+                if !s.variants.isEmpty { versionPicker(f) }
+                if let f { columns(f) }
+            }
             attributions
         }
         .padding(.horizontal, Self.rand)
@@ -68,7 +70,7 @@ struct DetailHeader: View {
                 TitleWordmark(titleID: title.id, name: header.subLine == nil ? title.identity.title : header.title, hasLogo: title.images?.logo != nil && header.subLine == nil,
                                 typeface: AppFont.detailTitle, logoHeight: TitleWordmark.baseHeight * 0.85)
                 MetaRow(title: title)
-                if let f { BadgeRow(texts: TechBadges.forVersion(f)) }
+                if let f, !ui.profile.isChild { BadgeRow(texts: TechBadges.forVersion(f)) }
                 if let o = m?.originalTitle, o != title.identity.title {
                     Text("Original title: \(o)").font(AppFont.sideLine).foregroundStyle(Palette.secondary2).identifier("meta:original_title")
                 }
@@ -176,11 +178,27 @@ struct DetailHeader: View {
                             .identifier("chapter_show")
                     }
                 }
-                if ui.watchlist.available {
-                    WatchlistButton(titleID: title.id)
+                // Stay side by side even where the other buttons are stacked (iPhone)
+                HStack(spacing: Self.buttonSpacing) {
+                    if ui.watchlist.available {
+                        WatchlistButton(titleID: title.id)
+                            .buttonStyle(AppButtonStyle(kind: .glass))
+                            .focused(focus, equals: "remember")
+                    }
+                    if !ui.continueWatching.notSupported {
+                        Menu { WatchedMenu(titleID: title.id) } label: {
+                            // The text gives the button the height of its neighbors; on tvOS the identifier has to be on the label
+                            Text(verbatim: "  ").overlay { Image(systemName: "ellipsis") }
+                                .accessibilityElement().accessibilityLabel("More").accessibilityIdentifier("more")
+                        }
                         .buttonStyle(AppButtonStyle(kind: .glass))
-                        .focused(focus, equals: "remember")
+                        .focused(focus, equals: "more")
+                        .identifier("more")
+                    }
                 }
+                ReleaseButton(item: .title(title.id), name: title.identity.title)
+                    .buttonStyle(AppButtonStyle(kind: .glass))
+                    .focused(focus, equals: "kids_release")
     }
 
     // MARK: Version picker

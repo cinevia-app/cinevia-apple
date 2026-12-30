@@ -375,6 +375,11 @@ final class ProgressReporter {
     /// States reported later since launch
     private(set) var reportedLater = 0
 
+    /// Changed by hand: a state still waiting for the server would undo it
+    func drop(_ title: String, server: ServerConnection) {
+        if let k = server.key, pending[k]?[title] != nil { pending[k]?[title] = nil }
+    }
+
     var pendingCount: Int { pending.values.reduce(0) { $0 + $1.count } }
 
     /// Pending states of a server (preview when removing)

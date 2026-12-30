@@ -272,10 +272,10 @@ final class AppFacade: AppControl {
             PlaybackKeys.volume(engine, o, key == "up" ? 0.1 : -0.1)
             effect = o.keyHint ?? ""
         case "s":
-            PlaybackKeys.subtitles(engine, o)
+            PlaybackKeys.subtitles(engine, o, session)
             effect = o.keyHint ?? "no subtitles"
         case "a":
-            PlaybackKeys.audioTrack(engine, o)
+            PlaybackKeys.audioTrack(engine, o, session)
             effect = o.keyHint ?? "only one audio track"
         case "i":
             appSettings.hud.toggle()
@@ -1204,6 +1204,7 @@ final class AppFacade: AppControl {
         var hls: URL?
         var companionAudio: [CompanionAudioTrack] = []
         var title: (String, String?)?
+        var series: String?
         switch a.source {
         case .address(let s):
             url = try Self.url(s)
@@ -1216,11 +1217,14 @@ final class AppFacade: AppControl {
         case .title(let id, let file):
             // Right after the app starts the server is often not connected yet (finding: 502 after 12 s, 200 after 32 s)
             try await withServerConnection { try await AgeRating.checkPlayAllowed(id, server: self.server) }
+            // A language asked for explicitly is for this playback only
+            if a.audioLanguage == nil, a.audioTrack == nil { series = await session.seriesOf(id) }
+            let remembered = session.seriesTracks.choice(series)?.audio ?? ""
             let z: ServerConnection.PlaybackTarget
             do {
                 z = try await withServerConnection {
                     try await self.server.playbackAddress(title: id, file: file, device: self.device(),
-                                                                languages: [a.audioLanguage ?? self.appSettings.audioLang].filter { !$0.isEmpty },
+                                                                languages: [remembered, a.audioLanguage ?? self.appSettings.audioLang].filter { !$0.isEmpty },
                                                                 smoothing: self.engine.requestedSmoothing)
                 }
             } catch let f as ControlError where f.code == "server_not_connected" {
@@ -1251,7 +1255,7 @@ final class AppFacade: AppControl {
         session.openFile(url, engine: engine, autoplay: a.autoplay, header: header, network: network, position: a.position,
                         audioTrack: a.audioTrack.map { UInt64($0) }, audioLang: a.audioLanguage ?? appSettings.audioLang,
                         playlist: playlist, file: title?.1, display: display, subtitleOffer: subtitleOffer, hls: hls,
-                        companionAudio: companionAudio)
+                        companionAudio: companionAudio, series: series)
         session.titleID = title?.0
         session.fileID = title?.1
         // Wait until the source is open (disc over the network up to 30 s) and start position/autoplay took effect.
@@ -1304,16 +1308,16 @@ final class AppFacade: AppControl {
                 throw ControlError("invalid_request", "Audio track \(b.track ?? -1) does not exist; see list_tracks.", status: 400)
             }
             guard t.isPlayable else { throw ControlError("not_supported", "Audio track \(n) (\(t.codec)) cannot be played.") }
-            engine.selectAudioTrack(t.number)
+            session.selectAudio(t.number, engine: engine)
         case .subtitles:
             if let n = b.track {
                 guard let t = engine.tracks.first(where: { $0.number == UInt64(n) && $0.kind == "subtitle" }) else {
                     throw ControlError("invalid_request", "Subtitle track \(n) does not exist.", status: 400)
                 }
                 guard t.isPlayable else { throw ControlError("not_supported", "Subtitle \(n) (\(t.codec)) cannot be shown.") }
-                engine.selectSubtitleTrack(t.number)
+                session.selectSubtitle(t.number, engine: engine)
             } else {
-                engine.selectSubtitleTrack(nil)
+                session.selectSubtitle(nil, engine: engine)
             }
         case .volume:
             guard let w = b.value else { throw ControlError("invalid_request", "lautstaerke needs wert (0 to 1).", status: 400) }
@@ -2270,6 +2274,10 @@ final class AppFacade: AppControl {
                 let on = ui.watchlist.contains(id)
                 e.append(.init(id: "remember", kind: "toggle", text: on ? "On Watchlist" : "Add to Watchlist", details: on ? "watchlisted" : "not watchlisted"))
             }
+            if s.title != nil, !ui.continueWatching.notSupported {
+                let on = s.snapshot?.watched == true
+                e.append(.init(id: "watched", kind: "toggle", text: on ? "Mark as Unwatched" : "Mark as Watched", details: on ? "watched" : "not watched"))
+            }
             // Not playable (available_reason) as on the screen (Availability.swift)
             if let g = s.notAvailable {
                 e.append(.init(id: "not_available", kind: "text", text: Availability.text(g.isEmpty ? nil : g), active: false,
@@ -2923,6 +2931,12 @@ final class AppFacade: AppControl {
             let t: String? = { if case .title(let x)? = ui.path.last, !session.playing { return x }; return session.titleID }()
             guard let t else { throw ControlError("invalid_request", "No title.", status: 409) }
             try await ui.watchlist.set(t, !ui.watchlist.contains(t), server: server, list: ui.titleList)
+        case ("watched", nil):
+            guard case .title(let t)? = ui.path.last else { throw ControlError("invalid_request", "No title page open.", status: 409) }
+            try await ui.continueWatching.setWatched(t, ui.titleState(t).snapshot?.watched != true, ui: ui, server: server)
+        case ("continue_watching_remove", let t?):
+            guard let e = ui.continueWatching.visible.first(where: { $0.titleID == t }) else { throw ControlError("not_found", "Not in Continue Watching: \(t)", status: 404) }
+            try await ui.continueWatching.remove(e, ui: ui, server: server)
         case ("series", let r?):
             ui.path = [.library, .series(r)]
             await ui.titleList.episodes(r, server)
@@ -3094,8 +3108,8 @@ final class AppFacade: AppControl {
             else { session.setOffset(subtitleMs: OffsetStore.ms(engine.subtitleOffset) + d, engine: engine) }
         case ("track", let n?):
             guard let t = engine.tracks.first(where: { $0.number == UInt64(n) }) else { break }
-            if t.kind == "audio" { engine.selectAudioTrack(t.number) }
-            if t.kind == "subtitle" { engine.selectSubtitleTrack(engine.selectedSubtitleTrack == t.number ? nil : t.number) }
+            if t.kind == "audio" { session.selectAudio(t.number, engine: engine) }
+            if t.kind == "subtitle" { session.selectSubtitle(engine.selectedSubtitleTrack == t.number ? nil : t.number, engine: engine) }
         case ("chapter", let n?):
             if let k = Int(n), k >= 1, k <= engine.chapters.count { engine.jump(to: engine.chapters[k - 1].start.seconds); ui.closePanel() }
         default:

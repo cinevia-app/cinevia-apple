@@ -69,7 +69,60 @@ final class ProfilesModel {
     /// After a switch (or the first load): age rating, title list, Continue Watching, watchlist, Top Shelf
     @ObservationIgnored var afterSwitch: ((Profile?) async -> Void)?
 
-    init(defaults: UserDefaults = .standard) { self.defaults = defaults }
+    /// Kids area of the server (Kids.swift)
+    let kids = KidsModel()
+    /// The device was unused for hours: an adult profile needs the parent PIN again, the card stays until then
+    private(set) var idleLocked = false
+    @ObservationIgnored private var wasIdle: Bool
+    /// The result of setting up the first child is still being shown (KidsViews.swift)
+    private(set) var settingUp = false
+
+    init(defaults: UserDefaults = .standard) {
+        self.defaults = defaults
+        wasIdle = KidsModel.wasIdle(defaults)
+    }
+
+    var children: [Profile] { list.filter { $0.child == true } }
+    /// The device is in a child profile: simple view, no settings, no technical details
+    var isChild: Bool { activeProfile?.child == true }
+
+    /// The card asks for the parent PIN before choosing this profile
+    func needsParentPin(_ p: Profile) -> Bool {
+        guard kids.enabled else { return false }
+        // Another profile with its own PIN: the server asks for that one
+        if idleLocked { return p.child != true && (p.id == active || !p.pinSet) }
+        return isChild && p.id != active && (p.child == true || !p.pinSet)
+    }
+
+    /// Switches the kids area on (with `pin`) and creates the child; meanwhile the page stays with the setup
+    func addChild(name: String, age: Int, pin: String?, server: ServerConnection) async throws -> Profile {
+        settingUp = pin != nil
+        do {
+            if let pin { try await kids.setPin(pin, server: server) }
+            let p = try await kids.create(name: name, age: age, server: server)
+            await load(server)
+            return p
+        } catch {
+            settingUp = false
+            throw error
+        }
+    }
+
+    func setupFinished() { settingUp = false }
+
+    /// App in front or in the background: remember the time, after hours lock adult profiles
+    func used(active isActive: Bool) {
+        if isActive, KidsModel.wasIdle(defaults) { wasIdle = true; checkIdle() }
+        KidsModel.used(defaults)
+    }
+
+    private func checkIdle() {
+        guard wasIdle, snapshot == .present else { return }
+        wasIdle = false
+        guard kids.enabled, !isChild, !children.isEmpty, Self.cardAtStartup else { return }
+        idleLocked = true
+        cardOpen = true
+    }
 
     var activeProfile: Profile? { list.first { $0.id == active } }
     /// More than one profile: then there is the card, names in the Top Shelf and the row in the settings
@@ -97,6 +150,7 @@ final class ProfilesModel {
             list = l.items
             loadedWhen = Date()
             active = me?.profileId ?? list.first { $0.standard }?.id ?? list.first?.id
+            await kids.load(server)
             snapshot = .present
             message = nil
             if let a = active, let e = server.entered { defaults.set(a, forKey: Self.key(e.key)) }
@@ -134,7 +188,9 @@ final class ProfilesModel {
         startLoadTask = t
         await t.value
         startLoadTask = nil
-        if hasSeveral, !selected, Self.cardAtStartup { cardOpen = true }
+        checkIdle()
+        // A child stays where it is: the way out is "For Parents"
+        if hasSeveral, !selected, !isChild, Self.cardAtStartup { cardOpen = true }
     }
 
     /// PATCH /me with profile_id (and PIN if the profile has one). The server checks the PIN: 403 pin_wrong,
@@ -144,8 +200,19 @@ final class ProfilesModel {
             throw ControlError("not_found", "Profile \(id) does not exist.", status: 404)
         }
         guard server.paired, let c = server.client else { throw ControlError("no_server", "No paired server.") }
+        // After hours without use the server still has the adult profile: check the PIN here
+        var pin = pin
+        if idleLocked, needsParentPin(p) {
+            guard let parent = pin else { throw ControlError("pin_required", "Parent PIN needed.", status: 403) }
+            try await kids.unlock(parent, server: server)
+            await kids.lock(server: server)
+            pin = nil
+        }
         let me = try await c.json(Me.self, "PATCH", "/me", body: ProfileSelection(profileId: id, pin: pin))
         active = me.profileId ?? id
+        if p.child == true { kids.locked() }
+        idleLocked = false
+        settingUp = false
         selected = true
         cardOpen = false
         change += 1
@@ -156,6 +223,7 @@ final class ProfilesModel {
 
     /// Close the card without switching (Menu button, Esc): the active profile stays
     func keep() {
+        guard !idleLocked else { return }
         selected = true
         cardOpen = false
     }
@@ -197,6 +265,7 @@ struct ProfilePickerCard: View {
     @Environment(ServerConnection.self) private var server
     @FocusState private var focus: String?
     @State private var pinFor: Profile?
+    @State private var parentPin = false
     @State private var pin = ""
     @State private var message: String?
     @State private var isWorking = false
@@ -220,9 +289,9 @@ struct ProfilePickerCard: View {
                             ProfileImage(profile: profile)
                             HStack(spacing: 6) {
                                 Text(profile.name).font(.title3)
-                                if profile.pinSet { Image(systemName: "lock.fill").font(.caption).accessibilityHidden(true) }
+                                if profile.pinSet || p.needsParentPin(profile) { Image(systemName: "lock.fill").font(.caption).accessibilityHidden(true) }
                             }
-                            if let f = profile.fsk {
+                            if let f = profile.fsk, profile.child != true {
                                 Text("up to \(MetadataRows.fskText(f))").font(.caption).foregroundStyle(.secondaryText)
                             }
                         }
@@ -249,7 +318,7 @@ struct ProfilePickerCard: View {
             #endif
             if let f = pinFor {
                 VStack(spacing: 12) {
-                    Text("PIN for \(f.name)").font(.headline)
+                    Text(parentPin ? "Parent PIN" : "PIN for \(f.name)").font(.headline)
                     SecureField("PIN", text: $pin)
                         #if os(iOS)
                         .keyboardType(.numberPad)
@@ -300,8 +369,9 @@ struct ProfilePickerCard: View {
     private func choose(_ profile: Profile, pin: String? = nil) {
         let p = ui.profile
         // Profile with PIN: ask for it first (unless it already is the active one)
-        if profile.pinSet, pin == nil, profile.id != p.active {
+        if pin == nil, p.needsParentPin(profile) || (profile.pinSet && profile.id != p.active) {
             pinFor = profile
+            parentPin = p.needsParentPin(profile)
             self.pin = ""
             message = nil
             Task { try? await Task.sleep(for: .milliseconds(150)); focus = "pin" }
@@ -318,6 +388,7 @@ struct ProfilePickerCard: View {
             } catch {
                 message = ErrorText.display(error)
                 self.pin = ""
+                if pinFor != nil { focus = "pin" }
             }
         }
     }

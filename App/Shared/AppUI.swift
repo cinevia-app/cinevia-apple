@@ -348,6 +348,10 @@ final class AppUI {
     let recognized = RecognizedStore()
     /// Settings > Tasks open
     var tasksOpen = false
+    /// Settings > Kids open (KidsViews.swift)
+    var kidsOpen = false
+    /// "For Kids" of a film or show open
+    var release: ReleaseTarget?
     /// Settings > Not playable (`GET /title?available=false`, Availability.swift); `open` shows the page
     let unplayable = UnplayableStore()
     /// Settings > Read again (`GET /titles?damaged=true`, Damaged.swift)
@@ -459,6 +463,13 @@ final class AppUI {
         continueWatching.empty()
         watchlist.empty()
         let switched = profile.change > 0
+        // A child starts with the films, not where the parents left off
+        if switched, p?.child == true {
+            range = .start
+            isSettingsTab = false
+            kidsOpen = false
+            if server.paired { path = [.library] }
+        }
         // Open detail pages (only at launch): their state stays so the page does not go empty, and reloads below
         let open: [String] = switched ? [] : path.compactMap { if case .title(let id) = $0 { id } else { nil } }
         titleStates = titleStates.filter { open.contains($0.key) }

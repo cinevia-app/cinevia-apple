@@ -14,15 +14,37 @@ struct SettingsView: View {
     @Environment(AppUI.self) private var ui
     @Environment(AppSettings.self) private var settings
     @Environment(ControlHub.self) private var hub
+    @Environment(ServerConnection.self) private var server
 
     var body: some View {
         NavigationStack(path: Binding(get: { SettingsDestination.path(ui) }, set: { SettingsDestination.set($0, ui) })) {
+            if ui.profile.isChild { ChildSettings().toolbar { done } } else { form }
+        }
+        // "Show instructions": the card above the settings (the main view is currently presenting them)
+        .setupCard(active: ui.settings)
+        .task { ui.setup.check() }
+        // Rules stay unlocked only while the settings are open
+        .onDisappear {
+            ui.kidsOpen = false
+            Task { await ui.profile.kids.lock(server: server) }
+        }
+    }
+
+    private var done: some ToolbarContent {
+        ToolbarItem(placement: .confirmationAction) {
+            Button("Done") { ui.settings = false }
+        }
+    }
+
+    private var form: some View {
             Form {
                 ProfileLine()
                 InviteSection()
+                KidsSection()
                 PlaybackSection()
                 SetupSection()
-                AgeRatingSection()
+                // With the kids area the limit belongs to the child; an existing one of this device stays reachable
+                if ui.profile.kids.area == nil || ui.approval.pinSet { AgeRatingSection() }
                 SubtitleSettings()
                 #if os(iOS)
                 RemoteSettings()
@@ -53,17 +75,12 @@ struct SettingsView: View {
                 case .damaged: DamagedView()
                 case .serverPage: ServerPageView()
                 case .serverPicker: ServerPickerView()
+                case .kids: KidsPage()
                 }
             }
             .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") { ui.settings = false }
-                }
+                done
             }
-        }
-        // "Show instructions": the card above the settings (the main view is currently presenting them)
-        .setupCard(active: ui.settings)
-        .task { ui.setup.check() }
     }
 }
 
@@ -71,7 +88,7 @@ struct SettingsView: View {
 /// `serverPage.open`, `serverPicker.open`; control and buttons still set only these); the path is built from them,
 /// and Back (swipe, arrow) resets the switch.
 enum SettingsDestination: Hashable {
-    case jobs, unplayable, damaged, serverPage, serverPicker
+    case jobs, unplayable, damaged, serverPage, serverPicker, kids
 
     @MainActor static func path(_ o: AppUI) -> [SettingsDestination] {
         var p: [SettingsDestination] = []
@@ -80,6 +97,7 @@ enum SettingsDestination: Hashable {
         if o.tasksOpen { p.append(.jobs) }
         if o.unplayable.open { p.append(.unplayable) }
         if o.damaged.open { p.append(.damaged) }
+        if o.kidsOpen { p.append(.kids) }
         return p
     }
 
@@ -89,6 +107,7 @@ enum SettingsDestination: Hashable {
         if o.damaged.open != p.contains(.damaged) { o.damaged.open = p.contains(.damaged) }
         if o.serverPage.open != p.contains(.serverPage) { o.serverPage.open = p.contains(.serverPage) }
         if o.serverPicker.open != p.contains(.serverPicker) { o.serverPicker.open = p.contains(.serverPicker) }
+        if o.kidsOpen != p.contains(.kids) { o.kidsOpen = p.contains(.kids) }
     }
 }
 

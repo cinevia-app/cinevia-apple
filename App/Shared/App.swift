@@ -85,6 +85,14 @@ struct PlaybackApp: App {
             guard !ProgressReporter.isIdle else { return }
             o?.openTitleStates[title]?.closed(file: file, position: position, duration: duration)
         }
+        s.seriesOf = { [weak o, weak v] title in
+            guard let o, let v, let key = v.key else { return nil }
+            let reference: SeriesReference?
+            if let t = o.openTitleStates[title]?.title { reference = t.identity.series }
+            else if let t = o.titleList.items.first(where: { $0.id == title }) { reference = t.series }
+            else { reference = (try? await v.title(title))?.identity.series }
+            return reference.map { "\(key)|\(o.profile.active ?? "")|\(Series.key($0))" }
+        }
         s.isServerAway = { [weak v] in v?.entered?.away == true }
         m.start(server: v, session: s, engine: e)
         // Server gone and back (Connection.swift): probes, then report progress afterwards and fetch fresh lists
@@ -368,6 +376,13 @@ final class AppSession {
     @ObservationIgnored var onClose: ((String, String?, Double, Double) -> Void)?
     /// Whether the server is reached over the internet right now (more buffering)
     @ObservationIgnored var isServerAway: () -> Bool = { false }
+    /// Languages chosen per series (SeriesTracks.swift)
+    @ObservationIgnored let seriesTracks = SeriesTracks()
+    /// Key of the series an episode belongs to, nil for movies
+    @ObservationIgnored var seriesOf: (String) async -> String? = { _ in nil }
+    /// Series of the current playback and what the settings say, to compare a choice with
+    @ObservationIgnored var series: String?
+    @ObservationIgnored private(set) var standardLanguages = (audio: "", subtitle: "")
     var last: [URL] = []
     /// What comes after the end of the current file (control: start_playback with playlist).
     var waitQueue: [URL] = []
@@ -412,7 +427,10 @@ final class AppSession {
                  network: URLSession? = nil, position: Double? = nil, audioTrack: UInt64? = nil, audioLang: String = "",
                  subtitleLanguage: String = "", playlist: String? = nil, file: String? = nil,
                  display: (width: Int, height: Int)? = nil, subtitleOffer: [Offer.Subtitle]? = nil, hls: URL? = nil,
-                 companionAudio: [CompanionAudioTrack] = []) {
+                 companionAudio: [CompanionAudioTrack] = [], series: String? = nil) {
+        self.series = series
+        standardLanguages = (audioLang, subtitleLanguage)
+        let chosen = seriesTracks.choice(series)
         start?.cancel()
         securityScope?.stopAccessingSecurityScopedResource()
         securityScope = nil
@@ -486,13 +504,13 @@ final class AppSession {
             if Task.isCancelled { return }
             if let n = audioTrack {
                 engine.selectAudioTrack(n)
-            } else if !audioLang.isEmpty,
-                      let t = Self.audioForLanguage(engine.tracks, audioLang),
+            } else if let t = [chosen?.audio ?? "", audioLang].lazy.filter({ !$0.isEmpty })
+                          .compactMap({ Self.audioForLanguage(engine.tracks, $0) }).first,
                       t.number != engine.selectedAudioTrack {
                 engine.selectAudioTrack(t.number)
             }
             // "system": subtitles in the system language, but only if the audio has a different language
-            var ut = subtitleLanguage
+            var ut = chosen?.subtitle ?? subtitleLanguage
             if ut == AppSettings.systemSubtitleSetting {
                 let system = AppSettings.systemLanguage()
                 let audio = engine.tracks.first { $0.number == engine.selectedAudioTrack }?.language ?? ""
@@ -734,6 +752,7 @@ struct MainView: View {
         .onChange(of: scenePhaseChanged) { _, new in
             if new != .active, let t = session.titleID { rememberPlayback(t, ui.restoration.snapshot.playback?.name ?? t) }
             if new != .active { ui.restoration.rememberLibrary(ui.titleList) }
+            ui.profile.used(active: new == .active)
         }
         #if os(macOS)
         // Prevent screensaver and sleep only during playback (pause releases)
@@ -776,7 +795,7 @@ struct MainView: View {
             if new == .ended, !session.next(engine: engine, autoplay: true, audioLang: settings.audioTrackLanguage) {
                 // Not if the sleep timer is running or has just stopped: that is meant to be the end
                 let sleepTimer = session.sleepTimer.active || session.sleepTimer.triggered.map { Date().timeIntervalSince($0) < 5 } == true
-                ui.nextEpisode.onEnd(on: settings.nextEpisode && session.titleID != nil && !sleepTimer)
+                ui.nextEpisode.onEnd(on: settings.nextEpisode && !ui.profile.isChild && session.titleID != nil && !sleepTimer)
             }
             if new == .playing || new == .loading { ui.nextEpisode.dismiss() }
             // Read error with a version from the server: continue at another storage location of the same file (move)
@@ -803,6 +822,11 @@ struct MainView: View {
                 .background(Color.black.ignoresSafeArea())
                 .preferredColorScheme(.dark)
         }
+        .fullScreenCover(item: $o.release) {
+            ReleaseSheet(target: $0)
+                .background(Color.black.ignoresSafeArea())
+                .preferredColorScheme(.dark)
+        }
         #else
         .sheet(isPresented: $o.settings) {
             SettingsView()
@@ -810,6 +834,7 @@ struct MainView: View {
                 .frame(minWidth: 640, minHeight: 560)
                 #endif
         }
+        .sheet(item: $o.release) { ReleaseSheet(target: $0) }
         #endif
     }
 }

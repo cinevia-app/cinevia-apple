@@ -26,17 +26,6 @@
         }
       }
     },
-    " · SDH" : {
-      "comment" : "Track detail: SDH subtitles",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : " · für Hörgeschädigte"
-          }
-        }
-      }
-    },
     " · forced" : {
       "comment" : "Track detail: forced subtitles",
       "localizations" : {
@@ -66,6 +55,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : " · erkannt (Texterkennung, kann Lesefehler enthalten)"
+          }
+        }
+      }
+    },
+    " · SDH" : {
+      "comment" : "Track detail: SDH subtitles",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : " · für Hörgeschädigte"
           }
         }
       }
@@ -112,6 +112,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%@ aufgenommen, wird eingelesen."
+          }
+        }
+      }
+    },
+    "%@ can watch %lld titles rated up to %lld." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ kann %2$lld Titel bis FSK %3$lld sehen."
           }
         }
       }
@@ -182,6 +192,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%@ gibt es hier nur in DTS. Dieses Gerät kann das nicht richtig wiedergeben. Dein Server kann daraus eine Dolby-Spur erstellen."
+          }
+        }
+      }
+    },
+    "%@ is set up." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ ist eingerichtet."
           }
         }
       }
@@ -434,16 +454,6 @@
         }
       }
     },
-    "%lld DVD titles: %lld movies, %lld episodes, %@ hours of video" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%lld DVD-Titel: %lld Filme, %lld Folgen, %@ Stunden Film"
-          }
-        }
-      }
-    },
     "%lld angles" : {
       "localizations" : {
         "de" : {
@@ -547,6 +557,16 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "%lld DVD titles: %lld movies, %lld episodes, %@ hours of video" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld DVD-Titel: %lld Filme, %lld Folgen, %@ Stunden Film"
           }
         }
       }
@@ -1530,6 +1550,26 @@
         }
       }
     },
+    "%lld years" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld Jahre"
+          }
+        }
+      }
+    },
+    "%lld years, %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$lld Jahre, %2$@"
+          }
+        }
+      }
+    },
     "(expected %@)" : {
       "localizations" : {
         "de" : {
@@ -1688,22 +1728,22 @@
         }
       }
     },
-    "API & MCP" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "API & MCP"
-          }
-        }
-      }
-    },
     "About" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Über"
+          }
+        }
+      }
+    },
+    "about %@ left" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "noch etwa %@"
           }
         }
       }
@@ -1738,12 +1778,12 @@
         }
       }
     },
-    "Add Source" : {
+    "active" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Quelle hinzufügen"
+            "value" : "aktiv"
           }
         }
       }
@@ -1754,6 +1794,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Als Quelle aufnehmen"
+          }
+        }
+      }
+    },
+    "Add Child…" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kind hinzufügen …"
+          }
+        }
+      }
+    },
+    "Add Source" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Quelle hinzufügen"
           }
         }
       }
@@ -1854,6 +1914,32 @@
         }
       }
     },
+    "against %@: %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "gegen %@: %@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "against %1$@: %2$@"
+          }
+        }
+      }
+    },
+    "Age" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alter"
+          }
+        }
+      }
+    },
     "Age Rating" : {
       "localizations" : {
         "de" : {
@@ -1894,32 +1980,12 @@
         }
       }
     },
-    "All Genres" : {
+    "All done. Every title has a rating or your decision." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Alle Genres"
-          }
-        }
-      }
-    },
-    "All Titles" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Alle Titel"
-          }
-        }
-      }
-    },
-    "All Years" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Alle Jahre"
+            "value" : "Alles erledigt. Jeder Titel hat eine Altersangabe oder deine Entscheidung."
           }
         }
       }
@@ -1934,6 +2000,26 @@
         }
       }
     },
+    "all followed" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "alle verfolgt"
+          }
+        }
+      }
+    },
+    "All Genres" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alle Genres"
+          }
+        }
+      }
+    },
     "All movies and episodes: %lld of %lld done" : {
       "localizations" : {
         "de" : {
@@ -1944,12 +2030,32 @@
         }
       }
     },
+    "All Titles" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alle Titel"
+          }
+        }
+      }
+    },
     "All titles are playable." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Alle Titel sind abspielbar."
+          }
+        }
+      }
+    },
+    "All Years" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alle Jahre"
           }
         }
       }
@@ -1970,6 +2076,44 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Schon umgewandelt"
+          }
+        }
+      }
+    },
+    "An age rating says a film is not harmful at that age, not that it is recommended. The rules apply in Cinevia only, not in other apps." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "FSK heißt: nicht schädlich in diesem Alter, nicht empfohlen. Die Regeln gelten nur in Cinevia, nicht in anderen Apps."
+          }
+        }
+      }
+    },
+    "and %lld more" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "und %lld weitere"
+          }
+        },
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "and %lld more"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "and %lld more"
+                }
+              }
+            }
           }
         }
       }
@@ -2004,12 +2148,42 @@
         }
       }
     },
+    "any time" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "jederzeit"
+          }
+        }
+      }
+    },
+    "API & MCP" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "API & MCP"
+          }
+        }
+      }
+    },
     "App" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "App"
+          }
+        }
+      }
+    },
+    "Apple does not allow any app to change this setting itself. The button opens the Apple TV settings; then open this app again and it checks right away." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apple erlaubt keiner App, diese Einstellung selbst zu ändern. Der Knopf öffnet die Einstellungen des Apple TV; danach diese App wieder öffnen, sie prüft dann sofort."
           }
         }
       }
@@ -2030,16 +2204,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Apple TV passt an"
-          }
-        }
-      }
-    },
-    "Apple does not allow any app to change this setting itself. The button opens the Apple TV settings; then open this app again and it checks right away." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Apple erlaubt keiner App, diese Einstellung selbst zu ändern. Der Knopf öffnet die Einstellungen des Apple TV; danach diese App wieder öffnen, sie prüft dann sofort."
           }
         }
       }
@@ -2090,6 +2254,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Seitenverhältnis"
+          }
+        }
+      }
+    },
+    "at %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "bei %@"
           }
         }
       }
@@ -2145,22 +2319,22 @@
         }
       }
     },
-    "Audio Language" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tonsprache"
-          }
-        }
-      }
-    },
     "Audio keeps stalling, playing without sound" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ton stockt wiederholt, Wiedergabe ohne Ton"
+          }
+        }
+      }
+    },
+    "Audio Language" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tonsprache"
           }
         }
       }
@@ -2211,6 +2385,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Automatisch"
+          }
+        }
+      }
+    },
+    "automatic (with restart)" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "automatisch (mit Neustart)"
           }
         }
       }
@@ -2295,16 +2479,6 @@
         }
       }
     },
-    "Back Up Daily" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Täglich sichern"
-          }
-        }
-      }
-    },
     "Back to %@" : {
       "localizations" : {
         "de" : {
@@ -2315,12 +2489,32 @@
         }
       }
     },
+    "Back to the Age Rating" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zurück zur Altersstufe"
+          }
+        }
+      }
+    },
     "Back to “%@”" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Zurück zu „%@“"
+          }
+        }
+      }
+    },
+    "Back Up Daily" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Täglich sichern"
           }
         }
       }
@@ -2497,12 +2691,43 @@
         }
       }
     },
+    "By Age" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nach Alter"
+          }
+        }
+      }
+    },
+    "by age" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "nach Alter"
+          }
+        }
+      }
+    },
     "By creation" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Nach Anlage"
+          }
+        }
+      }
+    },
+    "by hand" : {
+      "comment" : "Source of an identification",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "von Hand"
           }
         }
       }
@@ -2537,26 +2762,6 @@
         }
       }
     },
-    "Cancel Job" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Auftrag abbrechen"
-          }
-        }
-      }
-    },
-    "Cancel Scan" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Einlesen abbrechen"
-          }
-        }
-      }
-    },
     "Cancel and Remove Server" : {
       "localizations" : {
         "de" : {
@@ -2567,12 +2772,32 @@
         }
       }
     },
+    "Cancel Job" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Auftrag abbrechen"
+          }
+        }
+      }
+    },
     "Cancel job?" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Auftrag abbrechen?"
+          }
+        }
+      }
+    },
+    "Cancel Scan" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Einlesen abbrechen"
           }
         }
       }
@@ -2631,6 +2856,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Lässt sich nicht dekodieren"
+          }
+        }
+      }
+    },
+    "cannot be displayed" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "nicht darstellbar"
           }
         }
       }
@@ -2701,6 +2936,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Zuordnung ändern"
+          }
+        }
+      }
+    },
+    "Change Parent PIN…" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eltern-PIN ändern …"
           }
         }
       }
@@ -2821,16 +3066,6 @@
         }
       }
     },
-    "Check Now" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Jetzt nachsehen"
-          }
-        }
-      }
-    },
     "Check identification: %lld pieces of evidence do not match" : {
       "localizations" : {
         "de" : {
@@ -2869,12 +3104,32 @@
         }
       }
     },
+    "Check Now" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jetzt nachsehen"
+          }
+        }
+      }
+    },
     "Check picture edges" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Bildränder prüfen"
+          }
+        }
+      }
+    },
+    "checking" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "wird geprüft"
           }
         }
       }
@@ -2906,6 +3161,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Prüfsumme"
+          }
+        }
+      }
+    },
+    "Children and releases are kept for the next time." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kinder und Freigaben bleiben für das nächste Mal erhalten."
+          }
+        }
+      }
+    },
+    "Choose a format with “HDR”, such as “4K HDR”" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ein Format mit „HDR“ wählen, etwa „4K HDR“"
           }
         }
       }
@@ -2966,16 +3241,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Server wählen …"
-          }
-        }
-      }
-    },
-    "Choose a format with “HDR”, such as “4K HDR”" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ein Format mit „HDR“ wählen, etwa „4K HDR“"
           }
         }
       }
@@ -3046,6 +3311,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Aufräumen"
+          }
+        }
+      }
+    },
+    "clean up sidecar" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sidecar aufräumen"
           }
         }
       }
@@ -3202,6 +3477,16 @@
         }
       }
     },
+    "collapsed" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "zugeklappt"
+          }
+        }
+      }
+    },
     "Collection" : {
       "localizations" : {
         "de" : {
@@ -3303,6 +3588,16 @@
         }
       }
     },
+    "compare checksum" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Prüfsumme vergleichen"
+          }
+        }
+      }
+    },
     "Compare the key with the one the server shows at startup." : {
       "localizations" : {
         "de" : {
@@ -3345,6 +3640,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Zuordnung bestätigen"
+          }
+        }
+      }
+    },
+    "confirmed" : {
+      "comment" : "Identification of a title",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "bestätigt"
           }
         }
       }
@@ -3405,6 +3711,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Mit Einladung verbinden"
+          }
+        }
+      }
+    },
+    "connected" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "verbunden"
+          }
+        }
+      }
+    },
+    "connecting" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "verbindet"
           }
         }
       }
@@ -3511,6 +3837,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Steuern"
+          }
+        }
+      }
+    },
+    "control" : {
+      "comment" : "Role of a control access grant",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "steuern"
           }
         }
       }
@@ -3656,27 +3993,6 @@
         }
       }
     },
-    "Convert DVD" : {
-      "comment" : "Job kind convert_video",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "DVD umwandeln"
-          }
-        }
-      }
-    },
-    "Convert Only at Night" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Nur nachts umwandeln"
-          }
-        }
-      }
-    },
     "Convert all DVDs for this device …" : {
       "localizations" : {
         "de" : {
@@ -3708,12 +4024,33 @@
         }
       }
     },
+    "Convert DVD" : {
+      "comment" : "Job kind convert_video",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "DVD umwandeln"
+          }
+        }
+      }
+    },
     "Convert each one on its detail page, or a whole season in the series view." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Jede lässt sich auf ihrer Detailseite umwandeln, eine Staffel in der Serienansicht."
+          }
+        }
+      }
+    },
+    "Convert Only at Night" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nur nachts umwandeln"
           }
         }
       }
@@ -3764,6 +4101,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Staffel umwandeln?"
+          }
+        }
+      }
+    },
+    "converted" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "umgewandelt"
           }
         }
       }
@@ -3880,6 +4227,16 @@
         }
       }
     },
+    "created in the app" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "in der App erzeugt"
+          }
+        }
+      }
+    },
     "Creating it requires the permission maintain. Ask the server administrator." : {
       "localizations" : {
         "de" : {
@@ -3900,6 +4257,16 @@
         }
       }
     },
+    "current identification" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "aktuelle Zuordnung"
+          }
+        }
+      }
+    },
     "Cyan" : {
       "localizations" : {
         "de" : {
@@ -3910,22 +4277,12 @@
         }
       }
     },
-    "DTS core" : {
+    "daily limit reached" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "DTS-Kern"
-          }
-        }
-      }
-    },
-    "DVDs that need converting for this device (%lld)" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "DVDs, die für dieses Gerät umgewandelt werden müssen (%lld)"
+            "value" : "Tagesgrenze erreicht"
           }
         }
       }
@@ -3957,6 +4314,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Dolby Digital selbst dekodieren gibt dem System fertigen Ton statt der Dolby-Rahmen. Zum Vergleich, wenn der Ton knackt; gilt ab der nächsten Wiedergabe."
+          }
+        }
+      }
+    },
+    "Delete %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ löschen"
+          }
+        }
+      }
+    },
+    "Delete %@ with progress, watchlist and releases?" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ mit Fortschritt, Merkliste und Freigaben löschen?"
           }
         }
       }
@@ -4122,12 +4499,64 @@
         }
       }
     },
+    "disconnected (%@), retrying in %lld s" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "getrennt (%@), neuer Versuch in %lld s"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "disconnected (%1$@), retrying in %2$lld s"
+          }
+        }
+      }
+    },
     "Display requested %@ Hz" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Anzeige gewünscht %@ Hz"
+          }
+        }
+      }
+    },
+    "displayed %lld × %lld" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "angezeigt %lld × %lld"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "displayed %1$lld × %2$lld"
+          }
+        }
+      }
+    },
+    "does not match" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "passt nicht"
+          }
+        }
+      }
+    },
+    "does not start" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "startet nicht"
           }
         }
       }
@@ -4193,6 +4622,16 @@
         }
       }
     },
+    "DTS core" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "DTS-Kern"
+          }
+        }
+      }
+    },
     "Duplicate timestamp" : {
       "comment" : "Self-check finding",
       "localizations" : {
@@ -4245,6 +4684,16 @@
         }
       }
     },
+    "DVDs that need converting for this device (%lld)" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "DVDs, die für dieses Gerät umgewandelt werden müssen (%lld)"
+          }
+        }
+      }
+    },
     "Dynamic range" : {
       "localizations" : {
         "de" : {
@@ -4277,6 +4726,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Version"
+          }
+        }
+      }
+    },
+    "empty" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "leer"
           }
         }
       }
@@ -4468,12 +4927,32 @@
         }
       }
     },
+    "expanded" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "aufgeklappt"
+          }
+        }
+      }
+    },
     "Expected to finish %@" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Voraussichtlich fertig %@"
+          }
+        }
+      }
+    },
+    "expired" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "abgelaufen"
           }
         }
       }
@@ -4488,22 +4967,22 @@
         }
       }
     },
-    "FSK %lld" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "FSK %lld"
-          }
-        }
-      }
-    },
     "Failed" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Fehlgeschlagen"
+          }
+        }
+      }
+    },
+    "fallback location" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ausweichort"
           }
         }
       }
@@ -4576,6 +5055,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Dateien auf diesem Gerät"
+          }
+        }
+      }
+    },
+    "film %@ fps (pulldown)" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Film %@ Bilder/s (Pulldown)"
           }
         }
       }
@@ -4656,12 +5145,52 @@
         }
       }
     },
+    "followed" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "verfolgt"
+          }
+        }
+      }
+    },
     "For example Living Room" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Zum Beispiel Wohnzimmer"
+          }
+        }
+      }
+    },
+    "For Kids" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Für Kinder"
+          }
+        }
+      }
+    },
+    "For leaving the kids area and for all rules. One PIN for all children." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zum Verlassen des Kinderbereichs und für alle Regeln. Eine PIN für alle Kinder."
+          }
+        }
+      }
+    },
+    "For Parents" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Für Eltern"
           }
         }
       }
@@ -4686,6 +5215,17 @@
         }
       }
     },
+    "forced" : {
+      "comment" : "Subtitles",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "erzwungen"
+          }
+        }
+      }
+    },
     "Forget" : {
       "localizations" : {
         "de" : {
@@ -4702,6 +5242,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%@ entfernen"
+          }
+        }
+      }
+    },
+    "Forgotten? Whoever manages the server can set a new PIN there." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vergessen? Wer den Server verwaltet, kann dort eine neue PIN setzen."
           }
         }
       }
@@ -4827,12 +5377,42 @@
         }
       }
     },
+    "from %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ab %@"
+          }
+        }
+      }
+    },
     "From the Beginning" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Von vorn"
+          }
+        }
+      }
+    },
+    "from this device" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "von diesem Gerät"
+          }
+        }
+      }
+    },
+    "FSK %lld" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "FSK %lld"
           }
         }
       }
@@ -4928,22 +5508,6 @@
         }
       }
     },
-    "HTTPS: The certificate is self-signed. Save it under “Certificate” as %@.pem and compare the fingerprint (SHA-256 %@, also at /api/v2/health). Without the file, Claude Code reports DEPTH_ZERO_SELF_SIGNED_CERT." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "HTTPS: Das Zertifikat ist selbst signiert. Unter „Zertifikat“ als %@.pem sichern und den Fingerabdruck vergleichen (SHA-256 %@, auch unter /api/v2/health). Ohne die Datei meldet Claude Code DEPTH_ZERO_SELF_SIGNED_CERT."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "HTTPS: The certificate is self-signed. Save it under “Certificate” as %1$@.pem and compare the fingerprint (SHA-256 %2$@, also at /api/v2/health). Without the file, Claude Code reports DEPTH_ZERO_SELF_SIGNED_CERT."
-          }
-        }
-      }
-    },
     "Help" : {
       "localizations" : {
         "de" : {
@@ -4960,6 +5524,66 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Hilfe zum Koppeln"
+          }
+        }
+      }
+    },
+    "hidden" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ausgeblendet"
+          }
+        }
+      }
+    },
+    "Hidden by You" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Von dir ausgeblendet"
+          }
+        }
+      }
+    },
+    "Hidden from children until you release them." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Für Kinder verborgen, bis du sie freigibst."
+          }
+        }
+      }
+    },
+    "hide" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ausblenden"
+          }
+        }
+      }
+    },
+    "Hide" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ausblenden"
+          }
+        }
+      }
+    },
+    "Hide %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ ausblenden"
           }
         }
       }
@@ -5020,6 +5644,42 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Höchste Freigabe"
+          }
+        }
+      }
+    },
+    "How old is %@?" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wie alt ist %@?"
+          }
+        }
+      }
+    },
+    "HTTPS: The certificate is self-signed. Save it under “Certificate” as %@.pem and compare the fingerprint (SHA-256 %@, also at /api/v2/health). Without the file, Claude Code reports DEPTH_ZERO_SELF_SIGNED_CERT." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "HTTPS: Das Zertifikat ist selbst signiert. Unter „Zertifikat“ als %@.pem sichern und den Fingerabdruck vergleichen (SHA-256 %@, auch unter /api/v2/health). Ohne die Datei meldet Claude Code DEPTH_ZERO_SELF_SIGNED_CERT."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "HTTPS: The certificate is self-signed. Save it under “Certificate” as %1$@.pem and compare the fingerprint (SHA-256 %2$@, also at /api/v2/health). Without the file, Claude Code reports DEPTH_ZERO_SELF_SIGNED_CERT."
+          }
+        }
+      }
+    },
+    "https://server/movie.mkv or …/disc/" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "https://server/film.mkv oder …/disc/"
           }
         }
       }
@@ -5319,6 +5979,16 @@
         }
       }
     },
+    "interlaced" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zeilensprung"
+          }
+        }
+      }
+    },
     "Interpolated frames (fast)" : {
       "localizations" : {
         "de" : {
@@ -5376,6 +6046,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Jemanden einladen"
+          }
+        }
+      }
+    },
+    "iowait %@ %%" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iowait %@ %%"
           }
         }
       }
@@ -5440,6 +6120,16 @@
         }
       }
     },
+    "keep" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "behalten"
+          }
+        }
+      }
+    },
     "Keep Running" : {
       "localizations" : {
         "de" : {
@@ -5500,12 +6190,48 @@
         }
       }
     },
+    "Kids" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kinder"
+          }
+        }
+      }
+    },
     "Larger" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Größer"
+          }
+        }
+      }
+    },
+    "last %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "zuletzt %@"
+          }
+        }
+      }
+    },
+    "last %@ from %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "zuletzt %@ von %@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "last %1$@ from %2$@"
           }
         }
       }
@@ -5520,22 +6246,22 @@
         }
       }
     },
-    "Last Checked" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Zuletzt nachgesehen"
-          }
-        }
-      }
-    },
     "Last check" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Letzte Prüfung"
+          }
+        }
+      }
+    },
+    "Last Checked" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zuletzt nachgesehen"
           }
         }
       }
@@ -5570,6 +6296,16 @@
         }
       }
     },
+    "launch argument" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Startargument"
+          }
+        }
+      }
+    },
     "Left/Right searches, OK jumps" : {
       "localizations" : {
         "de" : {
@@ -5596,6 +6332,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Mediathek-Server"
+          }
+        }
+      }
+    },
+    "limited" : {
+      "comment" : "Sound panel: DTS track that plays only with limitations",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "eingeschränkt"
           }
         }
       }
@@ -5691,6 +6438,26 @@
         }
       }
     },
+    "locked" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "gesperrt"
+          }
+        }
+      }
+    },
+    "locked by %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "gesperrt von %@"
+          }
+        }
+      }
+    },
     "Locked by the Age Rating" : {
       "localizations" : {
         "de" : {
@@ -5741,26 +6508,53 @@
         }
       }
     },
-    "MCP" : {
-      "localizations" : {},
-      "shouldTranslate" : false
-    },
-    "MPEG-2 outside a DVD image" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "MPEG-2 außerhalb eines DVD-Abbilds"
-          }
-        }
-      }
-    },
     "Made-up titles and short test clips, no network needed. To end it, choose “End Demo” in Settings." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Erfundene Titel und kurze Testclips, ohne Netz. Beenden in den Einstellungen mit „Demo beenden“."
+          }
+        }
+      }
+    },
+    "manage" : {
+      "comment" : "Role of a control access grant",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "verwalten"
+          }
+        }
+      }
+    },
+    "manual (the server only downloads and checks)" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "von Hand (der Server lädt und prüft nur)"
+          }
+        }
+      }
+    },
+    "Mark as Unwatched" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Als ungesehen markieren"
+          }
+        }
+      }
+    },
+    "Mark as Watched" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Als gesehen markieren"
           }
         }
       }
@@ -5801,6 +6595,30 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Bildrate und HDR anpassen"
+          }
+        }
+      }
+    },
+    "matches" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "passt"
+          }
+        }
+      }
+    },
+    "MCP" : {
+      "localizations" : {},
+      "shouldTranslate" : false
+    },
+    "measured %@ Hz" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "gemessen %@ Hz"
           }
         }
       }
@@ -5871,6 +6689,16 @@
         }
       }
     },
+    "missing %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "fehlt %@"
+          }
+        }
+      }
+    },
     "More" : {
       "localizations" : {
         "de" : {
@@ -5891,12 +6719,12 @@
         }
       }
     },
-    "Move Sidecars?" : {
+    "move back" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Sidecars verschieben?"
+            "value" : "zurückverschieben"
           }
         }
       }
@@ -5941,6 +6769,16 @@
         }
       }
     },
+    "Move Sidecars?" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sidecars verschieben?"
+          }
+        }
+      }
+    },
     "Move up" : {
       "localizations" : {
         "de" : {
@@ -5971,13 +6809,12 @@
         }
       }
     },
-    "NFO file" : {
-      "comment" : "Source of an identification",
+    "MPEG-2 outside a DVD image" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "NFO-Datei"
+            "value" : "MPEG-2 außerhalb eines DVD-Abbilds"
           }
         }
       }
@@ -5992,32 +6829,22 @@
         }
       }
     },
+    "name and size" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Name und Größe"
+          }
+        }
+      }
+    },
     "New Access" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Neuer Zugang"
-          }
-        }
-      }
-    },
-    "New PIN (4 to 8 digits)" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Neue PIN (4 bis 8 Ziffern)"
-          }
-        }
-      }
-    },
-    "New PIN (empty = unchanged)" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Neue PIN (leer = bleibt)"
           }
         }
       }
@@ -6052,12 +6879,22 @@
         }
       }
     },
-    "Next Chapter" : {
+    "New PIN (4 to 8 digits)" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Nächstes Kapitel"
+            "value" : "Neue PIN (4 bis 8 Ziffern)"
+          }
+        }
+      }
+    },
+    "New PIN (empty = unchanged)" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Neue PIN (leer = bleibt)"
           }
         }
       }
@@ -6078,6 +6915,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Nächste Sicherung"
+          }
+        }
+      }
+    },
+    "Next Chapter" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nächstes Kapitel"
           }
         }
       }
@@ -6132,6 +6979,27 @@
         }
       }
     },
+    "next: %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "weiter mit %@"
+          }
+        }
+      }
+    },
+    "NFO file" : {
+      "comment" : "Source of an identification",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "NFO-Datei"
+          }
+        }
+      }
+    },
     "Night Window" : {
       "localizations" : {
         "de" : {
@@ -6162,32 +7030,12 @@
         }
       }
     },
-    "No DVD is waiting to be converted." : {
+    "no" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Keine DVD wartet auf das Umwandeln."
-          }
-        }
-      }
-    },
-    "No Season" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ohne Staffel"
-          }
-        }
-      }
-    },
-    "No access to the home network: is Wi-Fi on? Otherwise allow %@ under Settings › Privacy & Security › Local Network." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Kein Zugang zum Heimnetz: WLAN an? Sonst unter Einstellungen › Datenschutz & Sicherheit › Lokales Netzwerk %@ erlauben."
+            "value" : "nein"
           }
         }
       }
@@ -6202,12 +7050,32 @@
         }
       }
     },
+    "No access to the home network: is Wi-Fi on? Otherwise allow %@ under Settings › Privacy & Security › Local Network." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kein Zugang zum Heimnetz: WLAN an? Sonst unter Einstellungen › Datenschutz & Sicherheit › Lokales Netzwerk %@ erlauben."
+          }
+        }
+      }
+    },
     "No age rating – allowed up to %@" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ohne Altersfreigabe – erlaubt bis %@"
+          }
+        }
+      }
+    },
+    "no audio track" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "keine Tonspur"
           }
         }
       }
@@ -6232,6 +7100,16 @@
         }
       }
     },
+    "no candidate" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "kein Kandidat"
+          }
+        }
+      }
+    },
     "No candidates. Use “Change…” to enter a different search term, the year, or series and episode." : {
       "localizations" : {
         "de" : {
@@ -6242,12 +7120,32 @@
         }
       }
     },
+    "no comparison" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ohne Vergleich"
+          }
+        }
+      }
+    },
     "No damaged files found." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Keine beschädigten Dateien gefunden."
+          }
+        }
+      }
+    },
+    "No DVD is waiting to be converted." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keine DVD wartet auf das Umwandeln."
           }
         }
       }
@@ -6292,6 +7190,16 @@
         }
       }
     },
+    "no limit" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ohne Grenze"
+          }
+        }
+      }
+    },
     "No newer version reported" : {
       "localizations" : {
         "de" : {
@@ -6329,6 +7237,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Kein Bild"
+          }
+        }
+      }
+    },
+    "no playable audio (video without sound)" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "kein spielbarer Ton (Bild ohne Ton)"
+          }
+        }
+      }
+    },
+    "No Season" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ohne Staffel"
           }
         }
       }
@@ -6409,6 +7337,26 @@
         }
       }
     },
+    "none" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "keine"
+          }
+        }
+      }
+    },
+    "none since start" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "seit dem Start keine"
+          }
+        }
+      }
+    },
     "None yet." : {
       "localizations" : {
         "de" : {
@@ -6419,22 +7367,22 @@
         }
       }
     },
-    "Not Included" : {
+    "not assigned to any title" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Nicht dabei"
+            "value" : "keinem Titel zugeordnet"
           }
         }
       }
     },
-    "Not Possible" : {
+    "not followed" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Nicht möglich"
+            "value" : "nicht verfolgt"
           }
         }
       }
@@ -6445,6 +7393,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Nicht gefunden."
+          }
+        }
+      }
+    },
+    "Not Included" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nicht dabei"
           }
         }
       }
@@ -6479,12 +7437,42 @@
         }
       }
     },
+    "Not Now" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jetzt nicht"
+          }
+        }
+      }
+    },
+    "not on watchlist" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "nicht gemerkt"
+          }
+        }
+      }
+    },
     "Not playable" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Nicht abspielbar"
+          }
+        }
+      }
+    },
+    "not playable" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "nicht abspielbar"
           }
         }
       }
@@ -6519,6 +7507,16 @@
         }
       }
     },
+    "not playable on this device, and the server cannot convert this format" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "auf diesem Gerät nicht abspielbar, und der Server kann dieses Format nicht umwandeln"
+          }
+        }
+      }
+    },
     "Not playable on this device." : {
       "localizations" : {
         "de" : {
@@ -6539,12 +7537,53 @@
         }
       }
     },
+    "not playable, needs the converter" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "nicht spielbar, Umwandler nötig"
+          }
+        }
+      }
+    },
+    "Not Possible" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nicht möglich"
+          }
+        }
+      }
+    },
     "Not reachable" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Nicht erreichbar"
+          }
+        }
+      }
+    },
+    "not shown" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "nicht angezeigt"
+          }
+        }
+      }
+    },
+    "not supported" : {
+      "comment" : "Track detail",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "nicht unterstützt"
           }
         }
       }
@@ -6575,6 +7614,56 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Dort läuft gerade nichts."
+          }
+        }
+      }
+    },
+    "Nothing yet. The age rating applies." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Noch nichts. Es gilt die Altersstufe."
+          }
+        }
+      }
+    },
+    "Off" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aus"
+          }
+        }
+      }
+    },
+    "off" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "aus"
+          }
+        }
+      }
+    },
+    "Off (forced only)" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aus (nur erzwungene)"
+          }
+        }
+      }
+    },
+    "Offset" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Versatz"
           }
         }
       }
@@ -6632,36 +7721,6 @@
         }
       }
     },
-    "Off" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Aus"
-          }
-        }
-      }
-    },
-    "Off (forced only)" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Aus (nur erzwungene)"
-          }
-        }
-      }
-    },
-    "Offset" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Versatz"
-          }
-        }
-      }
-    },
     "Older servers: the code is in the log." : {
       "localizations" : {
         "de" : {
@@ -6682,16 +7741,6 @@
         }
       }
     },
-    "On Watchlist" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Auf der Merkliste"
-          }
-        }
-      }
-    },
     "On the Apple TV, open Cinevia and choose “Set Up with iPhone”. Then point the camera at the code." : {
       "localizations" : {
         "de" : {
@@ -6708,6 +7757,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Im lokalen Netz (HTTPS, Bonjour)"
+          }
+        }
+      }
+    },
+    "On Watchlist" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Auf der Merkliste"
+          }
+        }
+      }
+    },
+    "on watchlist" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "gemerkt"
           }
         }
       }
@@ -6762,6 +7831,57 @@
         }
       }
     },
+    "Only the age is stored, on your own server." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gespeichert wird nur das Alter, auf deinem eigenen Server."
+          }
+        }
+      }
+    },
+    "Only What I Release" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nur was ich freigebe"
+          }
+        }
+      }
+    },
+    "only what you release" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "nur was du freigibst"
+          }
+        }
+      }
+    },
+    "opaque" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "deckend"
+          }
+        }
+      }
+    },
+    "open" : {
+      "comment" : "Identification of a title",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "offen"
+          }
+        }
+      }
+    },
     "Open %@ in %@" : {
       "comment" : "Button: another disc of the same movie, with its resolution",
       "localizations" : {
@@ -6793,6 +7913,16 @@
         }
       }
     },
+    "Open or play" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Öffnen oder abspielen"
+          }
+        }
+      }
+    },
     "Open Server Page" : {
       "localizations" : {
         "de" : {
@@ -6819,16 +7949,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Einrichtung öffnen"
-          }
-        }
-      }
-    },
-    "Open or play" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Öffnen oder abspielen"
           }
         }
       }
@@ -6903,12 +8023,32 @@
         }
       }
     },
+    "original title %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Originaltitel %@"
+          }
+        }
+      }
+    },
     "Original title: %@" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Originaltitel: %@"
+          }
+        }
+      }
+    },
+    "orphaned (file missing)" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "verwaist (Datei fehlt)"
           }
         }
       }
@@ -6963,36 +8103,6 @@
         }
       }
     },
-    "PIN" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "PIN"
-          }
-        }
-      }
-    },
-    "PIN %@" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "PIN %@"
-          }
-        }
-      }
-    },
-    "PIN for %@" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "PIN für %@"
-          }
-        }
-      }
-    },
     "Pair" : {
       "localizations" : {
         "de" : {
@@ -7013,22 +8123,22 @@
         }
       }
     },
-    "Pair Another Server …" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Weiteren Server koppeln …"
-          }
-        }
-      }
-    },
     "Pair a new device" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Neues Gerät koppeln"
+          }
+        }
+      }
+    },
+    "Pair Another Server …" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Weiteren Server koppeln …"
           }
         }
       }
@@ -7049,6 +8159,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Gekoppelt"
+          }
+        }
+      }
+    },
+    "paired" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "gekoppelt"
           }
         }
       }
@@ -7089,6 +8209,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Koppeln: so geht’s"
+          }
+        }
+      }
+    },
+    "Parent PIN" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eltern-PIN"
           }
         }
       }
@@ -7153,6 +8283,16 @@
         }
       }
     },
+    "paused (%@)" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "angehalten (%@)"
+          }
+        }
+      }
+    },
     "Paused on %@" : {
       "localizations" : {
         "de" : {
@@ -7179,6 +8319,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ruht: das Gerät kam nicht nach, die Wiedergabe läuft in der Originalrate weiter."
+          }
+        }
+      }
+    },
+    "peak %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Spitze %@"
+          }
+        }
+      }
+    },
+    "pending jobs need about %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "offene brauchen etwa %@"
           }
         }
       }
@@ -7250,6 +8410,46 @@
         }
       }
     },
+    "PIN" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "PIN"
+          }
+        }
+      }
+    },
+    "PIN %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "PIN %@"
+          }
+        }
+      }
+    },
+    "PIN for %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "PIN für %@"
+          }
+        }
+      }
+    },
+    "PIN, 4 to 8 digits" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "PIN, 4 bis 8 Ziffern"
+          }
+        }
+      }
+    },
     "Play" : {
       "localizations" : {
         "de" : {
@@ -7300,6 +8500,16 @@
         }
       }
     },
+    "playable" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "spielbar"
+          }
+        }
+      }
+    },
     "Playback" : {
       "localizations" : {
         "de" : {
@@ -7340,6 +8550,26 @@
         }
       }
     },
+    "playing" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "spielt"
+          }
+        }
+      }
+    },
+    "playing (chosen by the server)" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "spielt (vom Server gewählt)"
+          }
+        }
+      }
+    },
     "Playing on %@" : {
       "localizations" : {
         "de" : {
@@ -7356,6 +8586,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Spielt von selbst, sobald die Fassung fertig ist."
+          }
+        }
+      }
+    },
+    "plays here only after the server has converted this DVD once" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "läuft hier erst, wenn der Server diese DVD einmal umgewandelt hat"
           }
         }
       }
@@ -7686,22 +8926,33 @@
         }
       }
     },
-    "REST at /api/v2 (description: /api/v2/docs), MCP at /mcp. New devices pair with a PIN; the PIN appears here on screen." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "REST unter /api/v2 (Beschreibung: /api/v2/docs), MCP unter /mcp. Neue Geräte koppeln per PIN; die PIN erscheint hier auf dem Bildschirm."
-          }
-        }
-      }
-    },
     "Rating" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Bewertung"
+          }
+        }
+      }
+    },
+    "reachable" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "erreichbar"
+          }
+        }
+      }
+    },
+    "read" : {
+      "comment" : "Role of a control access grant",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "lesen"
           }
         }
       }
@@ -7742,6 +8993,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Neu einlesen …"
+          }
+        }
+      }
+    },
+    "read: query only · control: playback and interface · manage: also server, settings, access." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "lesen: nur abfragen · steuern: Wiedergabe und Oberfläche · verwalten: auch Server, Einstellungen, Zugänge."
           }
         }
       }
@@ -7807,6 +9068,16 @@
         }
       }
     },
+    "recognised" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "erkannt"
+          }
+        }
+      }
+    },
     "Recognised: available as subtitles “%@ (recognised)” (track %lld)" : {
       "localizations" : {
         "de" : {
@@ -7837,12 +9108,83 @@
         }
       }
     },
+    "rejected (%@)" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "abgelehnt (%@)"
+          }
+        }
+      }
+    },
+    "Release" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Freigeben"
+          }
+        }
+      }
+    },
+    "Release %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ freigeben"
+          }
+        }
+      }
+    },
+    "Release or hide a film or a show directly on its page." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Filme und Serien gibst du direkt auf ihrer Seite frei oder blendest sie aus."
+          }
+        }
+      }
+    },
     "Released" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Erschienen"
+          }
+        }
+      }
+    },
+    "Released and Hidden" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Freigegeben und ausgeblendet"
+          }
+        }
+      }
+    },
+    "Released by You" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Von dir freigegeben"
+          }
+        }
+      }
+    },
+    "remote control" : {
+      "comment" : "Role of a control access grant",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fernbedienung"
           }
         }
       }
@@ -7887,6 +9229,16 @@
         }
       }
     },
+    "Remove from Continue Watching" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aus „Weiterschauen“ entfernen"
+          }
+        }
+      }
+    },
     "Remove from Watchlist" : {
       "localizations" : {
         "de" : {
@@ -7927,6 +9279,26 @@
         }
       }
     },
+    "Repeat PIN" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "PIN wiederholen"
+          }
+        }
+      }
+    },
+    "Request expired – please request again" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Anfrage abgelaufen – neu anfragen"
+          }
+        }
+      }
+    },
     "Request New Code" : {
       "localizations" : {
         "de" : {
@@ -7943,16 +9315,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Kopplung anfragen"
-          }
-        }
-      }
-    },
-    "Request expired – please request again" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Anfrage abgelaufen – neu anfragen"
           }
         }
       }
@@ -7997,6 +9359,16 @@
         }
       }
     },
+    "REST at /api/v2 (description: /api/v2/docs), MCP at /mcp. New devices pair with a PIN; the PIN appears here on screen." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "REST unter /api/v2 (Beschreibung: /api/v2/docs), MCP unter /mcp. Neue Geräte koppeln per PIN; die PIN erscheint hier auf dem Bildschirm."
+          }
+        }
+      }
+    },
     "Restart announced …" : {
       "localizations" : {
         "de" : {
@@ -8013,6 +9385,32 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Startet neu …"
+          }
+        }
+      }
+    },
+    "restored %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "eingespielt %@"
+          }
+        }
+      }
+    },
+    "restored %@ · server %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "eingespielt %@ · Server %@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "restored %1$@ · server %2$@"
           }
         }
       }
@@ -8264,16 +9662,6 @@
         }
       }
     },
-    "SDR only" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "nur SDR"
-          }
-        }
-      }
-    },
     "Same as System" : {
       "localizations" : {
         "de" : {
@@ -8415,6 +9803,16 @@
         }
       }
     },
+    "scanned %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "eingelesen %@"
+          }
+        }
+      }
+    },
     "Scanning requires the maintain permission." : {
       "localizations" : {
         "de" : {
@@ -8445,6 +9843,16 @@
         }
       }
     },
+    "SDR only" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "nur SDR"
+          }
+        }
+      }
+    },
     "Seam %lld" : {
       "localizations" : {
         "de" : {
@@ -8461,16 +9869,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Suche"
-          }
-        }
-      }
-    },
-    "Search Titles" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Titel suchen"
           }
         }
       }
@@ -8501,6 +9899,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Suchbegriff %@ gesetzt (Vorschlag)"
+          }
+        }
+      }
+    },
+    "Search Titles" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Titel suchen"
           }
         }
       }
@@ -8565,6 +9973,26 @@
         }
       }
     },
+    "self (manual restart if needed)" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "selbst (Neustart von Hand, wenn nötig)"
+          }
+        }
+      }
+    },
+    "semi-transparent" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "halbtransparent"
+          }
+        }
+      }
+    },
     "Sending to the server …" : {
       "localizations" : {
         "de" : {
@@ -8605,26 +10033,6 @@
         }
       }
     },
-    "Server Status" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Server-Stand"
-          }
-        }
-      }
-    },
-    "Server Status …" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Server-Stand …"
-          }
-        }
-      }
-    },
     "Server error." : {
       "localizations" : {
         "de" : {
@@ -8641,6 +10049,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Server startet neu …"
+          }
+        }
+      }
+    },
+    "server picks this one" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Server wählt diesen"
           }
         }
       }
@@ -8665,12 +10083,42 @@
         }
       }
     },
+    "Server Status" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Server-Stand"
+          }
+        }
+      }
+    },
+    "Server Status …" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Server-Stand …"
+          }
+        }
+      }
+    },
     "Server unreachable, trying again" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Server nicht erreichbar, versuche es wieder"
+          }
+        }
+      }
+    },
+    "Set as an episode of %@ (suggestion)" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Als Folge von %@ gesetzt (Vorschlag)"
           }
         }
       }
@@ -8715,22 +10163,22 @@
         }
       }
     },
-    "Set as an episode of %@ (suggestion)" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Als Folge von %@ gesetzt (Vorschlag)"
-          }
-        }
-      }
-    },
     "Settings" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Einstellungen"
+          }
+        }
+      }
+    },
+    "Settings are available in an adult profile." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Einstellungen gibt es im Profil eines Erwachsenen."
           }
         }
       }
@@ -8785,6 +10233,26 @@
         }
       }
     },
+    "show" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "zeigen"
+          }
+        }
+      }
+    },
+    "Show code" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Code anzeigen"
+          }
+        }
+      }
+    },
     "Show Details" : {
       "localizations" : {
         "de" : {
@@ -8801,16 +10269,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Diagnose einblenden"
-          }
-        }
-      }
-    },
-    "Show code" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Code anzeigen"
           }
         }
       }
@@ -8885,6 +10343,16 @@
         }
       }
     },
+    "shown" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "eingeblendet"
+          }
+        }
+      }
+    },
     "Shows" : {
       "localizations" : {
         "de" : {
@@ -8928,6 +10396,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ähnlich geschrieben"
+          }
+        }
+      }
+    },
+    "since %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "seit %@"
           }
         }
       }
@@ -9153,6 +10631,16 @@
         }
       }
     },
+    "Start as %@ on This Device" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Auf diesem Gerät als %@ starten"
+          }
+        }
+      }
+    },
     "Start Page" : {
       "localizations" : {
         "de" : {
@@ -9215,6 +10703,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Status"
+          }
+        }
+      }
+    },
+    "still being copied" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "wird noch kopiert"
           }
         }
       }
@@ -9306,6 +10804,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Untertitel: %@"
+          }
+        }
+      }
+    },
+    "suggested" : {
+      "comment" : "Identification of a title",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vorschlag"
           }
         }
       }
@@ -9416,33 +10925,12 @@
         }
       }
     },
-    "TMDB" : {
-      "comment" : "Origin of a match",
+    "Takes the decision back; the age rating applies again." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "TMDB"
-          }
-        }
-      }
-    },
-    "TMDB key" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Schlüssel von TMDB"
-          }
-        }
-      }
-    },
-    "TMDB terms of use" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Nutzungsbedingungen von TMDB"
+            "value" : "Nimmt die Entscheidung zurück, dann gilt wieder die Altersstufe."
           }
         }
       }
@@ -9567,42 +11055,12 @@
         }
       }
     },
-    "The Apple TV does not answer. Are both devices in the same Wi-Fi?" : {
+    "The age rating applies until you decide." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Das Apple TV antwortet nicht. Sind beide Geräte im selben WLAN?"
-          }
-        }
-      }
-    },
-    "The Apple TV now asks whether to connect. Please confirm there." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Das Apple TV fragt jetzt, ob es sich verbinden soll. Bitte dort bestätigen."
-          }
-        }
-      }
-    },
-    "The PIN is not correct." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Die PIN stimmt nicht."
-          }
-        }
-      }
-    },
-    "The TV supports HDR, but the Apple TV only outputs SDR: HDR films play without HDR." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Der Fernseher kann HDR, das Apple TV gibt aber nur SDR aus: HDR-Filme laufen ohne HDR."
+            "value" : "Bis du entscheidest, gilt die Altersstufe."
           }
         }
       }
@@ -9623,6 +11081,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Titel über der Grenze blendet die App aus; direkt geöffnet sind sie gesperrt. Die Einstellung schützt eine PIN."
+          }
+        }
+      }
+    },
+    "The Apple TV does not answer. Are both devices in the same Wi-Fi?" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das Apple TV antwortet nicht. Sind beide Geräte im selben WLAN?"
+          }
+        }
+      }
+    },
+    "The Apple TV now asks whether to connect. Please confirm there." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das Apple TV fragt jetzt, ob es sich verbinden soll. Bitte dort bestätigen."
           }
         }
       }
@@ -9653,6 +11131,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Die Prüfsumme stimmte nicht; nichts wurde eingespielt."
+          }
+        }
+      }
+    },
+    "The child gets its own simple view with films and shows for its age. Leaving it takes your PIN." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dein Kind bekommt eine eigene, einfache Ansicht mit Filmen und Serien für sein Alter. Heraus geht es nur mit deiner PIN."
           }
         }
       }
@@ -9783,6 +11271,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Das Gerät weist sich anders aus als bisher. Bitte neu koppeln."
+          }
+        }
+      }
+    },
+    "The device then stays with %@ until somebody enters the parent PIN." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das Gerät bleibt dann bei %@, bis jemand die Eltern-PIN eingibt."
           }
         }
       }
@@ -9933,6 +11431,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Die Kopplungsanfrage ist abgelaufen. Bitte neu anfragen."
+          }
+        }
+      }
+    },
+    "The PIN is not correct." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die PIN stimmt nicht."
+          }
+        }
+      }
+    },
+    "The PIN needs 4 to 8 digits." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die PIN braucht 4 bis 8 Ziffern."
           }
         }
       }
@@ -10353,6 +11871,26 @@
         }
       }
     },
+    "The TV supports HDR, but the Apple TV only outputs SDR: HDR films play without HDR." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Fernseher kann HDR, das Apple TV gibt aber nur SDR aus: HDR-Filme laufen ohne HDR."
+          }
+        }
+      }
+    },
+    "The two PINs differ." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die beiden PINs sind verschieden."
+          }
+        }
+      }
+    },
     "The whole film at a glance" : {
       "localizations" : {
         "de" : {
@@ -10379,26 +11917,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Auf dem Server ist zu wenig Platz."
-          }
-        }
-      }
-    },
-    "This DVD needs to be converted once for this device" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Diese DVD muss für dieses Gerät einmal umgewandelt werden"
-          }
-        }
-      }
-    },
-    "This DVD needs to be converted once for this device." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Diese DVD muss für dieses Gerät einmal umgewandelt werden."
           }
         }
       }
@@ -10479,6 +11997,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Dieses Disc-Abbild ist verschlüsselt und lässt sich nicht abspielen."
+          }
+        }
+      }
+    },
+    "This DVD needs to be converted once for this device" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diese DVD muss für dieses Gerät einmal umgewandelt werden"
+          }
+        }
+      }
+    },
+    "This DVD needs to be converted once for this device." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diese DVD muss für dieses Gerät einmal umgewandelt werden."
           }
         }
       }
@@ -10641,6 +12179,67 @@
         }
       }
     },
+    "Titles Without a Rating" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Titel ohne Altersangabe"
+          }
+        }
+      }
+    },
+    "TMDB" : {
+      "comment" : "Origin of a match",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "TMDB"
+          }
+        }
+      }
+    },
+    "TMDB key" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Schlüssel von TMDB"
+          }
+        }
+      }
+    },
+    "TMDB terms of use" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nutzungsbedingungen von TMDB"
+          }
+        }
+      }
+    },
+    "today %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "heute %@"
+          }
+        }
+      }
+    },
+    "tomorrow %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "morgen %@"
+          }
+        }
+      }
+    },
     "Too many attempts. Please wait a few minutes, then try again." : {
       "localizations" : {
         "de" : {
@@ -10661,22 +12260,22 @@
         }
       }
     },
-    "Too many wrong PINs. Please wait a moment." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Zu viele falsche PINs. Bitte etwas warten."
-          }
-        }
-      }
-    },
     "Too many wrong codes: the server discarded this request. Please request a new code." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Zu viele falsche Codes: Der Server hat diese Anfrage verworfen. Bitte einen neuen Code anfordern."
+          }
+        }
+      }
+    },
+    "Too many wrong PINs. Please wait a moment." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zu viele falsche PINs. Bitte etwas warten."
           }
         }
       }
@@ -10721,6 +12320,36 @@
         }
       }
     },
+    "Turn Off" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ausschalten"
+          }
+        }
+      }
+    },
+    "Turn Off Kids" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kinderbereich ausschalten"
+          }
+        }
+      }
+    },
+    "Turn off kids? All devices then show everything again." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kinderbereich ausschalten? Alle Geräte zeigen dann wieder alles."
+          }
+        }
+      }
+    },
     "Turn on HDR output" : {
       "localizations" : {
         "de" : {
@@ -10747,6 +12376,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Art"
+          }
+        }
+      }
+    },
+    "unavailable" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "nicht erreichbar"
           }
         }
       }
@@ -10781,12 +12420,58 @@
         }
       }
     },
+    "unknown" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "unbekannt"
+          }
+        }
+      }
+    },
     "Unlock with PIN" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Mit PIN freigeben"
+          }
+        }
+      }
+    },
+    "unplayable" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "nicht spielbar"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "not playable"
+          }
+        }
+      }
+    },
+    "up to %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "bis %@"
+          }
+        }
+      }
+    },
+    "Up to 40 characters, please." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bitte höchstens 40 Zeichen."
           }
         }
       }
@@ -10837,6 +12522,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Dieses %1$@ als Fernbedienung für „%2$@“ benutzen?"
+          }
+        }
+      }
+    },
+    "Use This Device as %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dieses Gerät als %@ benutzen"
           }
         }
       }
@@ -10897,6 +12592,23 @@
         }
       }
     },
+    "via %@" : {
+      "comment" : "Source of a candidate, e.g.: via TMDB",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "aus %@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "from %@"
+          }
+        }
+      }
+    },
     "Video" : {
       "localizations" : {
         "de" : {
@@ -10953,6 +12665,16 @@
         }
       }
     },
+    "Visible" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sichtbar"
+          }
+        }
+      }
+    },
     "Visible only now:" : {
       "localizations" : {
         "de" : {
@@ -10980,6 +12702,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Wartet"
+          }
+        }
+      }
+    },
+    "waiting for a free converter" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "wartet, bis ein Umwandler frei ist"
           }
         }
       }
@@ -11014,6 +12746,26 @@
         }
       }
     },
+    "waiting for the night window" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "wartet auf das Nachtfenster"
+          }
+        }
+      }
+    },
+    "watched" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "gesehen"
+          }
+        }
+      }
+    },
     "Watchlist" : {
       "localizations" : {
         "de" : {
@@ -11030,6 +12782,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Wie nennst du dieses Gerät?"
+          }
+        }
+      }
+    },
+    "What is your child's name?" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wie heißt dein Kind?"
           }
         }
       }
@@ -11084,6 +12846,16 @@
         }
       }
     },
+    "Who may watch “%@”?" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wer darf „%@“ sehen?"
+          }
+        }
+      }
+    },
     "Who's watching?" : {
       "localizations" : {
         "de" : {
@@ -11131,6 +12903,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Mit Prüfsummen"
+          }
+        }
+      }
+    },
+    "with PIN" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "mit PIN"
           }
         }
       }
@@ -11215,6 +12997,16 @@
         }
       }
     },
+    "without sidecar" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ohne Sidecar"
+          }
+        }
+      }
+    },
     "Year (leave empty if unknown)" : {
       "localizations" : {
         "de" : {
@@ -11265,1228 +13057,6 @@
         }
       }
     },
-    "You are here" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Du bist hier"
-          }
-        }
-      }
-    },
-    "about %@ left" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "noch etwa %@"
-          }
-        }
-      }
-    },
-    "active" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "aktiv"
-          }
-        }
-      }
-    },
-    "against %@: %@" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "gegen %@: %@"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "against %1$@: %2$@"
-          }
-        }
-      }
-    },
-    "all followed" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "alle verfolgt"
-          }
-        }
-      }
-    },
-    "and %lld more" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "und %lld weitere"
-          }
-        },
-        "en" : {
-          "variations" : {
-            "plural" : {
-              "one" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "and %lld more"
-                }
-              },
-              "other" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "and %lld more"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "any time" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "jederzeit"
-          }
-        }
-      }
-    },
-    "at %@" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "bei %@"
-          }
-        }
-      }
-    },
-    "automatic (with restart)" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "automatisch (mit Neustart)"
-          }
-        }
-      }
-    },
-    "by hand" : {
-      "comment" : "Source of an identification",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "von Hand"
-          }
-        }
-      }
-    },
-    "cannot be displayed" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "nicht darstellbar"
-          }
-        }
-      }
-    },
-    "checking" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "wird geprüft"
-          }
-        }
-      }
-    },
-    "clean up sidecar" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Sidecar aufräumen"
-          }
-        }
-      }
-    },
-    "collapsed" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "zugeklappt"
-          }
-        }
-      }
-    },
-    "compare checksum" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Prüfsumme vergleichen"
-          }
-        }
-      }
-    },
-    "confirmed" : {
-      "comment" : "Identification of a title",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "bestätigt"
-          }
-        }
-      }
-    },
-    "connected" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "verbunden"
-          }
-        }
-      }
-    },
-    "connecting" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "verbindet"
-          }
-        }
-      }
-    },
-    "control" : {
-      "comment" : "Role of a control access grant",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "steuern"
-          }
-        }
-      }
-    },
-    "converted" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "umgewandelt"
-          }
-        }
-      }
-    },
-    "created in the app" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "in der App erzeugt"
-          }
-        }
-      }
-    },
-    "current identification" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "aktuelle Zuordnung"
-          }
-        }
-      }
-    },
-    "daily limit reached" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tagesgrenze erreicht"
-          }
-        }
-      }
-    },
-    "disconnected (%@), retrying in %lld s" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "getrennt (%@), neuer Versuch in %lld s"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "disconnected (%1$@), retrying in %2$lld s"
-          }
-        }
-      }
-    },
-    "displayed %lld × %lld" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "angezeigt %lld × %lld"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "displayed %1$lld × %2$lld"
-          }
-        }
-      }
-    },
-    "does not match" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "passt nicht"
-          }
-        }
-      }
-    },
-    "does not start" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "startet nicht"
-          }
-        }
-      }
-    },
-    "empty" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "leer"
-          }
-        }
-      }
-    },
-    "expanded" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "aufgeklappt"
-          }
-        }
-      }
-    },
-    "expired" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "abgelaufen"
-          }
-        }
-      }
-    },
-    "fallback location" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ausweichort"
-          }
-        }
-      }
-    },
-    "film %@ fps (pulldown)" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Film %@ Bilder/s (Pulldown)"
-          }
-        }
-      }
-    },
-    "followed" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "verfolgt"
-          }
-        }
-      }
-    },
-    "forced" : {
-      "comment" : "Subtitles",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "erzwungen"
-          }
-        }
-      }
-    },
-    "from %@" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ab %@"
-          }
-        }
-      }
-    },
-    "from this device" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "von diesem Gerät"
-          }
-        }
-      }
-    },
-    "hidden" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ausgeblendet"
-          }
-        }
-      }
-    },
-    "hide" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ausblenden"
-          }
-        }
-      }
-    },
-    "https://server/movie.mkv or …/disc/" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "https://server/film.mkv oder …/disc/"
-          }
-        }
-      }
-    },
-    "interlaced" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Zeilensprung"
-          }
-        }
-      }
-    },
-    "iowait %@ %%" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "iowait %@ %%"
-          }
-        }
-      }
-    },
-    "keep" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "behalten"
-          }
-        }
-      }
-    },
-    "last %@" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "zuletzt %@"
-          }
-        }
-      }
-    },
-    "last %@ from %@" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "zuletzt %@ von %@"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "last %1$@ from %2$@"
-          }
-        }
-      }
-    },
-    "launch argument" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Startargument"
-          }
-        }
-      }
-    },
-    "limited" : {
-      "comment" : "Sound panel: DTS track that plays only with limitations",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "eingeschränkt"
-          }
-        }
-      }
-    },
-    "locked" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "gesperrt"
-          }
-        }
-      }
-    },
-    "locked by %@" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "gesperrt von %@"
-          }
-        }
-      }
-    },
-    "manage" : {
-      "comment" : "Role of a control access grant",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "verwalten"
-          }
-        }
-      }
-    },
-    "manual (the server only downloads and checks)" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "von Hand (der Server lädt und prüft nur)"
-          }
-        }
-      }
-    },
-    "matches" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "passt"
-          }
-        }
-      }
-    },
-    "measured %@ Hz" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "gemessen %@ Hz"
-          }
-        }
-      }
-    },
-    "missing %@" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "fehlt %@"
-          }
-        }
-      }
-    },
-    "move back" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "zurückverschieben"
-          }
-        }
-      }
-    },
-    "name and size" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Name und Größe"
-          }
-        }
-      }
-    },
-    "next: %@" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "weiter mit %@"
-          }
-        }
-      }
-    },
-    "no" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "nein"
-          }
-        }
-      }
-    },
-    "no audio track" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "keine Tonspur"
-          }
-        }
-      }
-    },
-    "no candidate" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "kein Kandidat"
-          }
-        }
-      }
-    },
-    "no comparison" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ohne Vergleich"
-          }
-        }
-      }
-    },
-    "no limit" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ohne Grenze"
-          }
-        }
-      }
-    },
-    "no playable audio (video without sound)" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "kein spielbarer Ton (Bild ohne Ton)"
-          }
-        }
-      }
-    },
-    "none" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "keine"
-          }
-        }
-      }
-    },
-    "none since start" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "seit dem Start keine"
-          }
-        }
-      }
-    },
-    "not assigned to any title" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "keinem Titel zugeordnet"
-          }
-        }
-      }
-    },
-    "not followed" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "nicht verfolgt"
-          }
-        }
-      }
-    },
-    "not on watchlist" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "nicht gemerkt"
-          }
-        }
-      }
-    },
-    "not playable" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "nicht abspielbar"
-          }
-        }
-      }
-    },
-    "not playable on this device, and the server cannot convert this format" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "auf diesem Gerät nicht abspielbar, und der Server kann dieses Format nicht umwandeln"
-          }
-        }
-      }
-    },
-    "not playable, needs the converter" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "nicht spielbar, Umwandler nötig"
-          }
-        }
-      }
-    },
-    "not shown" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "nicht angezeigt"
-          }
-        }
-      }
-    },
-    "not supported" : {
-      "comment" : "Track detail",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "nicht unterstützt"
-          }
-        }
-      }
-    },
-    "off" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "aus"
-          }
-        }
-      }
-    },
-    "on watchlist" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "gemerkt"
-          }
-        }
-      }
-    },
-    "opaque" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "deckend"
-          }
-        }
-      }
-    },
-    "open" : {
-      "comment" : "Identification of a title",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "offen"
-          }
-        }
-      }
-    },
-    "original title %@" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Originaltitel %@"
-          }
-        }
-      }
-    },
-    "orphaned (file missing)" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "verwaist (Datei fehlt)"
-          }
-        }
-      }
-    },
-    "paired" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "gekoppelt"
-          }
-        }
-      }
-    },
-    "paused (%@)" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "angehalten (%@)"
-          }
-        }
-      }
-    },
-    "peak %@" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Spitze %@"
-          }
-        }
-      }
-    },
-    "pending jobs need about %@" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "offene brauchen etwa %@"
-          }
-        }
-      }
-    },
-    "playable" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "spielbar"
-          }
-        }
-      }
-    },
-    "playing" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "spielt"
-          }
-        }
-      }
-    },
-    "playing (chosen by the server)" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "spielt (vom Server gewählt)"
-          }
-        }
-      }
-    },
-    "plays here only after the server has converted this DVD once" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "läuft hier erst, wenn der Server diese DVD einmal umgewandelt hat"
-          }
-        }
-      }
-    },
-    "reachable" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "erreichbar"
-          }
-        }
-      }
-    },
-    "read" : {
-      "comment" : "Role of a control access grant",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "lesen"
-          }
-        }
-      }
-    },
-    "read: query only · control: playback and interface · manage: also server, settings, access." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "lesen: nur abfragen · steuern: Wiedergabe und Oberfläche · verwalten: auch Server, Einstellungen, Zugänge."
-          }
-        }
-      }
-    },
-    "recognised" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "erkannt"
-          }
-        }
-      }
-    },
-    "rejected (%@)" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "abgelehnt (%@)"
-          }
-        }
-      }
-    },
-    "remote control" : {
-      "comment" : "Role of a control access grant",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Fernbedienung"
-          }
-        }
-      }
-    },
-    "restored %@" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "eingespielt %@"
-          }
-        }
-      }
-    },
-    "restored %@ · server %@" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "eingespielt %@ · Server %@"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "restored %1$@ · server %2$@"
-          }
-        }
-      }
-    },
-    "scanned %@" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "eingelesen %@"
-          }
-        }
-      }
-    },
-    "self (manual restart if needed)" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "selbst (Neustart von Hand, wenn nötig)"
-          }
-        }
-      }
-    },
-    "semi-transparent" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "halbtransparent"
-          }
-        }
-      }
-    },
-    "server picks this one" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Server wählt diesen"
-          }
-        }
-      }
-    },
-    "show" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "zeigen"
-          }
-        }
-      }
-    },
-    "shown" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "eingeblendet"
-          }
-        }
-      }
-    },
-    "since %@" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "seit %@"
-          }
-        }
-      }
-    },
-    "still being copied" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "wird noch kopiert"
-          }
-        }
-      }
-    },
-    "suggested" : {
-      "comment" : "Identification of a title",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Vorschlag"
-          }
-        }
-      }
-    },
-    "today %@" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "heute %@"
-          }
-        }
-      }
-    },
-    "tomorrow %@" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "morgen %@"
-          }
-        }
-      }
-    },
-    "unavailable" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "nicht erreichbar"
-          }
-        }
-      }
-    },
-    "unknown" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "unbekannt"
-          }
-        }
-      }
-    },
-    "unplayable" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "nicht spielbar"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "not playable"
-          }
-        }
-      }
-    },
-    "up to %@" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "bis %@"
-          }
-        }
-      }
-    },
-    "via %@" : {
-      "comment" : "Source of a candidate, e.g.: via TMDB",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "aus %@"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "from %@"
-          }
-        }
-      }
-    },
-    "waiting for a free converter" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "wartet, bis ein Umwandler frei ist"
-          }
-        }
-      }
-    },
-    "waiting for the night window" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "wartet auf das Nachtfenster"
-          }
-        }
-      }
-    },
-    "watched" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "gesehen"
-          }
-        }
-      }
-    },
-    "with PIN" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "mit PIN"
-          }
-        }
-      }
-    },
-    "without sidecar" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ohne Sidecar"
-          }
-        }
-      }
-    },
     "yes" : {
       "localizations" : {
         "de" : {
@@ -12503,6 +13073,36 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "ja (%@)"
+          }
+        }
+      }
+    },
+    "You are here" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Du bist hier"
+          }
+        }
+      }
+    },
+    "your decision" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "deine Entscheidung"
+          }
+        }
+      }
+    },
+    "Your parent PIN" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Deine Eltern-PIN"
           }
         }
       }

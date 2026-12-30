@@ -189,6 +189,12 @@ struct SeriesView: View {
         }
     }
 
+    private func releaseButton(_ series: Series) -> some View {
+        ReleaseButton(item: .series(series.id), name: series.title)
+            .buttonStyle(AppButtonStyle(kind: .glass))
+            .controllable("kids_release", focus: $focus)
+    }
+
     var body: some View {
         let series = ui.titleList.series(id)
         let statuses = ui.continueWatching.statuses
@@ -212,12 +218,12 @@ struct SeriesView: View {
                                 Text(series.subLine).font(AppFont.meta).foregroundStyle(Palette.beside)
                                 let watched = series.episodes.filter { statuses[$0.id]?.watched == true }.count
                                 Text("\(watched) of \(series.episodes.count) watched").font(AppFont.sideLine).foregroundStyle(Palette.secondary2)
-                                if !isCompact { nextButton(series, statuses) }
+                                if !isCompact { nextButton(series, statuses); releaseButton(series) }
                             }
                             .frame(maxWidth: DetailHeader.textWidth, alignment: .leading)
                         }
                         // iPhone: next to the poster the German text was cut off at the edge
-                        if isCompact { nextButton(series, statuses) }
+                        if isCompact { nextButton(series, statuses); releaseButton(series) }
                     }
                     .padding(.top, DetailHeader.up)
                     .padding(.bottom, DetailHeader.down)
@@ -239,6 +245,7 @@ struct SeriesView: View {
                                 EpisodeRow(episode: f, snapshot: statuses[f.id], text: ui.episodeTexts.texts[f.id])
                             }
                             .controllable("episode:\(f.id)", focus: $focus)
+                            .contextMenu { WatchedMenu(titleID: f.id) }
                         }
                         let open = Self.pendingTranscodes(st.episodes)
                         if !open.isEmpty, server.canMaintain != false {
@@ -540,6 +547,13 @@ extension Series {
         if line([snapshot("a2", 3, watched: false, "2026-11-09T02:06:00Z"), end]) != "Akte X|a2|\(next)" {
             f.append("briefly played: \(line([snapshot("a2", 3, watched: false, "x"), end]))")
         }
+        // Languages per series (SeriesTracks.swift) and series hidden from Continue Watching (Watched.swift)
+        let ex = SeriesTracks.exception
+        if ex("eng", "ger") != "eng" || ex("ger", "ger") != nil || ex("deu", "ger") != nil || ex("", "") != nil || ex("", "ger") != ""
+            || ex("ger", "") != "ger" || ex("und", "ger") != nil { f.append("series languages") }
+        let hides = HiddenSeries.isHidden
+        if hides("2026-12-29T10:00:00Z", nil) || !hides("2026-12-29T10:00:00Z", "2026-12-29T10:00:00Z")
+            || hides("2026-12-29T10:00:01Z", "2026-12-29T10:00:00Z") || !hides(nil, "2026-12-29T10:00:00Z") { f.append("hidden series") }
         return f
     }
 }

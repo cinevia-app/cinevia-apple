@@ -556,7 +556,7 @@ struct SoundPanel: View {
                         .identifier("sound_create")
                     }
                     ForEach(tracks) { t in
-                        Button { engine.selectAudioTrack(t.number) } label: {
+                        Button { session.selectAudio(t.number, engine: engine) } label: {
                             HStack {
                                 Text(verbatim: Self.name(t))
                                 Spacer()

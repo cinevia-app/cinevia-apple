@@ -19,6 +19,7 @@ Generated from the catalog with `swift run control-tool reference`. Do not edit 
 | `list_chapters` | read | read | `GET /api/v2/chapters` | List chapters |
 | `get_queue` | read | read | `GET /api/v2/queue` | Get queue |
 | `diagnose` | read | read | `GET /api/v2/diagnostics` | Get engine diagnostics |
+| `help` | read | read | `GET /api/v2/help` | Help: how something is done with Cinevia |
 | `get_view` | read | read | `GET /api/v2/view` | Read view |
 | `move_focus` | interaction | control | `POST /api/v2/view/focus` | Move focus |
 | `navigate` | interaction | control | `POST /api/v2/view` | Guide view |
@@ -224,6 +225,17 @@ Numbers of the playback engine (keys as the engine and app report them, a few st
 
 - Tier `read`, role `read`, REST `GET /api/v2/diagnostics`
 - Output: `display`, `duration`, `state`, `time`
+
+## help
+
+Answers questions about Cinevia from texts inside the app, without internet: app, pairing, playback, picture, sound, subtitles, profiles, watching away from home, server setup and operation, discs, files, privacy, error messages. question searches (best in the user's own words); topic returns one topic; without both it lists the sections. Look here before answering a question about Cinevia instead of answering from memory. Changes nothing.
+
+- Tier `read`, role `read`, REST `GET /api/v2/help`
+- Input:
+  - `language`: string (en, de) – Language of the answer
+  - `question`: string – The question, in English or German
+  - `topic`: string – A topic or section, also one named in an earlier answer
+- Output: `language`, `text`, `topic`
 
 ## get_view
 

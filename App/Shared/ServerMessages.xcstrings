@@ -953,6 +953,23 @@
         }
       }
     },
+    "child_not_default" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ein Kinderprofil kann nicht das Standardprofil sein."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A child profile cannot be the default profile."
+          }
+        }
+      }
+    },
     "cleanup" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2670,6 +2687,23 @@
         }
       }
     },
+    "kids_area_off" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Kinderbereich ist ausgeschaltet; er beginnt mit einer Eltern-PIN."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The kids area is switched off; it starts with a parent PIN."
+          }
+        }
+      }
+    },
     "language_code" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -3520,6 +3554,40 @@
         }
       }
     },
+    "parent_pin_needed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dafür ist die Eltern-PIN nötig."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This needs the parent PIN."
+          }
+        }
+      }
+    },
+    "parent_pin_wrong" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Eltern-PIN ist falsch."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wrong parent PIN."
+          }
+        }
+      }
+    },
     "part_not_in_source" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -3924,6 +3992,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "recognize_subtitles is only available for files, not for variants in a disc image"
+          }
+        }
+      }
+    },
+    "release_rule" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "rule: released, hidden oder null."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "rule: released, hidden or null."
           }
         }
       }

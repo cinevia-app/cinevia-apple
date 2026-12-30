@@ -716,6 +716,13 @@ final class TitleState {
 
     @ObservationIgnored private var closedAt: Date?
 
+    /// Marked by hand as watched, or reset (nil)
+    func marked(_ s: PlaybackProgress?) {
+        snapshot = s
+        closedAt = nil
+        statusAt = Date()
+    }
+
     /// Playback was closed at this position: show it right away instead of the last one reported (every 30 s)
     func closed(file: String?, position: Double, duration: Double) {
         guard position > 0, duration > 0 else { return }
@@ -782,7 +789,8 @@ enum LibraryPlayback {
     static func startPlaying(title t: String, file f: String?, fromPoint: Double?, server: ServerConnection, session: AppSession,
                        engine: PlaybackEngine, settings: AppSettings) async throws {
         try await AgeRating.checkPlayAllowed(t, server: server)
-        let languages = [settings.audioTrackLanguage].filter { !$0.isEmpty }
+        let series = await session.seriesOf(t)
+        let languages = [session.seriesTracks.choice(series)?.audio ?? "", settings.audioTrackLanguage].filter { !$0.isEmpty }
         let z: ServerConnection.PlaybackTarget
         do {
             z = try await server.playbackAddress(title: t, file: f, device: AppFacade.deviceForNegotiation, languages: languages,
@@ -795,7 +803,7 @@ enum LibraryPlayback {
         session.openFile(z.url, engine: engine, autoplay: true, header: z.header, network: z.session, position: fromPoint,
                         audioLang: settings.audioTrackLanguage, subtitleLanguage: settings.subtitleLanguage, playlist: z.playlist,
                         file: z.fileID ?? f, display: z.display, subtitleOffer: z.subtitles, hls: z.hls,
-                        companionAudio: z.companionAudio)
+                        companionAudio: z.companionAudio, series: series)
         // The progress reporter (MediaLibrary.swift) hangs on these two.
         session.titleID = t
         session.fileID = z.fileID ?? f
@@ -837,7 +845,7 @@ enum LibraryPlayback {
         session.openFile(z.url, engine: engine, autoplay: true, header: z.header, network: z.session, position: fromPoint,
                         audioTrack: engine.selectedAudioTrack, audioLang: settings.audioTrackLanguage,
                         subtitleLanguage: settings.subtitleLanguage, playlist: z.playlist, file: f,
-                        display: z.display)
+                        display: z.display, series: session.series)
         session.titleID = t
         session.fileID = f
         session.storageLocationID = new.id
@@ -1375,6 +1383,19 @@ private struct SettingsTab: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 24) {
+            if ui.profile.isChild {
+                entry("For Parents", symbol: "person.2", id: "settings_profile") { ui.profile.cardOpen = true }
+            } else { adultEntries }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .padding(.top, 60)
+        // Down from the tab bar reaches the column from every tab position
+        .focusSection()
+        .uiBackground(Palette.libraryBase)
+        .focusSync($focus)
+    }
+
+    @ViewBuilder private var adultEntries: some View {
             entry("Open Settings", symbol: "gearshape", id: "settings_open") { ui.settings = true }
             if ui.profile.hasSeveral {
                 entry("Switch Profile…", symbol: "person.2", id: "settings_profile") { ui.profile.cardOpen = true }
@@ -1389,13 +1410,6 @@ private struct SettingsTab: View {
                 ui.isSettingsTab = false
                 ui.path = []
             }
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        .padding(.top, 60)
-        // Down from the tab bar reaches the column from every tab position
-        .focusSection()
-        .uiBackground(Palette.libraryBase)
-        .focusSync($focus)
     }
 
     private func entry(_ title: LocalizedStringKey, symbol: String, id: String, action: @escaping () -> Void) -> some View {
@@ -1428,7 +1442,7 @@ struct LibraryList: View {
             ForEach(AppUI.LibrarySection.allCases) { b in
                 content(b).tabItem { Text(b.name) }.tag(b.rawValue)
             }
-            SettingsTab().tabItem { Text("Settings") }.tag(Self.settings)
+            SettingsTab().tabItem { Text(ui.profile.isChild ? "For Parents" : "Settings") }.tag(Self.settings)
         }
         .toolbar(.hidden, for: .navigationBar)
         .preferredColorScheme(.dark)
@@ -1584,7 +1598,7 @@ struct TitleView: View {
     /// Notes in the header below the buttons: not available (with reason) and check identification. Below the large header
     /// they were outside the picture (Engine 51)
     private func headerHints(_ s: TitleState, _ t: Title, _ scroll: ScrollViewProxy) -> AnyView? {
-        let z = matchingHint(s, t, scroll)
+        let z = ui.profile.isChild ? nil : matchingHint(s, t, scroll)
         let damaged = Damaged.text(s.selectedVersion)
         let encrypted = EncryptedDisc.isAlone(t.variants)
         guard s.notAvailable != nil || damaged != nil || encrypted || z != nil else { return nil }
@@ -1687,6 +1701,8 @@ struct TitleView: View {
                         .focusSection()
                         #endif
                 }
+                // A child gets the film and nothing about its technology
+                if !ui.profile.isChild {
                 if let dvd = s.convert {
                     TranscodeCard(snapshot: s, dvd: dvd, focus: $focus) { f in startPlaying(s, f, fromPoint: s.resumePosition(f.id)) }
                 }
@@ -1703,6 +1719,7 @@ struct TitleView: View {
                 }
                 if t.variants.isEmpty { Text("No version.").foregroundStyle(.secondaryText) }
                 MatchingSection(snapshot: s, title: t, focus: $focus, scroll: scroll)
+                }
             } else if s.message == nil {
                 ProgressView()
             }
@@ -2180,7 +2197,7 @@ private struct TileGrid: View, Equatable {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 28) {
                 headerLine(list: list)
-                if let m = l.message ?? w.message { Text(m).foregroundStyle(Color.warningText) }
+                if let m = l.message ?? w.message ?? w.actionError { Text(m).foregroundStyle(Color.warningText) }
                 if l.showsContinueWatching, !w.visible.isEmpty {
                     Text("Continue Watching").font(.title3).foregroundStyle(.secondaryText)
                     ScrollView(.horizontal) {
@@ -2191,6 +2208,7 @@ private struct TileGrid: View, Equatable {
                                     openItem("continue_watching:\(e.titleID)")
                                 }
                                 .equatable()
+                                .contextMenu { WatchedMenu(titleID: e.titleID, entry: e) }
                             }
                         }
                         .padding(.vertical, Self.distance / 2)

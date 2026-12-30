@@ -278,6 +278,19 @@ extension ControlCatalog {
             return ToolResult(structure: d, text: "Engine: \(d["state"]?.text ?? "?") at \(d["time"]?.number.map(clock) ?? "?")")
         })
 
+        w.append(ControlTool(
+            name: "help", title: "Help: how something is done with Cinevia",
+            description: "Answers questions about Cinevia from texts inside the app, without internet: app, pairing, playback, picture, sound, subtitles, profiles, watching away from home, server setup and operation, discs, files, privacy, error messages. question searches (best in the user's own words); topic returns one topic; without both it lists the sections. Look here before answering a question about Cinevia instead of answering from memory. Changes nothing.",
+            level: .read,
+            input: S.object(["question": S.text("The question, in English or German"), "topic": S.text("A topic or section, also one named in an earlier answer"),
+                             "language": S.text("Language of the answer", enumeration: ["en", "de"])]),
+            output: S.output(["language": S.text(), "topic": S.text("The topic that fits best"), "text": S.text("Markdown")], required: ["language", "text"]),
+            route: Route("GET", "/help")
+        ) { a in
+            let r = HelpAnswer(question: a["question"]?.text, topic: a["topic"]?.text, language: a["language"]?.text)
+            return try result(r, r.text)
+        })
+
         // MARK: User interface
 
         w.append(ControlTool(
