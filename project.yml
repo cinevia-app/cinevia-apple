@@ -38,7 +38,7 @@ configFiles:
 settings:
   base:
     MARKETING_VERSION: "1.0.1"
-    CURRENT_PROJECT_VERSION: "22"
+    CURRENT_PROJECT_VERSION: "23"
     # Commit of the build for the header of the diagnostics log (Engine 53): when building for measurement runs,
     # append `CINEVIA_COMMIT=$(git rev-parse --short HEAD)` to xcodebuild; empty otherwise
     CINEVIA_COMMIT: ""

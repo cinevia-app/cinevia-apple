@@ -1058,6 +1058,8 @@ struct ServerDiscoveryView: View {
     /// The last request is no longer valid: the button says "Request New Code"
     @State private var isNewPairing = false
     @State private var isWorking = false
+    /// Raised to bring the code field into view
+    @State private var codeRequests = 0
     @FocusState private var focus: String?
     @Environment(\.scenePhase) private var scenePhaseChanged
 
@@ -1076,6 +1078,7 @@ struct ServerDiscoveryView: View {
                 .onChange(of: pairingNotice) { _, new in
                     if new != nil { withAnimation { reader.scrollTo("pair_bottom", anchor: .bottom) } }
                 }
+                .onChange(of: codeRequests) { _, _ in reader.scrollTo("pair_bottom", anchor: .bottom) }
         }
     }
 
@@ -1228,7 +1231,15 @@ struct ServerDiscoveryView: View {
                 Self.announce(t)
             }
             isNewPairing = false
-            Task { try? await Task.sleep(for: .milliseconds(300)); focus = "code" }
+            Task {
+                try? await Task.sleep(for: .milliseconds(300))
+                #if os(tvOS)
+                // After typing an address the page is scrolled down and the code field at the top is not loaded: it could not take the focus
+                codeRequests += 1
+                try? await Task.sleep(for: .milliseconds(300))
+                #endif
+                focus = "code"
+            }
         }
         .onChange(of: server.paired) { _, paired in
             // Paired: on to the library, as after confirming
