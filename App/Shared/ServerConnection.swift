@@ -24,6 +24,23 @@ final class ServerConnection {
         /// per server (stage A, docs/spike-12-multiple-servers.md). Older entries do not have it yet: then the address
         /// applies until the app learns it (`rememberServerInfo`, key migration).
         var serverID: String?
+        /// `host:port` under which the server is reachable from outside; only after an invitation
+        var outside: [String]?
+        /// `address` is one of those right now
+        var away: Bool?
+        /// Address at home, to go back to
+        var home: String?
+        /// Second access for outside: the device was already paired at home and keeps its permissions there. Its token is in
+        /// the keychain (account "token.outside.<key>"). nil for a guest: then the only token applies everywhere.
+        var outsideDeviceID: String?
+
+        /// The owner has to approve this device first (`InvitationResult.waiting`)
+        var waiting: Bool?
+
+        /// Device the server knows this one as, with the access that applies at `address`
+        var activeDeviceID: String? { away == true ? outsideDeviceID ?? deviceID : deviceID }
+        /// Came with an invitation only, never paired at home
+        var isGuest: Bool { outside != nil && outsideDeviceID == nil }
 
         /// Key for everything stored per server: `server_id`, otherwise the address
         var key: String { serverID ?? address }
@@ -114,6 +131,13 @@ final class ServerConnection {
         return nil
     }
 
+    private func outsideStore(_ key: String) -> KeychainStore { store("outside." + key) }
+
+    private func deleteOutsideToken(_ w: Registered) {
+        guard w.outsideDeviceID != nil else { return }
+        if testToken != nil { testTokens["outside." + w.key] = nil } else { outsideStore(w.key).delete() }
+    }
+
     private func deleteParkedToken(_ w: Registered) {
         if testToken != nil { testTokens[w.key] = nil; testTokens[w.address] = nil; return }
         store(w.key).delete()
@@ -128,7 +152,7 @@ final class ServerConnection {
 
     /// Move the registered, paired server with its token to the further ones (before switching to another one)
     private func park() {
-        guard let e = entered, paired, let t = token else { return }
+        guard let e = entered, paired, let t = mainToken else { return }
         if testToken != nil {
             testTokens[e.key] = t
         } else {
@@ -170,7 +194,7 @@ final class ServerConnection {
         }
         entered = target
         paired = true
-        meLast = nil
+        forgetMe()
         permissionsSource = .unknown
         isOffsetOnServer = nil
         offsetChecked = nil
@@ -189,6 +213,7 @@ final class ServerConnection {
         guard let w = further.first(where: { $0.address == address || $0.serverID == address }) else { return }
         further.removeAll { $0.key == w.key }
         deleteParkedToken(w)
+        deleteOutsideToken(w)
         rememberOthers()
     }
 
@@ -435,7 +460,7 @@ final class ServerConnection {
 
     /// Device access for the server route, if paired.
     var account: DevicePath.Account? {
-        guard let e = entered, paired, let id = e.deviceID, let token else { return nil }
+        guard let e = entered, paired, let id = e.activeDeviceID, let token else { return nil }
         return DevicePath.Account(address: e.address, fingerprint: e.fingerprint, token: token, deviceID: id)
     }
 
@@ -458,15 +483,13 @@ final class ServerConnection {
             ?? further.first { $0.address == address }?.fingerprint
         let response = try await LibraryClient(address: address, fingerprint: fp, check: true).sendMessage("GET", "/server")
         let info = try JSONDecoder().decode(ServerDetails.self, from: response.data)
+        try ServerID.require(info.serverId)
         // Already paired (parked, same ID or address): switch instead of pairing again; the entry takes over a new
         // address of the same server (same `server_id`, same key)
         if let i = further.firstIndex(where: { $0.serverID == info.serverId || $0.address == address }) {
-            let w = further[i]
-            if let pin = w.fingerprint, let watched = response.seenKey ?? response.watched,
-               !KeyFingerprint.equal(pin, watched) {
-                throw ControlError("fingerprint", "The server uses a different key than when pairing.", status: 409)
-            }
+            try response.requirePin(further[i].fingerprint)
             further[i].address = address
+            if further[i].outside != nil { further[i].home = address; further[i].away = false }
             further[i].name = info.name
             further[i].serverID = info.serverId
             rememberOthers()
@@ -484,9 +507,12 @@ final class ServerConnection {
         var new = Registered(address: address, name: info.name, fingerprint: pin, deviceID: nil)
         new.serverID = info.serverId
         if entered?.serverID == info.serverId, entered?.address != address, paired {
-            // The same paired server under a new address: update the address, pairing stays
+            // The same paired server under a new address: update the address, pairing stays. The ID alone proves nothing: from
+            // now on the token goes there, so it must be the pinned key, and never plain http
+            try response.requirePin(entered?.fingerprint)
             entered?.address = address
             entered?.name = info.name
+            if entered?.outside != nil { entered?.home = address; entered?.away = false }
             remember()
             Audit.app("Server address updated: \(info.name) \(address)")
             startRoute()
@@ -502,6 +528,7 @@ final class ServerConnection {
             paired = false
             entered = new
         } else {
+            if paired { try response.requirePin(entered?.fingerprint) }
             entered?.name = new.name
             entered?.fingerprint = new.fingerprint
             remember()
@@ -525,6 +552,13 @@ final class ServerConnection {
             guard let id = pendingPairing else { throw ControlError("invalid_request", "Request without code first.", status: 409) }
             let r = try await c.confirmPairing(id, code: code)
             guard tokenStore.write(Data(r.token.utf8)) else { throw ControlError("storage_error", "Token could not be stored in the keychain.", status: 500) }
+            // Paired anew: an access for outside belonged to the previous device
+            deleteOutsideToken(e)
+            entered?.outside = nil
+            entered?.outsideDeviceID = nil
+            entered?.home = nil
+            entered?.away = nil
+            entered?.waiting = nil
             entered?.deviceID = r.deviceId
             entered?.permissions = r.permissions.map(\.rawValue)
             paired = true
@@ -551,16 +585,31 @@ final class ServerConnection {
     /// `GET /me`, shared: a running query is awaited, an answer is valid for 5 s (permissions and profiles both ask at
     /// launch)
     func me() async throws -> Me {
-        if let t = meTask { return try await t.value }
+        if let t = meTask {
+            let run = meRun
+            let i = try await t.value
+            guard run == meRun else { throw CancellationError() }
+            return i
+        }
         if let (i, scheduled_at) = meLast, Date().timeIntervalSince(scheduled_at) < 5 { return i }
         guard let c = client else { throw ControlError("no_server", "No paired server.") }
         let t = Task { @MainActor in try await c.json(Me.self, "GET", "/me") }
         meTask = t
-        defer { meTask = nil }
+        let run = meRun
+        defer { if run == meRun { meTask = nil } }
         let i = try await t.value
+        // Another server or token since then: this answer is about the previous one
+        guard run == meRun else { throw CancellationError() }
         meLast = (i, Date())
         return i
     }
+    private func forgetMe() {
+        meRun += 1
+        meTask?.cancel()
+        meTask = nil
+        meLast = nil
+    }
+    @ObservationIgnored private var meRun = 0
     @ObservationIgnored private var meTask: Task<Me, Error>?
     @ObservationIgnored private var meLast: (Me, Date)?
 
@@ -572,10 +621,14 @@ final class ServerConnection {
         do {
             let me = try await me()
             entered?.permissions = me.permissions.map(\.rawValue)
+            entered?.waiting = nil
             entered?.tokenName = me.name
-            if let g = me.deviceId, entered?.deviceID == nil { entered?.deviceID = g }
+            if let g = me.deviceId, entered?.deviceID == nil, entered?.away != true { entered?.deviceID = g }
             remember()
             permissionsSource = .server
+            await adoptAway(me)
+        } catch is CancellationError {
+            // Switched meanwhile: the new entry asks for itself
         } catch {
             permissionsSource = .fallback
         }
@@ -622,7 +675,7 @@ final class ServerConnection {
     }
 
     func disconnect() {
-        meLast = nil
+        forgetMe()
         if testToken != nil {
             testToken = nil
             isDemo = false
@@ -631,6 +684,7 @@ final class ServerConnection {
             return
         }
         method?.stop()
+        if let e = entered { deleteOutsideToken(e) }
         tokenStore.delete()
         entered = nil
         paired = false
@@ -660,10 +714,183 @@ final class ServerConnection {
         defaults.set(entered.flatMap { try? JSONEncoder().encode($0) }, forKey: "server.registered")
     }
 
+    /// Token that applies at the current address
     var token: String? {
+        if let e = entered, e.away == true, e.outsideDeviceID != nil {
+            if testToken != nil { return testTokens["outside." + e.key] }
+            if case .found(let d) = outsideStore(e.key).read() { return String(decoding: d, as: UTF8.self) }
+            return nil
+        }
+        return mainToken
+    }
+
+    private var mainToken: String? {
         if let testToken { return testToken }
         if case .found(let d) = tokenStore.read() { return String(decoding: d, as: UTF8.self) }
         return nil
+    }
+
+    // MARK: From outside (invitation)
+
+    /// Redeems an invitation. An unknown server becomes the registered one (the previous one is parked); a server that is
+    /// already paired at home keeps that access and gets a second one for outside.
+    /// Returns whether the owner has to approve the device first.
+    @discardableResult
+    func redeem(_ input: InvitationInput) async throws -> Bool {
+        let r = try await InvitationClient.redeem(input, device: ServerDiscoveryView.device)
+        let id = r.result.serverId
+        let outside = r.result.addresses.isEmpty ? input.addresses : r.result.addresses
+        if isDemo { disconnect() }
+        if let known = pairedEntry(id) {
+            // The same ID with another key is another server
+            if let pin = known.fingerprint, KeyFingerprint.isKey(pin), !KeyFingerprint.equal(pin, r.fingerprint) {
+                throw ControlError("fingerprint", "The server uses a different key than when pairing.", status: 409)
+            }
+            if entered?.key != known.key { _ = try switchOver(address: known.key) }
+            guard var e = entered else { return false }
+            let data = Data(r.result.token.utf8)
+            let written: Bool
+            if e.isGuest {
+                if testToken != nil { testToken = r.result.token; written = true } else { written = tokenStore.write(data) }
+                e.deviceID = r.result.deviceId
+                e.waiting = r.result.waiting
+            } else {
+                if testToken != nil { testTokens["outside." + e.key] = r.result.token; written = true } else { written = outsideStore(e.key).write(data) }
+                e.outsideDeviceID = r.result.deviceId
+                if e.home == nil { e.home = e.address }
+            }
+            guard written else { throw ControlError("storage_error", "Token could not be stored in the keychain.", status: 500) }
+            e.outside = outside
+            entered = e
+            remember()
+            accessChanged()
+        } else {
+            method?.stop()
+            park()
+            if testToken != nil {
+                testToken = r.result.token
+            } else {
+                guard tokenStore.write(Data(r.result.token.utf8)) else { throw ControlError("storage_error", "Token could not be stored in the keychain.", status: 500) }
+            }
+            var new = Registered(address: r.address, name: r.result.serverName, fingerprint: r.fingerprint, deviceID: r.result.deviceId,
+                                 permissions: r.result.permissions.map(\.rawValue), serverID: id)
+            new.outside = outside
+            new.away = true
+            new.waiting = r.result.waiting
+            entered = new
+            paired = true
+            isDemo = false
+            forgetPairing()
+            remember()
+            accessChanged()
+        }
+        Audit.app("Invitation redeemed: \(r.result.serverName) as \(r.result.deviceId)")
+        return r.result.waiting == true
+    }
+
+    /// A device paired at home that the owner released for it fetches its access for outside by itself, and gives it up when the
+    /// release is gone. An access that came with an invitation stays untouched.
+    private func adoptAway(_ me: Me) async {
+        guard let e = entered, e.away != true, !e.isGuest, let own = e.deviceID, own == me.deviceId,
+              e.outsideDeviceID == nil || e.outsideDeviceID == own else { return }
+        let run = meRun
+        guard let offer = me.away, !offer.addresses.isEmpty else {
+            guard e.outsideDeviceID == own else { return }
+            deleteOutsideToken(e)
+            entered?.outside = nil
+            entered?.outsideDeviceID = nil
+            entered?.home = nil
+            return remember()
+        }
+        var addresses = offer.addresses
+        if !offer.active || e.outsideDeviceID == nil || !hasOutsideToken(e) {
+            // The old one counts no longer; if the answer gets lost, it must not look as if everything were in place
+            deleteOutsideToken(e)
+            guard let c = client, let pass = try? await c.json(AwayPass.self, "POST", "/me/away"), pass.deviceId == own,
+                  run == meRun, entered?.key == e.key, entered?.away != true else { return }
+            if testToken != nil { testTokens["outside." + e.key] = pass.token } else {
+                guard outsideStore(e.key).write(Data(pass.token.utf8)) else { return }
+            }
+            addresses = pass.addresses
+            Audit.app("Access from outside fetched: \(e.name)")
+        }
+        entered?.outsideDeviceID = own
+        entered?.outside = addresses
+        if entered?.home == nil { entered?.home = e.address }
+        remember()
+    }
+
+    private func hasOutsideToken(_ e: Registered) -> Bool {
+        if testToken != nil { return testTokens["outside." + e.key] != nil }
+        if case .found = outsideStore(e.key).read() { return true }
+        return false
+    }
+
+    // MARK: Inviting others
+
+    /// "Invite Someone": the owner allowed it for this device, and it is at home
+    var canInvite: Bool {
+        guard paired, !isDemo, let e = entered, e.away != true, permissionsSource == .server, let r = e.permissions else { return false }
+        return r.contains("invite") || r.contains("manage")
+    }
+
+    func invite(_ name: String) async throws -> NewInvitation {
+        guard let c = client else { throw ControlError("no_server", "No paired server.", status: 409) }
+        return try await c.json(NewInvitation.self, "POST", "/invitations", body: InvitationCreation(name: name, validDays: 1))
+    }
+
+    func withdraw(_ i: Invitation) async throws {
+        _ = try await client?.sendMessage("DELETE", "/invitations/" + Self.pathComponent(i.id))
+    }
+
+    enum Approval { case waiting, given, refused }
+
+    /// Asks whether the owner has approved this device meanwhile; nil without an answer
+    func checkApproval() async -> Approval? {
+        forgetMe()
+        do {
+            _ = try await me()
+            await loadPermissions()
+            return .given
+        } catch let e as ControlError {
+            if e.status == 401 { return .refused }
+            return e.code == "approval_pending" || e.serverMessage?.code == "approval_pending" ? .waiting : nil
+        } catch { return nil }
+    }
+
+    /// Token, permissions or address changed: whatever was asked with the old ones no longer counts.
+    private func accessChanged() {
+        forgetMe()
+        permissionsSource = .unknown
+        isOffsetOnServer = nil
+        offsetChecked = nil
+        startRoute()
+        Task { await loadPermissions() }
+    }
+
+    /// Finds out where the server answers right now: at home if possible, otherwise from outside. Only the pinned key counts.
+    /// Returns whether the address changed. Does nothing without an invitation.
+    @discardableResult
+    func chooseAddress() async -> Bool {
+        guard let e = entered, paired, let pin = e.fingerprint, let outside = e.outside, !outside.isEmpty else { return false }
+        let near = [e.home, e.away == true ? nil : e.address, found.first { $0.serverId != nil && $0.serverId == e.serverID }?.address].compactMap { $0 }
+        var target = await AwayAddress.first(near, fingerprint: pin, deadline: 2)
+        let isHome = target != nil
+        if target == nil {
+            var far = await AwayAddress.resolve(all: outside)
+            // The one in use first: nothing changes as long as it answers
+            if let i = far.firstIndex(of: e.address) { far.swapAt(0, i) }
+            target = await AwayAddress.first(far, fingerprint: pin, deadline: 8)
+        }
+        guard let target, target != e.address, entered?.key == e.key, entered?.address == e.address else { return false }
+        method?.stop()
+        entered?.address = target
+        entered?.away = !isHome
+        if isHome { entered?.home = target }
+        remember()
+        Audit.app("Server reached \(isHome ? "at home" : "from outside"): \(e.name)")
+        accessChanged()
+        return true
     }
 
     // MARK: Catalog
@@ -724,7 +951,7 @@ final class ServerConnection {
         // Languages in ISO 639-2/B like the server's tracks (setting "deu" -> "ger", "fra" -> "fre", "de" -> "ger")
         var b: [String] = []
         for s in languages.compactMap(LanguageCode.normalize) where !b.contains(s) { b.append(s) }
-        let a = NegotiateRequest(titleId: title, deviceId: e.deviceID, capabilities: f, languages: b.isEmpty ? nil : b)
+        let a = NegotiateRequest(titleId: title, deviceId: e.activeDeviceID, capabilities: f, languages: b.isEmpty ? nil : b)
         let response: NegotiateResponse
         do {
             // DTS only limited (own core decoder): `capabilities.audio_eingeschraenkt`, so that the server prefers the
@@ -812,16 +1039,20 @@ final class ServerConnection {
         // UHD disc image: second negotiation for the system player (server HLS remux, task Engine 52)
         var hls: URL?
         if HLSDiscImage.isEnabled, HLSDiscImage.comesInQuestion(selected, file: selectedFile) {
-            let a2 = NegotiateRequest(titleId: title, deviceId: e.deviceID, capabilities: HLSDiscImage.capabilities(f),
+            let a2 = NegotiateRequest(titleId: title, deviceId: e.activeDeviceID, capabilities: HLSDiscImage.capabilities(f),
                                        languages: b.isEmpty ? nil : b)
             if let response2 = try? await c.json(NegotiateResponse.self, "POST", "/playback/negotiate", body: CompanionAudio.request(a2)),
                let r = HLSDiscImage.offer(response2, file: selected.fileId),
                let u = ServerProtocol.shared.url(r.url, address: e.address) {
-                hls = u
-                text += ", HLS remux \(r.hdrEffective?.rawValue ?? "-")"
-                let hlsAudio = (r.audio ?? []).filter { CompanionAudio.isCompanionAudio($0, in: r) }
-                if !hlsAudio.isEmpty { text += " with companion audio \(hlsAudio.compactMap(\.language).joined(separator: ","))" }
-                if let one = r.limitations, !one.isEmpty { text += " [\(one.map(\.text).joined(separator: "; "))]" }
+                if let tech = selectedFile?.tech, !HLSAudioFit.fits(r, tech: tech, languages: b) {
+                    text += ", HLS remux without equivalent audio in the preferred language, own engine"
+                } else {
+                    hls = u
+                    text += ", HLS remux \(r.hdrEffective?.rawValue ?? "-")"
+                    let hlsAudio = (r.audio ?? []).filter { CompanionAudio.isCompanionAudio($0, in: r) }
+                    if !hlsAudio.isEmpty { text += " with companion audio \(hlsAudio.compactMap(\.language).joined(separator: ","))" }
+                    if let one = r.limitations, !one.isEmpty { text += " [\(one.map(\.text).joined(separator: "; "))]" }
+                }
             } else {
                 text += ", no HLS offer (server without hls_disc_image?)"
             }

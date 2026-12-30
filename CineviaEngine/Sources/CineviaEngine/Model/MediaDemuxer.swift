@@ -12,6 +12,36 @@ public protocol MediaDemuxer: Actor {
     func nextPacket() async throws -> MediaPacket?
     /// Seeks to the last entry point (keyframe) <= `time` for `track`; returns its time.
     func seek(to time: Nanoseconds, track: UInt64?) async throws -> Nanoseconds
+    /// Entry point nearest to `time`, at most `within` away; nil if there is none or the container has no index.
+    /// Starting exactly there needs no pictures decoded in advance.
+    func entryPoint(near time: Nanoseconds, within: Nanoseconds, track: UInt64?) async -> Nanoseconds?
+    /// Fetch what a `seek` to each of these targets would read first, in the background, and keep it until the next call.
+    /// Does not touch the reading position. Local sources ignore it. The task ends once the first target is there.
+    @discardableResult
+    func preload(_ targets: [PreloadTarget], track: UInt64?) async -> Task<Void, Never>?
+}
+
+/// Likely target of a jump and how much of the film from there on is fetched in advance
+public struct PreloadTarget: Sendable, Equatable {
+    public var time: Nanoseconds
+    public var length: Nanoseconds
+    public init(_ time: Nanoseconds, length: Nanoseconds = 2_000_000_000) { self.time = time; self.length = length }
+
+    /// Bytes for `length` out of a section between two entry points: the first picture is several times as large as the
+    /// average, so a fifth of the section comes on top. `limit`: 12 MiB
+    func bytes(from start: Int64, to end: Int64, lasting time: Nanoseconds) -> Range<Int64> {
+        let span = Double(max(1, end - start))
+        let part = time > length ? min(1, Double(length) / Double(time) + 0.2) : 1
+        return start..<(start + max(1, min(Int64(span * part), 12 << 20)))
+    }
+}
+
+/// Defaults for containers without an index. Implementations have to be `async` too: a synchronous one loses against these
+/// when it is called on the concrete type from another actor.
+public extension MediaDemuxer {
+    func entryPoint(near time: Nanoseconds, within: Nanoseconds, track: UInt64?) async -> Nanoseconds? { nil }
+    @discardableResult
+    func preload(_ targets: [PreloadTarget], track: UInt64?) async -> Task<Void, Never>? { nil }
 }
 
 public enum ContainerKind: String, Sendable {

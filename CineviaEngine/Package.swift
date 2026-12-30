@@ -22,8 +22,11 @@ let package = Package(
         .target(name: "FieldMath", swiftSettings: [.unsafeFlags(["-O"], .when(configuration: .debug))]),
         // Signature of the cut detection (pixel loop per decoded frame): -O for the same reason
         .target(name: "FrameFeatures", swiftSettings: [.unsafeFlags(["-O"], .when(configuration: .debug))]),
-        .target(name: "CineviaEngine", dependencies: ["DTSCore", "FieldMath", "FrameFeatures", .product(name: "CineviaCore", package: "CineviaCore")]),
+        // VC-1 decoder (Apple has none): full HD at 24 frames/s in software, hence also without the exclusivity checks
+        .target(name: "VC1Core", swiftSettings: [.unsafeFlags(["-enforce-exclusivity=unchecked"]), .unsafeFlags(["-O"], .when(configuration: .debug))]),
+        .executableTarget(name: "vc1-probe", dependencies: ["VC1Core"]),
+        .target(name: "CineviaEngine", dependencies: ["DTSCore", "FieldMath", "FrameFeatures", "VC1Core", .product(name: "CineviaCore", package: "CineviaCore")]),
         .executableTarget(name: "engine-probe", dependencies: ["CineviaEngine", "DTSCore"]),
-        .testTarget(name: "CineviaEngineTests", dependencies: ["CineviaEngine", "DTSCore", .product(name: "CineviaCore", package: "CineviaCore")]),
+        .testTarget(name: "CineviaEngineTests", dependencies: ["CineviaEngine", "DTSCore", "VC1Core", .product(name: "CineviaCore", package: "CineviaCore")]),
     ]
 )

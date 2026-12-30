@@ -62,6 +62,7 @@ public enum MediaOpener {
         if root.isEmpty || root.contains(where: { $0.uppercased() == "BDMV" }) {
             return try await openDisc(provider, playlist: playlist, angle: angle)
         }
+        if root.contains(where: { $0.uppercased() == "HVDVD_TS" }) { throw MediaOpenerError.hdDVD }
         throw MediaOpenerError.unknownImage(root)
     }
 
@@ -88,9 +89,12 @@ public enum MediaOpener {
 
 public enum MediaOpenerError: Error, CustomStringConvertible, Sendable {
     case unknownImage([String])
+    /// Raw HD DVD image: encrypted as a rule, and there is no reader for `HVDVD_TS` yet
+    case hdDVD
     public var description: String {
         switch self {
         case let .unknownImage(r): "Image without BDMV or VIDEO_TS (root: \(r.joined(separator: ", ")))"
+        case .hdDVD: "HD DVD disc images cannot be played"
         }
     }
 }

@@ -1957,6 +1957,7 @@
               "control",
               "jobs",
               "not_playable",
+              "damaged",
               "server_state",
               "server_choice",
               "profile_picker",
@@ -2095,7 +2096,7 @@
         "readOnlyHint" : false,
         "title" : "Guide view"
       },
-      "description" : "Guides the user interface like a human. In this order: screen (selection, server = server choice and connecting, library, playback, settings, control, jobs, not_playable, server_state = Settings > Server status with sources and links (source_links:<id> expands them), server_choice = paired servers with traffic light, switching and removing, back = one step back), title_id (open a title of the server), address (address field), search (library), reveal/hide (controls, tracks, chapters), load_more (next page), select (highlight element), focus (tvOS: set focus), activate (like a click). Ids from get_view. Returns the new view. [tier interaction, role control, REST POST /api/v2/view]",
+      "description" : "Guides the user interface like a human. In this order: screen (selection, server = server choice and connecting, library, playback, settings, control, jobs, not_playable, damaged = files with unreadable places, server_state = Settings > Server status with sources and links (source_links:<id> expands them), server_choice = paired servers with traffic light, switching and removing, back = one step back), title_id (open a title of the server), address (address field), search (library), reveal/hide (controls, tracks, chapters, scenes, sound), load_more (next page), select (highlight element), focus (tvOS: set focus), activate (like a click). Ids from get_view. Returns the new view. [tier interaction, role control, REST POST /api/v2/view]",
       "inputSchema" : {
         "additionalProperties" : false,
         "properties" : {
@@ -2116,7 +2117,9 @@
               "enum" : [
                 "controls",
                 "tracks",
-                "chapters"
+                "chapters",
+                "scenes",
+                "sound"
               ],
               "type" : "string"
             },
@@ -2131,7 +2134,9 @@
               "enum" : [
                 "controls",
                 "tracks",
-                "chapters"
+                "chapters",
+                "scenes",
+                "sound"
               ],
               "type" : "string"
             },
@@ -2147,6 +2152,7 @@
               "control",
               "jobs",
               "not_playable",
+              "damaged",
               "server_state",
               "server_choice",
               "back"
@@ -2310,6 +2316,7 @@
               "control",
               "jobs",
               "not_playable",
+              "damaged",
               "server_state",
               "server_choice",
               "profile_picker",
@@ -4534,6 +4541,7 @@
               "control",
               "jobs",
               "not_playable",
+              "damaged",
               "server_state",
               "server_choice",
               "profile_picker",
@@ -5775,6 +5783,7 @@
               "control",
               "jobs",
               "not_playable",
+              "damaged",
               "server_state",
               "server_choice",
               "profile_picker",
@@ -6843,7 +6852,8 @@
                   "enum" : [
                     "read",
                     "control",
-                    "manage"
+                    "manage",
+                    "remote"
                   ],
                   "type" : "string"
                 }
@@ -6931,7 +6941,8 @@
             "enum" : [
               "read",
               "control",
-              "manage"
+              "manage",
+              "remote"
             ],
             "type" : "string"
           }
@@ -7002,7 +7013,8 @@
             "enum" : [
               "read",
               "control",
-              "manage"
+              "manage",
+              "remote"
             ],
             "type" : "string"
           }
@@ -7069,7 +7081,8 @@
                 "enum" : [
                   "read",
                   "control",
-                  "manage"
+                  "manage",
+                  "remote"
                 ],
                 "type" : "string"
               }

@@ -46,6 +46,18 @@ public final class ControlHub {
     public var lan: Bool {
         didSet { if lan != oldValue, !isSuppressed { remember(); Task { await restart() } } }
     }
+    /// Other Cinevia apps may pair as a remote control (role `remote`), also while `active` is off. Default on for iOS and tvOS.
+    public var remote: Bool {
+        didSet { if remote != oldValue, !isSuppressed { remember(); Task { await restart() } } }
+    }
+    /// Set by the app as soon as listening makes sense (iOS: after pairing with a server, otherwise the system would ask
+    /// for the local network at the very first launch).
+    public var remoteReady = false {
+        didSet { if remoteReady != oldValue, !active { Task { await restart() } } }
+    }
+    /// Runs only for remote controls
+    var remoteOnly: Bool { !active && remote && remoteReady && !testMode }
+    private var wanted: Bool { active || remoteOnly }
     public var port: UInt16 {
         didSet { if port != oldValue, !isSuppressed { remember(); Task { await restart() } } }
     }
@@ -58,6 +70,7 @@ public final class ControlHub {
     @ObservationIgnored public private(set) var pairing: Pairing
     @ObservationIgnored private var tls: TLSIdentity
     @ObservationIgnored private var service: ControlService?
+    @ObservationIgnored private let receiver = InvitationReceiver()
     @ObservationIgnored private let app: any AppControl
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private var isSuppressed = false
@@ -74,6 +87,7 @@ public final class ControlHub {
         }
         active = defaults.bool(forKey: "control.active")
         lan = defaults.object(forKey: "control.lan") as? Bool ?? (basics.platform != "macos")
+        remote = defaults.object(forKey: "control.remote") as? Bool ?? (basics.platform != "macos")
         port = UInt16(exactly: defaults.integer(forKey: "control.port")).flatMap { $0 == 0 ? nil : $0 } ?? ControlConfiguration.defaultLoopbackPort
         let z = AccessGrantList(store: KeychainStore(service: basics.keychain + ".control", account: "access_grants"))
         accessGrantList = z
@@ -112,6 +126,7 @@ public final class ControlHub {
         guard !testMode else { return }
         defaults.set(active, forKey: "control.active")
         defaults.set(lan, forKey: "control.lan")
+        defaults.set(remote, forKey: "control.remote")
         defaults.set(Int(port), forKey: "control.port")
     }
 
@@ -134,7 +149,7 @@ public final class ControlHub {
         await chain?.value
         paused = nil
         // If the start is waiting for a port in use, do not begin again (otherwise a second warning, deadline from scratch)
-        if active, !state.running, portWaitTask == nil { await restart() }
+        if wanted, !state.running, portWaitTask == nil { await restart() }
     }
 
     /// Background (iOS/tvOS): close listeners cleanly, withdraw the Bonjour entry, discard a pending pairing. The setting
@@ -172,12 +187,13 @@ public final class ControlHub {
         service?.stateChanged = nil
         service?.stop()
         service = nil
-        guard active else {
+        let remoteOnly = remoteOnly
+        guard wanted else {
             state = ServiceState()
             return
         }
         var loaded: TLSIdentity.Loaded?
-        if lan {
+        if lan || remoteOnly {
             do {
                 let n = Self.certificateNames(basics.deviceName)
                 loaded = try tls.loadOrCreate(dnsNames: n.dns, ipAddresses: n.ip)
@@ -187,12 +203,18 @@ public final class ControlHub {
                 z.failure = "\(error)"
                 state = z
                 Audit.failure("LAN not possible: \(error)")
+                // Nothing else to listen on; not "running", so that waking up tries again
+                if remoteOnly { return }
             }
         }
         var k = ControlConfiguration(serviceName: basics.serviceName, productName: basics.productName, version: basics.version,
-                                    bonjourType: basics.bonjourType, deviceName: basics.deviceName, loopbackPort: port,
-                                    lanPort: loaded == nil ? nil : (port == 0 ? 0 : port &+ 1))
+                                    bonjourType: basics.bonjourType, deviceName: basics.deviceName, loopbackPort: remoteOnly ? nil : port,
+                                    lanPort: loaded == nil ? nil : (remoteOnly || port == 0 ? 0 : port &+ 1))
+        k.remoteOnly = remoteOnly
+        k.remoteAllowed = remote
+        k.platform = basics.platform
         k.pages = pages
+        k.receiver = receiver
         let list = accessGrantList
         let pairing = self.pairing
         let catalog = catalog()
@@ -320,6 +342,7 @@ public final class ControlHub {
     // MARK: Display
 
     public var mcpAddresses: [String] {
+        guard !remoteOnly else { return [] }
         var l: [String] = []
         if let p = state.loopbackPort { l.append("http://127.0.0.1:\(p)/mcp") }
         if let p = state.lanPort { l += state.lanAddresses.map { "https://\($0):\(p)/mcp" } }
@@ -368,6 +391,17 @@ public final class ControlHub {
         guard let p = state.lanPort, let ip = state.lanAddresses.first else { return nil }
         return "https://\(ip):\(p)/api/v2/pairing#fp=\(fingerprint ?? "")"
     }
+
+    /// Content of the QR code for "Set Up with iPhone"; nil while the service does not listen on the home network.
+    /// Whatever arrives must be confirmed on this screen before anything connects.
+    public func receiveInvitation(_ take: @escaping InvitationReceiver.Taker) -> String? {
+        guard let p = state.lanPort, let fingerprint else { return nil }
+        let a = state.lanAddresses.map { $0.contains(":") ? "[\($0)]:\(p)" : "\($0):\(p)" }.filter(HandOverLink.isHome)
+        guard !a.isEmpty else { return nil }
+        return HandOverLink(addresses: Array(a.prefix(4)), fingerprint: fingerprint, secret: receiver.start(take)).url
+    }
+
+    public func stopReceiving() { receiver.stop() }
 
     public func controlSettings() -> [Setting] {
         [Setting(name: "control.active", value: .bool(active), type: "boolean", description: "Service on", changeable: false),

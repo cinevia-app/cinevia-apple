@@ -87,10 +87,10 @@ final class SourcesPageTests: XCTestCase {
             return f.minY >= window.minY + 60 && f.maxY <= window.maxY - 90
         }
         var n = 0
-        while !visible(), n < 12, !(e.exists && e.frame.minY < window.minY + 60) { app.swipeUp(velocity: .slow); n += 1 }
+        while !visible(), n < 30, !(e.exists && e.frame.minY < window.minY + 60) { app.swipeUp(velocity: .slow); n += 1 }
         // ... or it is above (after "More" the filter is far up)
         n = 0
-        while !visible(), n < 40 { app.swipeDown(velocity: .slow); n += 1 }
+        while !visible(), n < 50 { app.swipeDown(velocity: .slow); n += 1 }
         XCTAssertTrue(visible(), "\(id) tappable: \(e.exists ? "\(e.frame)" : "missing") in window \(window)")
         // Let scrolling settle, otherwise the finger hits the neighboring row
         Thread.sleep(forTimeInterval: 0.8)
@@ -120,7 +120,10 @@ final class SourcesPageTests: XCTestCase {
             display = (try? control("/view"))?["screen"] as? String ?? ""
         }
         XCTAssertEqual(display, "library")
-        _ = try? control("/view", ["screen": "server_state"])
+        // Do not swallow a refusal: without the page every row below looks like a scrolling problem
+        let answer = try? request(URL(string: "http://127.0.0.1:\(port)/api/v2/view")!, method: "POST", body: ["screen": "server_state"])
+        XCTAssertEqual(answer?.0, 200, "Server page: \(answer?.1 ?? [:])")
+        XCTAssertEqual(answer?.1["screen"] as? String, "server_state")
         return app
     }
 
@@ -153,7 +156,7 @@ final class SourcesPageTests: XCTestCase {
         enterText(app, "source_filter:\(q)")
         XCTAssertTrue(element(app, "content_empty:\(q)").waitForExistence(timeout: 15), "no files without sidecar")
         let list = try XCTUnwrap(try source(q)["files_list"] as? [String: Any])
-        XCTAssertEqual(list["filter"] as? String, "without_sidecar")
+        XCTAssertEqual(list["filter"] as? String, "no_sidecar")
 
         // Control API: preview only, no scan
         let (status, f) = try request(URL(string: "http://127.0.0.1:\(port)/api/v2/view")!, method: "POST",
@@ -277,7 +280,7 @@ final class SourcesPageTests: XCTestCase {
 
     func testFindingsAndSourceLocked() throws {
         guard let mock = env["CINEVIA_FRAMES"] else { throw XCTSkip("CINEVIA_FRAMES missing (image-sources-mock.py)") }
-        let q = "src-demo"
+        let q = "qu-demo"
         _ = try request(URL(string: mock + "/mock/reset")!, method: "POST", body: [:], token: nil)
         let app = start(mock, token: "demo")
         enterText(app, "source_findings:\(q)")
@@ -313,7 +316,7 @@ final class SourcesPageTests: XCTestCase {
         enterText(app, "source_create")
         let m = element(app, "source_create_message")
         XCTAssertTrue(m.waitForExistence(timeout: 10))
-        XCTAssertTrue(m.label.contains("/etc/cinevia can't be a source"), m.label)
+        XCTAssertTrue(m.label.contains("/etc/cinevia cannot be a source"), m.label)
         let (status, f) = try request(URL(string: "http://127.0.0.1:\(port)/api/v2/view")!, method: "POST",
                                       body: ["activate": "source_create"])
         XCTAssertEqual(status, 409, "\(f)")
@@ -324,7 +327,7 @@ final class SourcesPageTests: XCTestCase {
 
     func testRunningScanAndMore() throws {
         guard let mock = env["CINEVIA_FRAMES"] else { throw XCTSkip("CINEVIA_FRAMES missing (image-sources-mock.py)") }
-        let q = "src-demo"
+        let q = "qu-demo"
         // Scan step 5 s: the running scan takes about 20 s, enough to tap even in a slow full run
         _ = try request(URL(string: mock + "/mock/reset")!, method: "POST", body: ["step": 5], token: nil)
         defer { _ = try? request(URL(string: mock + "/mock/reset")!, method: "POST", body: [:], token: nil) }
@@ -362,7 +365,7 @@ final class SourcesPageTests: XCTestCase {
         var list: [String: Any] = [:]
         XCTAssertTrue(try waitFor(15) {
             list = try source(q)["files_list"] as? [String: Any] ?? [:]
-            return list["filter"] as? String == "without_sidecar"
+            return list["filter"] as? String == "no_sidecar"
         }, "\(list["filter"] ?? "no list")")
         enterText(app, "source_filter:\(q)")
         var d: [[String: Any]] = []

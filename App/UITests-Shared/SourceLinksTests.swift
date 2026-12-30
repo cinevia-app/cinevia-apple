@@ -161,7 +161,7 @@ final class SourceLinksTests: XCTestCase {
         let focusedElement = app.descendants(matching: .any).element(matching: NSPredicate(format: "hasFocus == true"))
         var focusedRect = false
         for _ in 0..<10 where !focusedRect {
-            focusedRect = focusedElement.exists && (focusedElement.label == "Links ausblenden" || focusedElement.label == "Hide links"
+            focusedRect = focusedElement.exists && (focusedElement.label == "Hide links"
                                               || focusedElement.identifier == "source_links:\(id)")
             if !focusedRect { try await Task.sleep(for: .seconds(0.5)) }
         }

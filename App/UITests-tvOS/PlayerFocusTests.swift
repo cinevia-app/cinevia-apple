@@ -38,8 +38,46 @@ final class PlayerFocusTests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["-open", medium, "-control-port", String(port), "-control-token", "t", "-setup-hints", "off"]
         app.launch()
-        XCTAssertTrue(element(app, "back").waitForExistence(timeout: 30), "Playback")
+        try waitUntilPlaying()
         return app
+    }
+
+    func waitUntilPlaying() throws {
+        for _ in 0..<30 {
+            Thread.sleep(forTimeInterval: 1.1)
+            if (try? answer("state")["status"] as? String) == "playing" { return }
+        }
+        XCTFail("Playback")
+    }
+
+    /// A film starts without the control bar: the first one, and one started from the beginning while another was running
+    func testStartsWithoutBar() throws {
+        let app = try start()
+        XCTAssertFalse(element(app, "play_pause").exists, "no bar at the first start")
+        remote.press(.up)
+        XCTAssertTrue(element(app, "play_pause").waitForExistence(timeout: 3), "the remote brings the bar")
+        // The same film again, with the bar still on screen
+        var r = URLRequest(url: URL(string: "http://127.0.0.1:\(port)/api/v2/playback")!, timeoutInterval: 60)
+        r.httpMethod = "POST"
+        r.setValue("Bearer t", forHTTPHeaderField: "Authorization")
+        r.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        r.httpBody = try JSONSerialization.data(withJSONObject: ["address": URL(fileURLWithPath: env["CINEVIA_SEEK_MEDIA"]!).absoluteString])
+        var status = 0
+        let done = expectation(description: "playback")
+        URLSession.shared.dataTask(with: r) { d, a, _ in
+            status = (a as? HTTPURLResponse)?.statusCode ?? 0
+            if status != 200 { print("START \(status) \(d.map { String(decoding: $0, as: UTF8.self) } ?? "-")") }
+            done.fulfill()
+        }.resume()
+        wait(for: [done], timeout: 60)
+        XCTAssertEqual(status, 200)
+        for _ in 0..<8 {
+            XCTAssertFalse(element(app, "play_pause").exists, "no bar at the second start")
+            Thread.sleep(forTimeInterval: 0.2)
+        }
+        // Pause still shows it
+        remote.press(.playPause)
+        XCTAssertTrue(element(app, "play_pause").waitForExistence(timeout: 3), "Pause shows the bar")
     }
 
     /// Move the focus to an element with arrows (at most `max` presses)
@@ -54,29 +92,141 @@ final class PlayerFocusTests: XCTestCase {
         return method
     }
 
-    /// Pause: the bar stays, arrows move between the buttons (header row and transport row)
+    func position() throws -> Double {
+        Thread.sleep(forTimeInterval: 1.1) // get_state is throttled to one call per second
+        return try XCTUnwrap(answer("state")["position"] as? Double)
+    }
+
+    /// What the player fetches in advance
+    func jumpTargets() throws -> [String] {
+        Thread.sleep(forTimeInterval: 0.6)
+        return try XCTUnwrap(answer("diagnostics")["jump_targets"] as? [String])
+    }
+
+    func answer(_ path: String) throws -> [String: Any] {
+        var r = URLRequest(url: URL(string: "http://127.0.0.1:\(port)/api/v2/\(path)")!, timeoutInterval: 10)
+        r.setValue("Bearer t", forHTTPHeaderField: "Authorization")
+        var data: Data?
+        let done = expectation(description: path)
+        URLSession.shared.dataTask(with: r) { d, _, _ in data = d; done.fulfill() }.resume()
+        wait(for: [done], timeout: 15)
+        return try XCTUnwrap(data.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] })
+    }
+
+    /// Picture of the screen in the result (look of the panels)
+    func picture(_ name: String) {
+        let a = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        a.name = name
+        a.lifetime = .keepAlways
+        add(a)
+    }
+
+    /// Pause: the bar stays with the focus on Play/Pause; arrows move through the transport row, up to the timeline
     func testArrowsInControlBar() throws {
         let app = try start()
         Thread.sleep(forTimeInterval: 1)
         remote.press(.playPause)
         Thread.sleep(forTimeInterval: 1)
-        let f0 = focus(app)
-        print("PLAYERFOCUS after pause: \(f0)")
-        XCTAssertFalse(f0.isEmpty, "a button has the focus")
-        // Down into the transport row, then right up to +60
-        let downward = pressKey(app, .down)
-        print("PLAYERFOCUS down: \(downward)")
-        XCTAssertTrue(downward.hasPrefix("seek") || downward == "play_pause", "down into the transport row: \(downward)")
-        let links = setFocus(app, "seek-60", with: [.left], max: 5)
-        print("PLAYERFOCUS left: \(links)")
-        XCTAssertEqual(links.last, "seek-60", "left up to -60: \(links)")
+        XCTAssertEqual(focus(app), "play_pause", "Focus on Play/Pause")
         let right = (0..<4).map { _ in pressKey(app, .right) }
-        print("PLAYERFOCUS right: \(right)")
-        XCTAssertEqual(right, ["seek-10", "play_pause", "seek+10", "seek+60"], "right through the transport row")
-        // Up into the header row, there left up to Back
-        let high = setFocus(app, "back", with: [.up, .left, .left, .left, .left, .left, .left], max: 10)
-        print("PLAYERFOCUS up: \(high)")
-        XCTAssertEqual(high.last, "back", "up and left up to Back: \(high)")
+        XCTAssertEqual(right, ["seek+10", "seek+60", "seek+300", "seek+1800"], "right through the transport row")
+        let left = (0..<8).map { _ in pressKey(app, .left) }
+        XCTAssertEqual(left, ["seek+300", "seek+60", "seek+10", "play_pause", "seek-10", "seek-60", "seek-300", "seek-1800"])
+        XCTAssertEqual(pressKey(app, .up), "timeline", "up: timeline")
+        picture("bar-timeline")
+        // Searching: three times 30 s, the film stays; OK jumps
+        let p0 = try position()
+        for _ in 0..<3 { remote.press(.right) }
+        XCTAssertTrue(element(app, "jump_card").waitForExistence(timeout: 3), "Card with the target")
+        Thread.sleep(forTimeInterval: 1)
+        picture("jump-card")
+        remote.press(.select)
+        XCTAssertTrue(element(app, "jump_card").waitForNonExistence(timeout: 3))
+        XCTAssertEqual(try position() - p0, 90, accuracy: 1.5, "three steps of 30 s")
+        XCTAssertTrue(element(app, "jump_back").exists, "Way back offered")
+        // Searching and Back: nothing happens
+        remote.press(.right)
+        Thread.sleep(forTimeInterval: 0.3)
+        remote.press(.menu)
+        XCTAssertTrue(element(app, "jump_card").waitForNonExistence(timeout: 3), "Back cancels the search")
+        XCTAssertEqual(try position() - p0, 90, accuracy: 1.5)
+        XCTAssertTrue(element(app, "play_pause").exists, "Playback stays open")
+    }
+
+    /// Five quick presses on +1 min become one jump, "Back to …" undoes it
+    func testQuickJumps() throws {
+        let app = try start()
+        Thread.sleep(forTimeInterval: 1)
+        remote.press(.playPause)
+        Thread.sleep(forTimeInterval: 1)
+        XCTAssertEqual(setFocus(app, "seek+60", with: [.right], max: 4).last, "seek+60")
+        XCTAssertEqual(try jumpTargets().prefix(2), ["+60", "+120"], "the focused button is fetched in advance")
+        let p0 = try position()
+        for _ in 0..<4 { remote.press(.select) }
+        XCTAssertFalse(element(app, "jump_card").exists, "no card, the timeline shows the target")
+        XCTAssertFalse(element(app, "jump_indicator").exists, "no line while the bar is visible")
+        XCTAssertEqual(try position() - p0, 240, accuracy: 1.5, "four times one minute")
+        XCTAssertEqual(setFocus(app, "jump_back", with: [.down, .right, .right, .right, .right, .right, .right, .right, .right], max: 10).last, "jump_back")
+        remote.press(.select)
+        XCTAssertEqual(try position(), p0, accuracy: 1.5, "back where the jump started")
+    }
+
+    /// Every panel closes to the button it was opened with; scenes zoom in and out
+    func testPanelsLeadBack() throws {
+        let app = try start()
+        Thread.sleep(forTimeInterval: 1)
+        remote.press(.playPause)
+        Thread.sleep(forTimeInterval: 1)
+        XCTAssertEqual(setFocus(app, "chapter_menu", with: [.down, .left, .left, .left, .left, .left], max: 8).last, "chapter_menu")
+        remote.press(.select)
+        XCTAssertTrue(element(app, "chapter:1").waitForExistence(timeout: 5))
+        Thread.sleep(forTimeInterval: 2.5)
+        picture("chapters")
+        remote.press(.menu)
+        XCTAssertTrue(element(app, "play_pause").waitForExistence(timeout: 3), "Bar is back")
+        Thread.sleep(forTimeInterval: 0.8)
+        XCTAssertEqual(focus(app), "chapter_menu", "Focus on the button it was opened with")
+        XCTAssertEqual(pressKey(app, .right), "scenes")
+        let p0 = try position()
+        remote.press(.select)
+        XCTAssertTrue(element(app, "scene:24").waitForExistence(timeout: 5), "24 scenes")
+        Thread.sleep(forTimeInterval: 2.5)
+        picture("scenes")
+        XCTAssertEqual(focus(app), "scene:1", "where the film is")
+        XCTAssertEqual(try jumpTargets().first, "0", "the scene in focus is fetched in advance")
+        XCTAssertEqual(pressKey(app, .down), "scene:7")
+        XCTAssertNotEqual(try jumpTargets().first, "0")
+        remote.press(.select)
+        Thread.sleep(forTimeInterval: 2)
+        picture("scenes-zoomed")
+        XCTAssertEqual(focus(app), "scene:1", "zoomed in")
+        remote.press(.menu)
+        Thread.sleep(forTimeInterval: 0.8)
+        XCTAssertEqual(focus(app), "scene:7", "zoomed out, on the same picture")
+        remote.press(.menu)
+        Thread.sleep(forTimeInterval: 1)
+        XCTAssertEqual(focus(app), "scenes", "Back to the button")
+        XCTAssertEqual(try position(), p0, accuracy: 1.5, "looking around does not move the film")
+        XCTAssertEqual(pressKey(app, .right), "sound")
+        remote.press(.select)
+        XCTAssertTrue(element(app, "sound_status").waitForExistence(timeout: 5), "Sound panel")
+        Thread.sleep(forTimeInterval: 0.6)
+        XCTAssertTrue(focus(app).hasPrefix("sound_track:"), "Focus on the current track: \(focus(app))")
+        picture("sound")
+        remote.press(.menu)
+        Thread.sleep(forTimeInterval: 1)
+        XCTAssertEqual(focus(app), "sound")
+        // Scene: zoom and OK jump there and play
+        XCTAssertEqual(pressKey(app, .left), "scenes")
+        remote.press(.select)
+        XCTAssertTrue(element(app, "scene:24").waitForExistence(timeout: 5))
+        Thread.sleep(forTimeInterval: 0.8)
+        _ = pressKey(app, .down)
+        remote.press(.select)
+        Thread.sleep(forTimeInterval: 1)
+        remote.press(.select)
+        XCTAssertTrue(element(app, "scene:24").waitForNonExistence(timeout: 3))
+        XCTAssertEqual(try position(), 75 + 1.5, accuracy: 3, "seventh of 24 parts of 5 minutes")
     }
 
     /// Track list: tracks button, click, down into the list
@@ -85,7 +235,7 @@ final class PlayerFocusTests: XCTestCase {
         Thread.sleep(forTimeInterval: 1)
         remote.press(.playPause)
         Thread.sleep(forTimeInterval: 1)
-        let hin = setFocus(app, "tracks", with: [.up, .right, .right, .right, .right, .right, .right], max: 10)
+        let hin = setFocus(app, "tracks", with: [.down, .right, .right, .right, .right, .right, .right], max: 10)
         print("PLAYERFOCUS to tracks: \(hin)")
         XCTAssertEqual(hin.last, "tracks")
         remote.press(.select)
@@ -102,22 +252,30 @@ final class PlayerFocusTests: XCTestCase {
         XCTAssertEqual(back, inList, "up back to the track")
         remote.press(.menu)
         XCTAssertTrue(element(app, "track:1").waitForNonExistence(timeout: 5), "Menu closes the list")
-        XCTAssertTrue(element(app, "back").exists, "Playback stays open")
+        Thread.sleep(forTimeInterval: 0.6)
+        XCTAssertEqual(focus(app), "tracks", "Focus back on the button")
+        XCTAssertTrue(element(app, "play_pause").exists, "Playback stays open")
     }
 
     /// Without bar: the touch surface has the focus; up brings the bar, then the focus is on a button
     func testWithoutBarAndBack() throws {
         let app = try start()
-        XCTAssertTrue(element(app, "back").waitForNonExistence(timeout: 15), "Bar fades out")
+        XCTAssertTrue(element(app, "play_pause").waitForNonExistence(timeout: 15), "without bar")
         Thread.sleep(forTimeInterval: 0.5)
         let without = focus(app)
         print("PLAYERFOCUS without bar: \(without)")
         remote.press(.up)
-        XCTAssertTrue(element(app, "back").waitForExistence(timeout: 3), "up brings the bar")
+        XCTAssertTrue(element(app, "play_pause").waitForExistence(timeout: 3), "up brings the bar")
         Thread.sleep(forTimeInterval: 0.8)
         let f = focus(app)
         print("PLAYERFOCUS after up: \(f)")
-        XCTAssertFalse(f.isEmpty, "Button with focus")
+        XCTAssertEqual(f, "play_pause", "Focus on Play/Pause")
+        // Back hides the bar first, only then it ends the film
+        remote.press(.menu)
+        XCTAssertTrue(element(app, "play_pause").waitForNonExistence(timeout: 3), "Back hides the bar")
+        remote.press(.up)
+        XCTAssertTrue(element(app, "play_pause").waitForExistence(timeout: 3), "film still open")
+        Thread.sleep(forTimeInterval: 0.8)
         let r = pressKey(app, .right)
         print("PLAYERFOCUS right: \(r)")
         XCTAssertNotEqual(r, f, "right moves the focus")

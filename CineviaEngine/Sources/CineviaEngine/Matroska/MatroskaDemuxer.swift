@@ -510,6 +510,27 @@ public actor MatroskaDemuxer: MediaDemuxer {
         return try await seekWithoutCues(to: time)
     }
 
+    private func entries(_ track: UInt64?) -> [(time: Nanoseconds, offset: Int64)] {
+        let own = cues.filter { track == nil || $0.track == track }
+        return (own.isEmpty ? cues : own).map { ($0.time, $0.clusterOffset) }
+    }
+
+    public func entryPoint(near time: Nanoseconds, within: Nanoseconds, track: UInt64?) async -> Nanoseconds? {
+        entries(track).map(\.time).filter { abs($0 - time) <= within }.min { abs($0 - time) < abs($1 - time) }
+    }
+
+    @discardableResult
+    public func preload(_ targets: [PreloadTarget], track: UInt64?) async -> Task<Void, Never>? {
+        let list = entries(track)
+        guard !list.isEmpty else { return nil }
+        return reader.hold(targets.map { t in
+            let i = list.lastIndex { $0.time <= t.time } ?? 0
+            let start = list[i].offset
+            let next = list[i...].first { $0.time >= list[i].time + t.length }
+            return t.bytes(from: start, to: next?.offset ?? reader.length ?? start + 1, lasting: next.map { $0.time - list[i].time } ?? 0)
+        })
+    }
+
     private func seekWithoutCues(to time: Nanoseconds) async throws -> Nanoseconds {
         var pos = firstClusterOffset ?? segmentDataStart
         var best: (Int64, Nanoseconds) = (pos, 0)

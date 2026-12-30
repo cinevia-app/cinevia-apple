@@ -21,6 +21,9 @@ struct PlaybackApp: App {
     @State private var reporter: ProgressReporter
     @State private var services: Services
     @State private var pictureInPicture: PictureInPicture
+    #if os(iOS)
+    @State private var remote: RemoteHandset
+    #endif
     private let facade: AppFacade
     @Environment(\.scenePhase) private var phase
 
@@ -58,6 +61,10 @@ struct PlaybackApp: App {
         // Cockpit page from the app (/cockpit/): only in test mode; the customer build knows neither page nor route
         z.pages = CockpitPage.files
         #endif
+        #if os(iOS)
+        let remote = RemoteHandset(ownID: z.deviceID, keychain: bundle)
+        _remote = State(initialValue: remote)
+        #endif
         f.deviceID = { [weak z] in z?.deviceID ?? "app" }
         f.isPairingPending = { [weak z] in z?.pendingPairing != nil }
         // Server path: commands from the library server, executed via the same catalog as the direct control
@@ -74,6 +81,11 @@ struct PlaybackApp: App {
         _method = State(initialValue: w)
         let m = ProgressReporter()
         m.afterReport = { [weak o] in o?.continueWatching.stale() }
+        s.onClose = { [weak o] title, file, position, duration in
+            guard !ProgressReporter.isIdle else { return }
+            o?.openTitleStates[title]?.closed(file: file, position: position, duration: duration)
+        }
+        s.isServerAway = { [weak v] in v?.entered?.away == true }
         m.start(server: v, session: s, engine: e)
         // Server gone and back (Connection.swift): probes, then report progress afterwards and fetch fresh lists
         o.connection.start(v)
@@ -96,7 +108,21 @@ struct PlaybackApp: App {
         facade = f
         // Not tied to a window: on macOS the app (and the control) also runs without an open window.
         Task { @MainActor in
-            if !(await LaunchArguments.control(z)) { await z.restart() }
+            if !(await LaunchArguments.control(z)) {
+                #if DEBUG || TESTMODE
+                if let name = LaunchArguments.value("-pairing-pin-file") { LaunchArguments.pinFile(z, name: name) }
+                #endif
+                Self.offerRemote(z, v)
+                await z.restart()
+            }
+            #if os(iOS)
+            Self.lookForDevices(remote, v)
+            #if DEBUG || TESTMODE
+            RemoteTrial.run(remote)
+            #endif
+            #endif
+            // Not at home: use the address from outside before anything is asked (only after an invitation)
+            await v.chooseAddress()
             v.startRoute()
             await LaunchArguments.run(engine: e, session: s, server: v)
             // State from an earlier run that no longer reached the server
@@ -145,12 +171,44 @@ struct PlaybackApp: App {
     }
     #endif
 
+    /// Being controllable by another Cinevia app: on the Apple TV right away; on iPhone and iPad only once a server is
+    /// paired, because listening makes the system ask for the local network.
+    static func offerRemote(_ hub: ControlHub, _ server: ServerConnection) {
+        #if os(iOS)
+        hub.remoteReady = withObservationTracking { server.paired } onChange: {
+            Task { @MainActor in offerRemote(hub, server) }
+        }
+        #else
+        hub.remoteReady = true
+        #endif
+    }
+
+    #if os(iOS)
+    /// Looking for controllable devices also needs the local network, hence not before a server or a device is paired either.
+    static func lookForDevices(_ remote: RemoteHandset, _ server: ServerConnection) {
+        let paired = withObservationTracking { server.paired } onChange: {
+            Task { @MainActor in lookForDevices(remote, server) }
+        }
+        if paired || !remote.pairings.isEmpty { remote.start() }
+    }
+    #endif
+
     static var deviceName: String {
         #if os(macOS)
         // Not Host.current(): resolves names via DNS and blocks.
         SCDynamicStoreCopyComputerName(nil, nil) as String? ?? "Mac"
         #else
         UIDevice.current.name
+        #endif
+    }
+
+    /// The Apple TV this iPhone controls, for an invitation opened here but meant for there
+    private var handOver: (name: String, send: @MainActor (InvitationLink) async -> String?)? {
+        #if os(iOS)
+        guard let p = remote.available else { return nil }
+        return (p.name, { await remote.invite($0) })
+        #else
+        return nil
         #endif
     }
 
@@ -169,6 +227,9 @@ struct PlaybackApp: App {
                 .environment(settings)
                 .environment(server)
                 .environment(hub)
+                #if os(iOS)
+                .environment(remote)
+                #endif
                 .environment(method)
                 .environment(reporter)
                 .environment(services)
@@ -177,9 +238,10 @@ struct PlaybackApp: App {
                 // Deep links (Top Shelf, openurl, other apps): the same path as the control's link_oeffnen
                 .onOpenURL { url in
                     Task { @MainActor in
-                        do { _ = try await facade.openLink(url.absoluteString) } catch { LaunchArguments.log("LINK \(url.absoluteString) error: \(error)") }
+                        do { _ = try await facade.openLink(url.absoluteString) } catch { LaunchArguments.log("LINK \(url.scheme ?? "")://\(url.host() ?? "") error: \(error)") }
                     }
                 }
+                .modifier(InvitationQuestion(ui: ui, server: server, session: session, engine: engine, there: handOver))
                 // Link to another server while playback is running (server picker stage B)
                 // presenting: SwiftUI resets the binding on dismiss before the button action, the confirmation comes with
                 .alert(ui.linkConfirmation.map { String(localized: "Switch to \($0.server)?") } ?? "",
@@ -206,20 +268,37 @@ struct PlaybackApp: App {
             Lifecycle.scenePhaseChanged(new)
             switch new {
             case .active:
+                #if os(iOS) || os(tvOS)
+                engine.enterForeground()
+                #endif
                 // Back from the device settings: re-check the setup hint immediately
                 ui.setup.backInApp()
                 // Listener anew (Bonjour re-announces), reconnect the server path
                 Task {
                     await hub.wakeUp()
+                    #if os(iOS)
+                    if server.paired || !remote.pairings.isEmpty { remote.start() }
+                    #endif
+                    if await server.chooseAddress() { ui.connection.addressChanged() }
                     if !method.running { server.startRoute() }
                     ui.restart.checkStream()
                 }
             case .background:
+                #if os(iOS)
+                remote.pause()
+                #endif
+                #if os(tvOS)
+                // Nobody watches: the film waits at this position (iOS: below, because of Picture in Picture)
+                engine.enterBackground()
+                #endif
                 #if os(iOS) || os(tvOS)
                 // iOS/tvOS close sockets in the background anyway. Stop cleanly first: listener closed,
                 // Bonjour withdrawn, report the last state to the server and close the event connection
                 // (there the device then counts as unreachable, commands get 409).
                 Background.perform("Pause control") {
+                    #if os(tvOS)
+                    await ProgressReporter.shared?.reportNow(server: server, session: session, engine: engine)
+                    #endif
                     await hub.pauseControl("background")
                     await method.pauseControl("background")
                     ui.restart.pauseControl()
@@ -230,7 +309,7 @@ struct PlaybackApp: App {
                 // The automatic start (Home gesture) reports shortly after the switch, hence one second of slack.
                 Task { @MainActor in
                     try? await Task.sleep(for: .seconds(1))
-                    if UIApplication.shared.applicationState == .background, !pictureInPicture.active, engine.state == .playing { engine.pause() }
+                    if UIApplication.shared.applicationState == .background, !pictureInPicture.active { engine.enterBackground() }
                 }
                 #endif
             default:
@@ -285,6 +364,10 @@ enum Background {
 @Observable @MainActor
 final class AppSession {
     var playing = false
+    /// Playback of a server title is about to close: title, version, position, duration
+    @ObservationIgnored var onClose: ((String, String?, Double, Double) -> Void)?
+    /// Whether the server is reached over the internet right now (more buffering)
+    @ObservationIgnored var isServerAway: () -> Bool = { false }
     var last: [URL] = []
     /// What comes after the end of the current file (control: start_playback with playlist).
     var waitQueue: [URL] = []
@@ -350,6 +433,7 @@ final class AppSession {
         subtitleStyle = SubtitleStyleValues()
         let v = offset.value(variant)
         // Continue watching: start right at the position (one start instead of two, task Engine 20, item 3)
+        engine.isServerAway = isServerAway()
         engine.open(url: url, headers: header, session: network, playlist: playlist,
                     audioOffset: OffsetStore.seconds(v.audioMs), subtitleOffset: OffsetStore.seconds(v.subtitleMs),
                     display: display, fromPoint: position, hls: hls, companionAudio: companionAudio)
@@ -453,11 +537,10 @@ final class AppSession {
     }
 
     /// Next file from the queue; false if it is empty.
-    /// Audio track in the user's language: companion audio and other full tracks before DTS via the own core decoder
-    /// (partial), otherwise the first playable one of the language (task Engine 54)
+    /// Audio track in the user's language, by the engine's rule: companion audio, then an equivalent full track, then DTS
+    /// via the own core decoder; never silently a stereo track in place of DTS 5.1 (task Engine 54)
     static func audioForLanguage(_ tracks: [TrackSummary], _ language: String) -> TrackSummary? {
-        let matching = tracks.filter { $0.kind == "audio" && $0.isPlayable && Language.equal($0.language, language) }
-        return matching.first(where: \.isCompanion) ?? matching.first { !$0.isLimited } ?? matching.first
+        AudioTrackChoice.best(tracks.filter { $0.kind == "audio" && $0.isPlayable && Language.equal($0.language, language) })
     }
 
     func next(engine: PlaybackEngine, autoplay: Bool, audioLang: String) -> Bool {
@@ -470,6 +553,7 @@ final class AppSession {
     }
 
     func closeNow(engine: PlaybackEngine) {
+        if let t = titleID { onClose?(t, fileID, engine.currentTime, engine.duration) }
         sleepTimer.off(engine: engine)
         start?.cancel()
         isStarting = false
@@ -531,6 +615,9 @@ struct MainView: View {
     @Environment(ControlHub.self) private var hub
     @Environment(ServerConnection.self) private var server
     @Environment(\.scenePhase) private var scenePhaseChanged
+    #if os(iOS)
+    @Environment(RemoteHandset.self) private var remote
+    #endif
 
     var body: some View {
         @Bindable var o = ui
@@ -539,9 +626,22 @@ struct MainView: View {
                 if session.playing {
                     PlaybackView()
                 } else {
+                    #if os(iOS)
+                    // Not as a safe area inset: the search field at the bottom of the library does not move out of its way
+                    VStack(spacing: 0) {
+                        SelectionView()
+                        RemoteBar()
+                    }
+                    #else
                     SelectionView()
+                    #endif
                 }
             }
+            #if os(iOS)
+            // Nothing on this device can be pressed or reached by VoiceOver behind the remote
+            .disabled(remote.isOpen)
+            .accessibilityHidden(remote.isOpen)
+            #endif
             .onAppear { ui.size = geo.size }
             .onChange(of: geo.size) { _, new in ui.size = new }
             #if !os(tvOS)
@@ -549,6 +649,12 @@ struct MainView: View {
             .sheet(isPresented: $o.keyboardShortcutsShown) { KeyboardShortcutsView() }
             #endif
         }
+        #if os(iOS)
+        .onAppear { remote.mayAsk = { [weak session, weak ui] in session?.playing != true && ui?.settings != true && ui?.profile.cardOpen != true } }
+        .onChange(of: session.playing || ui.settings || ui.profile.cardOpen) { _, busy in if !busy { remote.ask() } }
+        .overlay { if remote.isOpen { RemoteCard().transition(.move(edge: .bottom)) } }
+        .animation(.snappy, value: remote.isOpen)
+        #endif
         .overlay {
             if let k = hub.pendingPairing { PairingHint(open: k) }
         }

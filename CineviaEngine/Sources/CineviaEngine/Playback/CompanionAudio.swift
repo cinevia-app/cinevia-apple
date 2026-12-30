@@ -83,47 +83,69 @@ final class AudioReadAhead: @unchecked Sendable {
     private var failure: CompanionAudioFailure?
     private var waiter: CheckedContinuation<Void, Never>?
     private var task: Task<Void, Never>?
+    /// Counts the starts: a read of the previous position that ends late (cancelled by the jump) must not report into the new one
+    private var generation = 0
     /// Maximum audio read ahead (time); 640 kbit/s per language is little memory
     let reserveNs: Nanoseconds
     private(set) var read = 0
 
     init(reserveNs: Nanoseconds = 20_000_000_000) { self.reserveNs = reserveNs }
 
+    deinit { task?.cancel() }
+
     /// Read from `start` (already seeked)
     func start(_ demuxer: any MediaDemuxer, track: UInt64, number: UInt64, codecDelay: Nanoseconds) {
         stop()
-        lock.withLock { buffer = []; end = false; failure = nil }
+        let g = lock.withLock { () -> Int in
+            buffer = []; end = false; failure = nil
+            return generation
+        }
         task = Task.detached(priority: .userInitiated) { [weak self] in
             do {
                 while !Task.isCancelled {
                     // Reserve full: wait until something was fetched
                     while let s = self, s.full, !Task.isCancelled { try await Task.sleep(for: .milliseconds(20)) }
                     guard let p = try await demuxer.nextPacket() else { break }
-                    guard p.track == track, let self else { continue }
+                    // Playback closed: without this the rest of the file was read at full speed, gigabytes for nobody
+                    guard let self else { return }
+                    guard p.track == track else { continue }
                     var q = p
                     q.track = number
                     // Matroska CodecDelay: subtract it, then the first audible sample lies at its time (Server 70,
                     // requirement 3; ffmpeg writes 256 samples = 5.333 ms for E-AC-3)
                     q.timestamp -= codecDelay
-                    self.lock.withLock {
+                    let current = self.lock.withLock { () -> Bool in
+                        guard self.generation == g else { return false }
                         self.buffer.append(q)
                         self.read += 1
+                        return true
                     }
+                    guard current else { return }
                     self.wake()
                 }
             } catch is CancellationError {
             } catch {
-                self?.lock.withLock { self?.failure = CompanionAudioFailure(reason: "Audio source: \(error)") }
+                self?.lock.withLock {
+                    guard let self, self.generation == g else { return }
+                    self.failure = CompanionAudioFailure(reason: "Audio source: \(error)")
+                }
             }
-            self?.lock.withLock { self?.end = true }
+            self?.lock.withLock {
+                guard let self, self.generation == g else { return }
+                self.end = true
+            }
             self?.wake()
         }
     }
 
-    func stop() {
-        task?.cancel()
+    /// Ends reading; returns the task, which may still wait for a running request
+    @discardableResult func stop() -> Task<Void, Never>? {
+        let old = task
+        lock.withLock { generation += 1 }
+        old?.cancel()
         task = nil
         wake()
+        return old
     }
 
     private var full: Bool {
@@ -341,18 +363,45 @@ public actor CompanionAudioDemuxer: MediaDemuxer {
         return landed
     }
 
+    public func entryPoint(near time: Nanoseconds, within: Nanoseconds, track: UInt64?) async -> Nanoseconds? {
+        await main.entryPoint(near: time, within: within, track: CompanionAudioNumber.isCompanionAudio(track) ? nil : track)
+    }
+
+    @discardableResult
+    public func preload(_ targets: [PreloadTarget], track: UInt64?) async -> Task<Void, Never>? {
+        let picture = await main.preload(targets, track: CompanionAudioNumber.isCompanionAudio(track) ? nil : track)
+        // After a jump the first picture comes only once the audio file has delivered too (`nextPacket`)
+        guard let n = selected, let (qi, _) = CompanionAudioNumber.parse(n), sources.indices.contains(qi), let s = sources[qi].tracks[n]
+        else { return picture }
+        let sound = await sources[qi].demuxer.preload(targets.map { PreloadTarget(Self.audioStart(for: $0.time, s.codecDelay), length: $0.length) },
+                                                      track: s.track)
+        return Task { await picture?.value; await sound?.value }
+    }
+
+    /// Start a bit earlier: the encoder delay shifts the time, and the feeder discards audio before the target
+    private static func audioStart(for t: Nanoseconds, _ codecDelay: Nanoseconds) -> Nanoseconds { max(0, t + codecDelay - 100_000_000) }
+
     private func startAudio(fromPoint t: Nanoseconds) async throws {
-        readAhead.stop()
+        // The previous read uses the same reader: two at once cancel each other's requests. Wait briefly, not for a dead server
+        if let old = readAhead.stop() { _ = await ClockControl.withTimeLimit(1) { await old.value } }
         guard let n = selected, let (qi, _) = CompanionAudioNumber.parse(n), sources.indices.contains(qi),
               let s = sources[qi].tracks[n] else { return }
         do {
-            // Start a bit earlier: the encoder delay shifts the time, and the feeder discards audio before the target
-            _ = try await sources[qi].demuxer.seek(to: max(0, t + s.codecDelay - 100_000_000), track: s.track)
+            let target = Self.audioStart(for: t, s.codecDelay)
+            do {
+                _ = try await sources[qi].demuxer.seek(to: target, track: s.track)
+            } catch where Self.isCancellation(error) {
+                // A jump cancelled the request, the file is fine: the next jump seeks itself, otherwise once more
+                if Task.isCancelled { return }
+                _ = try await sources[qi].demuxer.seek(to: target, track: s.track)
+            }
             readAhead.start(sources[qi].demuxer, track: s.track, number: n, codecDelay: s.codecDelay)
         } catch {
             report(CompanionAudioFailure(reason: "Audio source: seek failed (\(error))"))
         }
     }
+
+    static func isCancellation(_ e: any Error) -> Bool { e is CancellationError || (e as? URLError)?.code == .cancelled }
 
     private func report(_ a: CompanionAudioFailure) {
         guard outage == nil else { return }

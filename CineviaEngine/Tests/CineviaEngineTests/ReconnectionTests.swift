@@ -92,6 +92,65 @@ struct ReconnectionTests {
         #expect(URLStub.lock.withLock { URLStub.requests.count } == 1)
     }
 
+    @Test("Time in the background does not count toward the deadline")
+    func away() {
+        final class Clock: @unchecked Sendable { var now = 100.0 }
+        let c = Clock(), n = NetworkReconnect(uptime: { c.now })
+        let start = n.activeTime
+        c.now += 5
+        n.setAway(true); n.setAway(true)
+        c.now += 600
+        #expect(n.activeTime - start == 5)
+        n.setAway(false); n.setAway(false)
+        c.now += 7
+        #expect(n.activeTime - start == 12)
+        n.setAway(true)
+        c.now += 60
+        n.setAway(false)
+        #expect(n.activeTime - start == 12)
+    }
+
+    @Test("Longer in the background than the deadline: the same range is read afterwards")
+    func backFromBackground() async throws {
+        let network = NetworkReconnect.shared
+        network.reset()
+        network.distances = [0.05]
+        network.deadline = 0.6
+        defer { network.setAway(false); network.distances = [1, 2, 4, 8, 16]; network.deadline = 60 }
+        URLStub.prepare(failures: 1000)
+        network.setAway(true)
+        let read = Task { try await Self.source().read(at: 1000, count: 100) }
+        try await Task.sleep(for: .seconds(1.5))
+        URLStub.lock.withLock { URLStub.failures = URLStub.requests.count + 1 }
+        network.setAway(false)
+        #expect(try await read.value == URLStub.content.subdata(in: 1000..<1100))
+    }
+
+    /// Here and not with the jumps: it stops the shared deadline clock, and this suite runs one test at a time
+    @Test("Leaving the app pauses, afterwards the film waits at the same position") @MainActor
+    func backgroundAndBack() async throws {
+        let url = try await CodedFilm.make(seconds: 30)
+        defer { try? FileManager.default.removeItem(at: url) }
+        let e = PlaybackEngine()
+        defer { e.close() }
+        e.open(url: url)
+        e.play()
+        for _ in 0..<200 where e.currentTime < 1.5 { try await Task.sleep(for: .milliseconds(50)); if e.state == .paused { e.play() } }
+        #expect(e.state == .playing)
+        e.enterForeground()   // never away: no effect
+        #expect(e.state == .playing)
+        e.enterBackground()
+        let position = e.currentTime
+        #expect(e.state == .paused && position >= 1.5)
+        try await Task.sleep(for: .seconds(1))
+        e.enterForeground()
+        try await Task.sleep(for: .seconds(1.5))
+        #expect(e.state == .paused && abs(e.currentTime - position) < 0.3)
+        e.play()
+        for _ in 0..<100 where e.currentTime < position + 1 { try await Task.sleep(for: .milliseconds(50)) }
+        #expect(e.state == .playing && e.currentTime >= position + 1)
+    }
+
     @Test("After the deadline the error comes through")
     func givenUp() async throws {
         Timing.observe()

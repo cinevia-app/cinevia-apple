@@ -105,6 +105,7 @@ final class Feeder: @unchecked Sendable {
     /// PTS (seconds) of the most recently visibly enqueued frames, for counting due frames at the timebase
     private var shownPTS: [Double] = []
     private var firstVisible: (uptime: Double, pts: Double)?
+    private var firstAudioUptime: Double?
     /// Visibly enqueued frames since the start of this run
     private(set) var shownCount = 0
 
@@ -177,6 +178,8 @@ final class Feeder: @unchecked Sendable {
         var audioDecoder: String?
         /// First visibly enqueued frame (start measurement): system time (`systemUptime`) and PTS in seconds
         var firstVisible: (uptime: Double, pts: Double)?
+        /// First sound packet at the renderer (system time)
+        var firstAudioUptime: Double?
         /// Geometry per frame kind of the enqueued frames (finding Apple TV 13, bar on the left)
         var geometry: [FrameGeometry] = []
     }
@@ -234,7 +237,7 @@ final class Feeder: @unchecked Sendable {
                      videoLeadMsMin: videoLeadMsMin.isFinite ? videoLeadMsMin : nil,
                      endOfStream: endOfStream, lastVideoPTS: lastVideoPTS, lastAudioEnd: lastAudioEnd,
                      firstAudioPTS: firstAudioPTS, failure: failure,
-                     audioDecoder: audioDecoderStatus, firstVisible: firstVisible,
+                     audioDecoder: audioDecoderStatus, firstVisible: firstVisible, firstAudioUptime: firstAudioUptime,
                      geometry: geometry.values.sorted { $0.kind < $1.kind })
         }
     }
@@ -251,13 +254,45 @@ final class Feeder: @unchecked Sendable {
             let visibleVideo = config.converter != nil ? videoEnqueued : videoEnqueued - videoHidden
             let videoFull = videoQueue.count >= maxVideoQueued && !pathHasWaited
             let videoOK = !hasVideo || visibleVideo >= 4 || videoFull
-            let audioOK = !hasAudio || audioEnqueued >= 16 || audioFull
+            // Large audio packets (MakeMKV: 96 ms of E-AC-3 each): the renderer is satisfied before 16 of them, and with
+            // a full video queue nothing more is read. Waiting would only end with the deadline.
+            let nothingMoreComes = videoQueue.count >= maxVideoQueued && audioEnqueued > 0 && !audioQueue.isEmpty
+            let audioOK = !hasAudio || audioEnqueued >= 16 || audioFull || nothingMoreComes
             guard videoOK && audioOK else { return false }
             guard prebuffer > 0 else { return true }
             if videoFull || audioFull { return true }
             let target = config.start.seconds + prebuffer
             return (!hasVideo || lastVideoPTS.seconds >= target) && (!hasAudio || lastAudioEnd.seconds >= target)
         }
+    }
+
+    /// After a jump by hand: the first picture and the first moment of sound are at the renderers. The reserve grows while
+    /// the film already runs.
+    static let quickReserve = 0.2
+    func isReadyForQuickStart(audio: Bool = true) -> Bool {
+        lock.withLock {
+            if endOfStream || failure != nil { return true }
+            if config.converter?.isAwaitingSetup == true { pathHasWaited = true; return false }
+            let target = config.start.seconds + Self.quickReserve
+            let visible = config.converter != nil ? videoEnqueued : videoEnqueued - videoHidden
+            // Full queues: nothing more is read, waiting would not help
+            let full = videoQueue.count >= maxVideoQueued && !pathHasWaited || audioFull
+            return (!hasVideo || visible >= 1 && (full || lastVideoPTS.seconds >= target))
+                && (!hasAudio || !audio || audioEnqueued >= 1 && (full || lastAudioEnd.seconds >= target))
+        }
+    }
+
+    /// Read at most this many seconds ahead of the picture; nil: until the queues are full
+    var leadLimit: Double? {
+        get { lock.withLock { _leadLimit } }
+        set { lock.withLock { _leadLimit = newValue } }
+    }
+    private var _leadLimit: Double?
+
+    /// Under lock
+    private var isAtLeadLimit: Bool {
+        guard let l = _leadLimit, hasVideo else { return false }
+        return lastVideoPTS.seconds - CMTimebaseGetTime(config.videoRenderer.timebase).seconds >= l
     }
 
     // MARK: - Reading
@@ -270,7 +305,7 @@ final class Feeder: @unchecked Sendable {
         let counter = PlaybackCounter.shared
         do {
             while !Task.isCancelled {
-                let full = lock.withLock { videoQueue.count >= maxVideoQueued || audioFull }
+                let full = lock.withLock { videoQueue.count >= maxVideoQueued || audioFull || isAtLeadLimit }
                 if full {
                     let s0 = DispatchTime.now().uptimeNanoseconds
                     try await Task.sleep(for: .milliseconds(10))
@@ -448,6 +483,7 @@ final class Feeder: @unchecked Sendable {
                 c.audioRenderer.enqueue(sb)
                 lock.withLock {
                     audioEnqueued += 1
+                    if firstAudioUptime == nil { firstAudioUptime = ProcessInfo.processInfo.systemUptime }
                     if end.isValid { audioRendererEnd = max(audioRendererEnd, Nanoseconds.from(seconds: end.seconds)) }
                     if let ms = lateMs {
                         audioLate += 1

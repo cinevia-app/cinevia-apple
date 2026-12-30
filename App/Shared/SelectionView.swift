@@ -49,11 +49,41 @@ struct SelectionView: View {
     }
 
     private var batch: some View {
+        #if os(tvOS)
+        // The library is the root, not a page above the selection: Menu on the tab bar then leaves the app like in every
+        // other tvOS app instead of showing the selection. The selection is reachable from the Settings tab.
+        return NavigationStack(path: libraryRootPath) {
+            Group {
+                if ui.path.first == .library {
+                    LibraryList()
+                } else {
+                    // Opened from the Settings tab: Menu goes back there. Without a server it leaves the app.
+                    selection.onExitCommand(perform: server.paired && ui.path.isEmpty ? {
+                        ui.path = [.library]
+                        ui.isSettingsTab = true
+                    } : nil)
+                }
+            }
+            .navigationDestination(for: AppUI.Target.self) { $0.viewNode }
+        }
+        #else
         return NavigationStack(path: ui.stackPath) {
             selection
                 .navigationDestination(for: AppUI.Target.self) { $0.viewNode }
         }
+        #endif
     }
+
+    #if os(tvOS)
+    /// `path` without a leading `.library` (that one is the root)
+    private var libraryRootPath: Binding<[AppUI.Target]> {
+        Binding {
+            ui.path.first == .library ? Array(ui.path.dropFirst()) : ui.path
+        } set: { new in
+            ui.setPathFromStack(ui.path.first == .library ? [.library] + new : new)
+        }
+    }
+    #endif
 
     #if !os(tvOS)
     private var shared: some View {

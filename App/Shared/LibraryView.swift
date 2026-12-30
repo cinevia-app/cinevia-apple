@@ -182,6 +182,7 @@ final class TitleList {
     private func adopt(_ k: Catalog, text: String) {
         items = k.title
         isGrouped = k.isGrouped
+        wholeSeries = [:]
         snapshot = (k.title, k.series)
         episodeLoads = [:]
         shortCache = [:]
@@ -220,7 +221,13 @@ final class TitleList {
         case .series: filtered = freeSpace.filter { if case .series = $0 { true } else { false } }
         }
         guard let ff = formatFilter, !isStartVisible else { return filtered }
-        return filtered.filter { if case .title(let t) = $0 { matchesFormat?(t, ff) ?? (formatOf?(t) == ff) } else { false } }
+        let matches = { (t: TitleSummary) in self.matchesFormat?(t, ff) ?? (self.formatOf?(t) == ff) }
+        return filtered.filter {
+            switch $0 {
+            case .title(let t): matches(t)
+            case .series(let s): s.sampleEpisodes.contains(where: matches)
+            }
+        }
     }
 
     /// List entries hidden because of the age rating
@@ -230,9 +237,13 @@ final class TitleList {
     }
 
     func series(_ id: String) -> Series? {
+        if isSearching, let s = wholeSeries[id] { return s }
         for e in isGrouped { if case .series(let s) = e, s.id == id { return s } }
         return nil
     }
+
+    /// Shows opened from a hit list or a genre, with all their episodes: the list itself holds only the matching ones
+    private var wholeSeries: [String: Series] = [:]
 
     /// Load the episodes of a server show (`GET /series/{id}/episodes`) if they are still missing; the episodes go into the show
     /// and into `items` (for Continue Watching and the detail page). Concurrent calls wait for the same request.
@@ -268,14 +279,22 @@ final class TitleList {
     }
 
     func episodes(_ key: String, _ server: ServerConnection) async {
-        guard let s = series(key), s.episodesMissing, let id = s.server?.id else { return }
+        guard let s = series(key) else { return }
+        if s.server == nil, isSearching, wholeSeries[key] == nil {
+            // Older servers without the route: the hits stay
+            guard let f = try? await server.episodes(series: key), !f.isEmpty, wholeSeries[key] == nil else { return }
+            episodeRequests += 1
+            wholeSeries[key] = Series(id: key, title: s.title, episodes: Self.inOrder(f))
+            return
+        }
+        guard s.episodesMissing, let id = s.server?.id else { return }
         if let t = episodeLoads[key] { await t.value; return }
         let nr = query
         let t = Task { @MainActor in
             self.episodeRequests += 1
             guard let f = try? await server.episodes(series: id), nr == self.query else { return }
             guard let i = self.isGrouped.firstIndex(where: { $0.id == "series:\(key)" }), case .series(var new) = self.isGrouped[i] else { return }
-            new.episodes = f.sorted { ($0.series?.season ?? 0, $0.series?.episode ?? 0) < ($1.series?.season ?? 0, $1.series?.episode ?? 0) }
+            new.episodes = Self.inOrder(f)
             self.isGrouped[i] = .series(new)
             let present = Set(self.items.map(\.id))
             self.items += f.filter { !present.contains($0.id) }
@@ -285,10 +304,19 @@ final class TitleList {
         if episodeLoads[key] == t { episodeLoads[key] = nil }
     }
 
+    private static func inOrder(_ f: [TitleSummary]) -> [TitleSummary] {
+        f.sorted { ($0.series?.season ?? 0, $0.series?.episode ?? 0) < ($1.series?.season ?? 0, $1.series?.episode ?? 0) }
+    }
+
     /// After a batch (show view): mark episodes with a task as waiting, without reloading the show
     func setTranscoding(_ ids: Set<String>, _ snapshot: ConversionStatus) {
         guard !ids.isEmpty else { return }
         Self.conversion(ids, snapshot, &items, &isGrouped)
+        for k in wholeSeries.keys {
+            for i in wholeSeries[k]!.episodes.indices where ids.contains(wholeSeries[k]!.episodes[i].id) {
+                wholeSeries[k]!.episodes[i].conversion = snapshot
+            }
+        }
         // Also in the remembered catalog (way back from search)
         if var v = catalogBeforeSearch {
             Self.conversion(ids, snapshot, &v.items, &v.isGrouped)
@@ -308,7 +336,10 @@ final class TitleList {
 
     /// The catalog changed on the server (matching, server back): the search's remembered catalog shows
     /// immediately on the way back, but is then fetched again
-    func markCatalogStale() { catalogFromServerAt = nil }
+    func markCatalogStale() {
+        catalogFromServerAt = nil
+        wholeSeries = [:]
+    }
 
     func empty() {
         query += 1
@@ -316,6 +347,7 @@ final class TitleList {
         catalogBeforeSearch = nil
         catalogFromServerAt = nil
         episodeLoads = [:]
+        wholeSeries = [:]
         shortCache = [:]
         items = []
         isGrouped = []
@@ -432,6 +464,21 @@ final class TitleList {
             }
         }
         if searchTask == task { searchTask = nil; searchKey = nil }
+    }
+
+    /// Tiles a call of `loadMore` adds at least, if there are that many: more than the rows that trigger it
+    static let loadMoreTiles = 30
+
+    /// More pages for a search or a genre, until `loadMoreTiles` new entries are visible or nothing is left. One page is not
+    /// enough: its 100 episodes often join a show that already has a tile, so no new tile appears that could ask for more.
+    /// Calls at the same time share the requests.
+    func loadMore(_ server: ServerConnection) async {
+        let key = queryKey, target = visible.count + Self.loadMoreTiles
+        while !Task.isCancelled, isSearching, current, queryKey == key, next != nil, visible.count < target {
+            let before = items.count
+            await loadSearch(server, new: false)
+            if items.count == before { return }
+        }
     }
 
     func load(_ server: ServerConnection, new: Bool) async {
@@ -654,6 +701,8 @@ final class TitleState {
 
     /// Fetch the position again (after playback it is otherwise stale); errors change nothing.
     func refreshStatus(_ server: ServerConnection) async {
+        // Just closed here: the server gets the position up to 2 s later and would still name the previous one
+        if let c = closedAt, Date().timeIntervalSince(c) < 5 { return }
         // Just fetched with the title: not again right away (abgleich.md 16)
         if let u = statusAt, Date().timeIntervalSince(u) < 2 { return }
         guard title != nil, let a = try? await server.progress(id) else { return }
@@ -665,17 +714,29 @@ final class TitleState {
         }
     }
 
+    @ObservationIgnored private var closedAt: Date?
+
+    /// Playback was closed at this position: show it right away instead of the last one reported (every 30 s)
+    func closed(file: String?, position: Double, duration: Double) {
+        guard position > 0, duration > 0 else { return }
+        snapshot = PlaybackProgress(titleId: id, fileId: file, position: position, duration: duration,
+                                    watched: ProgressReporter.isWatched(position, of: duration), changedAt: AppFacade.now())
+        closedAt = Date()
+    }
+
     /// Versions for the detail page: those with a position (Continue Watching) first, otherwise in the server's order. That way
     /// Continue Watching is at the top even if the server does not name the version with the position first (title with MKV and
     /// image); tvOS cannot put the focus on rows further down that are not created yet. Without MPEG-2 the
     /// transcoded version of a DVD stands before the original (`DVDFassung.order`).
     var variants: [File] {
-        let all = DVDVersion.order(title?.variants ?? [])
+        let all = EncryptedDisc.usable(DVDVersion.order(title?.variants ?? []))
         return all.filter { resumePosition($0.id) != nil } + all.filter { resumePosition($0.id) == nil }
     }
 
     /// Chosen version of the detail page (version picker, Engine 51); nil = the first of `variants`
     var selected: String? { didSet { if selected != oldValue { chaptersOpen = false } } }
+    /// Other HD discs of the movie if this title has only an encrypted image (EncryptedDisc.swift)
+    var otherDiscs: [TitleSummary] = []
     /// Chapter list of the chosen version expanded ("Chapters" button in the header)
     var chaptersOpen = false
     var selectedVersion: File? {
@@ -1113,6 +1174,7 @@ struct ServerDiscoveryView: View {
                     Text("Searching the home network is paused. Allow Cinevia under Privacy & Security › Local Network in Settings, or enter the address below.")
                 }
             }
+            InvitationSection(focus: $focus)
             Section("Address") {
                 // Label only for VoiceOver: on the Mac it would otherwise sit left of the field (finding 15.12.)
                 TextField("Address", text: $address, prompt: Text(verbatim: "https://server:\(Self.defaultPort)"))
@@ -1289,6 +1351,51 @@ struct ServerDiscoveryView: View {
     }
 }
 
+#if os(tvOS)
+// MARK: - Settings tab
+
+/// Content of the "Settings" tab: buttons, because a tab is selected by moving over it. The settings stay a screen of
+/// their own above it (they have their own stack); closing them leads back to the button, Menu from there to the tabs.
+/// IDs: `settings_open`, `settings_profile`, `settings_server`, `settings_address`.
+private struct SettingsTab: View {
+    @Environment(ServerConnection.self) private var server
+    @Environment(AppUI.self) private var ui
+    @FocusState private var focus: String?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 24) {
+            entry("Open Settings", symbol: "gearshape", id: "settings_open") { ui.settings = true }
+            if ui.profile.hasSeveral {
+                entry("Switch Profile…", symbol: "person.2", id: "settings_profile") { ui.profile.cardOpen = true }
+            }
+            if server.pairedEntries.count > 1 {
+                entry("Choose Server", symbol: "server.rack", id: "settings_server") {
+                    ui.serverPicker.open = true
+                    ui.settings = true
+                }
+            }
+            entry("Address & Files", symbol: "link", id: "settings_address") {
+                ui.isSettingsTab = false
+                ui.path = []
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .padding(.top, 60)
+        // Down from the tab bar reaches the column from every tab position
+        .focusSection()
+        .uiBackground(Palette.libraryBase)
+        .focusSync($focus)
+    }
+
+    private func entry(_ title: LocalizedStringKey, symbol: String, id: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Label(title, systemImage: symbol).frame(width: 640, alignment: .leading)
+        }
+        .controllable(id, focus: $focus)
+    }
+}
+#endif
+
 // MARK: - List
 
 /// Frame of the library (Engine 51): sections Home, Movies, Shows, Library, Search. tvOS: tabs at the top (`TabView`,
@@ -1310,13 +1417,12 @@ struct LibraryList: View {
             ForEach(AppUI.LibrarySection.allCases) { b in
                 content(b).tabItem { Text(b.name) }.tag(b.rawValue)
             }
-            Color.clear.tabItem { Text("Settings") }.tag(Self.settings)
+            SettingsTab().tabItem { Text("Settings") }.tag(Self.settings)
         }
         .toolbar(.hidden, for: .navigationBar)
         .preferredColorScheme(.dark)
         #else
         let l = ui.titleList
-        @Bindable var list = l
         Group {
             if ui.range == .start, l.search.isEmpty { StartPageView() } else { LibraryTiles() }
         }
@@ -1329,7 +1435,7 @@ struct LibraryList: View {
         .navigationBarTitleDisplayMode(.inline)
         #endif
         .navigationTitle(server.entered?.name ?? String(localized: "Library"))
-        .searchable(text: $list.search, prompt: "Search Titles")
+        .searchable(text: Binding { l.search } set: { ui.typeSearch($0) }, prompt: "Search Titles")
         .preferredColorScheme(.dark)
         #endif
     }
@@ -1337,11 +1443,12 @@ struct LibraryList: View {
     #if os(tvOS)
     static let settings = "settings"
 
-    /// Tab: section, or "Settings" (opens the settings, the tab stays on the section)
+    /// Tab: section, or "Settings". tvOS selects a tab as soon as it has the focus, so selecting must not open anything:
+    /// the settings used to open here, and closing them put the focus back on the tab, which opened them again.
     private var selectedTab: Binding<String> {
-        Binding { ui.range.rawValue } set: { new in
+        Binding { ui.isSettingsTab ? Self.settings : ui.range.rawValue } set: { new in
             if new == Self.settings {
-                ui.settings = true
+                ui.isSettingsTab = true
             } else if let b = AppUI.LibrarySection(rawValue: new) {
                 ui.range = b
             }
@@ -1408,7 +1515,7 @@ private struct TitleLine: View {
 
     /// Year, runtime, reachability (with reason: image missing, being copied, source gone); also for `get_view`.
     static func details(_ t: TitleSummary) -> String? {
-        let parts = [t.year.map(String.init), (t.runtime ?? t.runtimeExpected).map { TimeFormat.duration($0) }, t.available ? nil : Availability.short(t.availableReason)].compactMap { $0 }
+        let parts = [t.year.map(String.init), (t.runtime ?? t.runtimeExpected).map { TimeFormat.duration($0) }, t.available ? nil : Availability.short(t.availableReason), t.damaged == true ? Damaged.short : nil].compactMap { $0 }
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 }
@@ -1467,7 +1574,9 @@ struct TitleView: View {
     /// they were outside the picture (Engine 51)
     private func headerHints(_ s: TitleState, _ t: Title, _ scroll: ScrollViewProxy) -> AnyView? {
         let z = matchingHint(s, t, scroll)
-        guard s.notAvailable != nil || z != nil else { return nil }
+        let damaged = Damaged.text(s.selectedVersion)
+        let encrypted = EncryptedDisc.isAlone(t.variants)
+        guard s.notAvailable != nil || damaged != nil || encrypted || z != nil else { return nil }
         return AnyView(VStack(alignment: .leading, spacing: 12) {
             if let g = s.notAvailable {
                 Label(Availability.text(g.isEmpty ? nil : g), systemImage: Availability.symbol(g))
@@ -1478,6 +1587,29 @@ struct TitleView: View {
                     .padding(.horizontal, 14).padding(.vertical, 10)
                     .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Palette.reason.opacity(0.8)))
                     .identifier("not_available")
+            }
+            if let damaged {
+                Label(damaged, systemImage: Damaged.symbol)
+                    .font(AppFont.sideLine)
+                    .foregroundStyle(Color.warningText)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, 14).padding(.vertical, 10)
+                    .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Palette.reason.opacity(0.8)))
+                    .identifier("file_damaged")
+            }
+            if encrypted {
+                Label(EncryptedDisc.text, systemImage: "lock")
+                    .font(AppFont.sideLine)
+                    .foregroundStyle(Color.warningText)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, 14).padding(.vertical, 10)
+                    .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Palette.reason.opacity(0.8)))
+                    .identifier("disc_encrypted")
+                ForEach(s.otherDiscs.filter { ui.approval.visible($0.id) }, id: \.id) { o in
+                    Button { ui.showTitle(o.id) } label: { Label(EncryptedDisc.offer(o), systemImage: "play.circle").font(AppFont.sideLine) }
+                        .buttonStyle(VersionStyle(selected: false))
+                        .controllable("other_disc:\(o.id)", focus: $focus)
+                }
             }
             if let z { z }
         })
@@ -1547,6 +1679,9 @@ struct TitleView: View {
                 if let dvd = s.convert {
                     TranscodeCard(snapshot: s, dvd: dvd, focus: $focus) { f in startPlaying(s, f, fromPoint: s.resumePosition(f.id)) }
                 }
+                if let f = s.selectedVersion, let a = CompanionAudio.limitedChoice(f.tech.audio, language: settings.audioTrackLanguage) {
+                    SoundCard(snapshot: s, file: f, track: a, focus: $focus)
+                }
                 // Technical data, chapters, tracks and storage locations of the chosen version (Play is in the header)
                 if let f = s.selectedVersion {
                     VersionSection(file: f, title: id, resumePosition: s.resumePosition(f.id), hasStatus: s.snapshot(forValue: f.id) != nil, chapters: s.chapters[f.id] ?? [],
@@ -1600,6 +1735,7 @@ struct TitleView: View {
             await s.loadIfNeeded(server)
             await s.refreshStatus(server)
             Task { await s.loadChapters(server) }
+            await s.loadOtherDiscs(server)
             // Started: the focus goes straight to Continue Watching (otherwise to the first Play button). tvOS sets the
             // first focus itself to the topmost button (the heart, if the server has a watchlist; it does not depend on
             // `focus`, which is nil then); if the position belongs to a later version, go there as long as nobody has moved the
@@ -1984,7 +2120,7 @@ private struct TileGrid: View, Equatable {
             #endif
             return
         }
-        if !l.search.isEmpty, l.next != nil, scrollLoadedMore < 10 {
+        if l.isSearching, l.next != nil, scrollLoadedMore < 10 {
             scrollLoadedMore += 1
             await l.loadSearch(server, new: false)
             return
@@ -2017,7 +2153,6 @@ private struct TileGrid: View, Equatable {
         let _ = Fluidity.shared.refreshGrid()
         // Once per body (10,000 titles: age rating filter over all entries)
         let all = l.visible
-        let last = all.last?.id
         #if os(tvOS)
         let visible = all.count > limit ? Array(all.prefix(limit)) : all
         // Load more as soon as a tile 100 before the end appears (a good 16 rows at 6 columns)
@@ -2025,6 +2160,8 @@ private struct TileGrid: View, Equatable {
         #else
         let visible = all
         #endif
+        // Last two rows of a search or genre with further pages
+        let nearEnd = l.isSearching && l.next != nil && visible.count == all.count ? Set(all.suffix(2 * columns).map(\.id)) : []
         let wh = ui.restoration
         // After launch to the remembered tile (restore state); retried when the list grows
         let scrollTaskID = wh.scrollTarget.map { "\($0)|\(all.count)|\(l.loading)|\(l.current)" }
@@ -2087,7 +2224,8 @@ private struct TileGrid: View, Equatable {
                             }
                         }
                         .onAppear {
-                            if !l.search.isEmpty, e.id == last { Task { await l.loadSearch(server, new: false) } }
+                            // The row at the end (`load_more`) alone is too late: on tvOS it stays just below the focused tile
+                            if nearEnd.contains(e.id) { Task { await l.loadMore(server) } }
                             #if os(tvOS)
                             if e.id == loadMoreAt { limit += Self.step; Fluidity.shared.event("raster_growing", "\(limit)") }
                             #endif
@@ -2098,8 +2236,14 @@ private struct TileGrid: View, Equatable {
                 .scrollTargetLayout()
                 #endif
                 .focusArea()
-                if l.loading { ProgressView().frame(maxWidth: .infinity) }
-                if all.isEmpty, !l.loading, l.loadedFor != nil {
+                if l.isSearching, l.current, l.next != nil, visible.count == all.count {
+                    ProgressView().frame(maxWidth: .infinity)
+                        .identifier("load_more")
+                        .task(id: "\(l.queryKey)|\(all.count)") { await l.loadMore(server) }
+                } else if l.loading {
+                    ProgressView().frame(maxWidth: .infinity)
+                }
+                if all.isEmpty, !l.loading, l.next == nil, l.loadedFor != nil {
                     if l.search.isEmpty {
                         Text("No titles.").foregroundStyle(.secondaryText)
                     } else {
@@ -2193,7 +2337,7 @@ private struct TileGrid: View, Equatable {
 
     /// Year below the poster (design), not reachable with reason (availability)
     static func subLine(_ t: TitleSummary) -> String? {
-        let parts = [t.year.map(String.init), t.available ? nil : Availability.short(t.availableReason)].compactMap { $0 }
+        let parts = [t.year.map(String.init), t.available ? nil : Availability.short(t.availableReason), t.damaged == true ? Damaged.short : nil].compactMap { $0 }
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 
@@ -2203,6 +2347,23 @@ private struct TileGrid: View, Equatable {
     private func headerLine(list: TitleList) -> some View {
         @Bindable var list = list
         let b = ui.range
+        #if os(tvOS)
+        if b == .search {
+            HStack(spacing: 16) {
+                // Search field instead of .searchable: its keyboard would sit at the top and take the start focus
+                Image(systemName: "magnifyingglass").foregroundStyle(Palette.beside)
+                TextField("Search Titles", text: $list.search)
+                    .autocorrectionDisabled()
+                    .focused(focus, equals: "search")
+                    .identifier("search")
+                    .frame(maxWidth: 760)
+                Spacer()
+            }
+            // First row and full width: down from the tab bar reaches the field. Below the header the focus went to the
+            // format chips under the tab and from there to the genres, past the field.
+            .focusArea()
+        }
+        #endif
         ViewThatFits(in: .horizontal) {
             HStack(alignment: .center, spacing: 18) {
                 headerTitle(list, b)
@@ -2220,20 +2381,6 @@ private struct TileGrid: View, Equatable {
         }
         .padding(.top, Self.headerTop)
         .focusArea()
-        #if os(tvOS)
-        if b == .search {
-            HStack(spacing: 16) {
-                // Search field instead of .searchable: its keyboard would sit at the top and take the start focus
-                Image(systemName: "magnifyingglass").foregroundStyle(Palette.beside)
-                TextField("Search Titles", text: $list.search)
-                    .autocorrectionDisabled()
-                    .focused(focus, equals: "search")
-                    .identifier("search")
-                    .frame(maxWidth: 760)
-                Spacer()
-            }
-        }
-        #endif
         if list.genresAvailable == true || server.paired { filterBar(list) }
     }
 
@@ -2253,11 +2400,11 @@ private struct TileGrid: View, Equatable {
     /// Format chips All / 4K UHD / Blu-ray / DVD: only formats the app knows for every title in the list (DVD from
     /// `conversion`, otherwise from loaded titles); the server's list does not name the technical data (offen.md 2b)
     @ViewBuilder private func formatChips(_ list: TitleList) -> some View {
-        let formats = ui.knownFormats()
-        if !formats.isEmpty, ui.range != .series {
+        let formats = ui.formatChips()
+        if !formats.isEmpty {
             HStack(spacing: 12) {
                 chip(String(localized: "All"), selected: list.formatFilter == nil, identifier: "format:all") { list.formatFilter = nil }
-                ForEach(formats.sorted().reversed(), id: \.self) { f in
+                ForEach(formats, id: \.self) { f in
                     chip(f.name, selected: list.formatFilter == f, identifier: "format:\(f.identifier)") {
                         list.formatFilter = list.formatFilter == f ? nil : f
                     }
@@ -2290,7 +2437,7 @@ private struct TileGrid: View, Equatable {
             } label: {
                 Label(String(localized: "Sorted: \(TitleList.Criteria.sortOrderName(list.criteria.sort))"),
                       systemImage: "arrow.up.arrow.down")
-                    .menuID("sort")
+                    .menuID("sort", label: "Sort Order", value: TitleList.Criteria.sortOrderName(list.criteria.sort))
             }
             .accessibilityLabel("Sort Order")
             .accessibilityValue(TitleList.Criteria.sortOrderName(list.criteria.sort))
@@ -2338,7 +2485,7 @@ private struct TileGrid: View, Equatable {
                     }
                 } label: {
                     Label(list.criteria.yearRangeName, systemImage: "calendar")
-                        .menuID("years")
+                        .menuID("years", label: "Years", value: list.criteria.yearRangeName)
                 }
                 .accessibilityLabel("Years")
                 .accessibilityValue(list.criteria.yearRangeName)
@@ -2787,9 +2934,13 @@ private extension View {
         #endif
     }
 
-    @ViewBuilder func menuID(_ k: String) -> some View {
+    /// tvOS: the focusable button of a `Menu` takes identifier, label and value from its label view, not from the menu
+    @ViewBuilder func menuID(_ k: String, label: LocalizedStringKey, value: String) -> some View {
         #if os(tvOS)
-        accessibilityIdentifier(k)
+        accessibilityElement(children: .ignore)
+            .accessibilityLabel(Text(label))
+            .accessibilityValue(Text(value))
+            .accessibilityIdentifier(k)
         #else
         self
         #endif

@@ -95,7 +95,7 @@ final class ImageSubtitleTests: XCTestCase {
         XCTAssertNotNil(d["subtitleImage"], "Image over the video")
         let s = try XCTUnwrap(d["serverSubtitles"] as? [String: Any])
         XCTAssertEqual(s["schedule"] as? String, "ready")
-        XCTAssertLessThanOrEqual(s["atMostInFlight"] as? Int ?? 9, 2)
+        XCTAssertLessThanOrEqual(s["maxInFlight"] as? Int ?? 9, 2)
         snapshot = try request(URL(string: mock + "/mock/status")!, token: nil)
         XCTAssertEqual(snapshot["schedules"] as? Int, 1, "\(snapshot)")
         XCTAssertLessThanOrEqual(snapshot["at_most_concurrent"] as? Int ?? 9, 2, "\(snapshot)")

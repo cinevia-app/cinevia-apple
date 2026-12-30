@@ -98,13 +98,13 @@ final class SetupTests: XCTestCase {
             .waitForExistence(timeout: 20), "Library")
 
         // App settings: state red, instructions, Don't ask again
-        // Settings are in the selection below the library: Menu button back
         // tvOS loses the identifier on toolbar buttons; there the label counts
         let isSettings = { (k: String) in k == "settings" || k == "(9 Einstellungen)" || k == "(9 Settings)" }  // language-check: german-data (German interface)
-        // Engine 51: settings are the last tab; Menu leads into the tab bar, there to the right
+        // Settings are the last tab; Menu leads into the tab bar, there to the right, and down to the button that opens them
         var f = pressButton(app, .menu)
         for _ in 0..<12 where !isSettings(f) { f = pressButton(app, f.hasPrefix("(9 ") ? .right : .up) }
         XCTAssertTrue(isSettings(f), "Settings: \(f)")
+        XCTAssertEqual(pressButton(app, .down), "settings_open")
         pressButton(app, .select)
         let state = element(app, "setup:content_adjust")
         XCTAssertTrue(state.waitForExistence(timeout: 10), "State in the settings")
@@ -127,7 +127,7 @@ final class SetupTests: XCTestCase {
         Thread.sleep(forTimeInterval: 1)
         pressButton(app, .down)
         pressButton(app, .select)
-        XCTAssertTrue(element(app, "continue-watching:tit-2002").waitForExistence(timeout: 20), "Library")
+        XCTAssertTrue(element(app, "continue_watching:tit-2002").waitForExistence(timeout: 20), "Library")
         Thread.sleep(forTimeInterval: 1)
         var f = focus(app)
         print("FOCUS after the card: \(f)")
@@ -135,15 +135,15 @@ final class SetupTests: XCTestCase {
         XCTAssertTrue(f == "start_play" || f.hasPrefix("continue_watching:"), "Focus back on the start page after Later: \(f)")
         // The order of Continue Watching depends on earlier runs: in the row first to the right, then back
         var movingRight = true
-        for _ in 0..<8 where f != "continue-watching:tit-2002" {
+        for _ in 0..<8 where f != "continue_watching:tit-2002" {
             guard f.hasPrefix("continue_watching:") else { f = pressButton(app, .down); continue }
             let before = f
             f = pressButton(app, movingRight ? .right : .left)
             if f == before { movingRight.toggle() }
         }
-        XCTAssertEqual(f, "continue-watching:tit-2002")
+        XCTAssertEqual(f, "continue_watching:tit-2002")
         pressButton(app, .select)
-        let buttonNode = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'next:' OR identifier BEGINSWITH 'play:'")).firstMatch
+        let buttonNode = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'continue:' OR identifier BEGINSWITH 'play:'")).firstMatch
         XCTAssertTrue(buttonNode.waitForExistence(timeout: 15), "Detail page")
         Thread.sleep(forTimeInterval: 1)
         pressButton(app, .select)

@@ -1,5 +1,6 @@
 import CoreMedia
 import Foundation
+import VC1Core
 import VideoToolbox
 
 /// Where a color specification comes from, for diagnostics and the spike report.
@@ -24,6 +25,10 @@ public struct VideoFormat: @unchecked Sendable {
     public internal(set) var dolbyVision: DolbyVisionInfo? = nil
     /// Profile 7 -> 8.1 or base layer only: rewrites every frame before the sample buffer
     public internal(set) var sampleRewriter: DolbyVisionSampleRewriter? = nil
+    /// VC-1: sequence and entry-point headers for `VC1VideoPath`
+    public internal(set) var vc1Headers: [UInt8]? = nil
+    /// The packets carry decoding instead of display times: VC-1 in Matroska as V_MS/VFW/FOURCC
+    public internal(set) var hasDecodeTimes = false
 
     public var extensions: [String: Any] {
         (CMFormatDescriptionGetExtensions(formatDescription) as? [String: Any]) ?? [:]
@@ -80,6 +85,8 @@ public enum VideoFormatFactory {
                                      codecType: kCMVideoCodecType_H264)
         case "V_MPEG2", "V_MPEG1":
             return try makeMPEG2(track: track, video: v)
+        case _ where VideoDecoderSupport.codec(of: track) == .vc1:
+            return try makeVC1(track: track, video: v)
         default:
             throw FormatError.unsupportedCodec(track.codecID)
         }
@@ -195,6 +202,44 @@ public enum VideoFormatFactory {
         let ptrs = buffers.map { UnsafePointer($0) }
         let sizes = sets.map(\.count)
         return ptrs.withUnsafeBufferPointer { p in sizes.withUnsafeBufferPointer { s in body(p.baseAddress!, s.baseAddress!) } }
+    }
+
+    /// VC-1 of the advanced profile for the engine's own decoder. Unknown colors count as BT.709 (HD) or BT.601, so that
+    /// the picture does not depend on a guess of the system.
+    static func makeVC1(track: MediaTrack, video v: VideoSettings) throws -> VideoFormat {
+        guard let cp = track.codecPrivate, let info = VC1StreamInfo([UInt8](cp)) else {
+            throw FormatError.invalidCodecPrivate("VC-1 without sequence header of the advanced profile")
+        }
+        var ext: [CFString: Any] = [:]
+        let container = colourExtensions(v.colour)
+        let color = info.sequence.color
+        let hd = info.height > 576
+        ext[kCMFormatDescriptionExtension_ColorPrimaries] = color.flatMap { primaries(UInt64($0.primaries)) }
+            ?? (hd ? kCMFormatDescriptionColorPrimaries_ITU_R_709_2 : kCMFormatDescriptionColorPrimaries_SMPTE_C)
+        ext[kCMFormatDescriptionExtension_TransferFunction] = color.flatMap { transfer(UInt64($0.transfer)) }
+            ?? kCMFormatDescriptionTransferFunction_ITU_R_709_2
+        ext[kCMFormatDescriptionExtension_YCbCrMatrix] = color.flatMap { matrix(UInt64($0.matrix)) }
+            ?? (hd ? kCMFormatDescriptionYCbCrMatrix_ITU_R_709_2 : kCMFormatDescriptionYCbCrMatrix_ITU_R_601_4)
+        ext.merge(container) { $1 }
+        if let par = pixelAspectRatio(v) {
+            ext[kCMFormatDescriptionExtension_PixelAspectRatio] = par
+        } else if v.displayWidth == nil, info.sequence.sampleAspect.0 != info.sequence.sampleAspect.1 {
+            ext[kCMFormatDescriptionExtension_PixelAspectRatio] = [
+                kCMFormatDescriptionKey_PixelAspectRatioHorizontalSpacing: info.sequence.sampleAspect.0,
+                kCMFormatDescriptionKey_PixelAspectRatioVerticalSpacing: info.sequence.sampleAspect.1]
+        }
+        var fd: CMVideoFormatDescription?
+        let status = CMVideoFormatDescriptionCreate(allocator: kCFAllocatorDefault, codecType: VideoDecoderSupport.vc1,
+                                                    width: Int32(info.width), height: Int32(info.height),
+                                                    extensions: ext as CFDictionary, formatDescriptionOut: &fd)
+        guard status == noErr, let fd else { throw FormatError.coreMedia("CMVideoFormatDescriptionCreate VC-1", status) }
+        var f = VideoFormat(formatDescription: fd, codecType: VideoDecoderSupport.vc1, configuration: nil,
+                            colourSource: !container.isEmpty ? .container : color != nil ? .parameterSets : .none,
+                            masteringSource: .none, lightLevelSource: .none,
+                            dimensions: CMVideoFormatDescriptionGetDimensions(fd), frameRate: track.frameRate)
+        f.vc1Headers = info.headers
+        f.hasDecodeTimes = track.codecID == "V_MS/VFW/FOURCC"
+        return f
     }
 
     static func makeMPEG2(track: MediaTrack, video v: VideoSettings) throws -> VideoFormat {
@@ -332,6 +377,8 @@ extension VideoFormat {
                               frameRate: frameRate)
         new.dolbyVision = dolbyVision
         new.sampleRewriter = sampleRewriter
+        new.vc1Headers = vc1Headers
+        new.hasDecodeTimes = hasDecodeTimes
         return new
     }
 }

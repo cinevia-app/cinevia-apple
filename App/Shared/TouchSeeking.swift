@@ -78,7 +78,7 @@ final class TouchSeeking {
     func dragEnded() {
         guard let v = preview, let engine else { return }
         let d = v - engine.currentTime
-        engine.seek(to: v)
+        engine.jump(to: v)
         last = "swipe\(d >= 0 ? "+" : "-") \(TimeFormat.text(abs(d)))"
         preview = nil
         direction = 0
@@ -107,7 +107,7 @@ final class TouchSeeking {
         tick = nil
         guard let v = preview, let engine else { preview = nil; return }
         let d = v - engine.currentTime
-        if !cancel { engine.seek(to: v) }
+        if !cancel { engine.jump(to: v) }
         last = "hold\(direction > 0 ? "+" : "-") \(TimeFormat.text(abs(d)))"
         preview = nil
         direction = 0

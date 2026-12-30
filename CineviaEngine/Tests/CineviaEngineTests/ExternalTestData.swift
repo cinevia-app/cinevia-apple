@@ -6,6 +6,7 @@ import Foundation
 enum ExternalTestData {
     static let folder = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Testdaten")
     static let dtsFolder = folder.appendingPathComponent("dts")
+    static let vc1Folder = folder.appendingPathComponent("vc1")
     /// Reference decode by ffmpeg next to each DTS file: `<name>.referenz.wav`
     static let referenceSuffix = ".referenz.wav"
     /// DTS core only (`ffmpeg -core_only 1`): `<name>.kern.wav`

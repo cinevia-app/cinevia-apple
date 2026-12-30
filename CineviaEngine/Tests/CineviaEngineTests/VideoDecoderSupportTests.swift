@@ -28,12 +28,12 @@ struct VideoDecoderSupportTests {
         #expect(VideoDecoderSupport.codec(of: ts) == .mpeg2)
     }
 
-    /// As of 08.11.2026 on the Mac: MPEG-2 in software, VC-1 not at all (docs/spike-9-library.md).
+    /// As of 08.11.2026 on the Mac: MPEG-2 in software (docs/spike-9-library.md). VC-1 everywhere through the engine's own decoder.
     @Test func availableOnMac() {
         #expect(VideoDecoderSupport.isAvailable(.h264) && VideoDecoderSupport.isAvailable(.hevc))
         #if os(macOS)
         #expect(VideoDecoderSupport.isAvailable(.mpeg2))
         #endif
-        #expect(!VideoDecoderSupport.isAvailable(.vc1))
+        #expect(VideoDecoderSupport.isAvailable(.vc1))
     }
 }

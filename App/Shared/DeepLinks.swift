@@ -1,4 +1,5 @@
 import CineviaControl
+import CineviaProtocol
 import Foundation
 
 // Deep links of the app (scheme Produkt.urlSchema, structure in CineviaControl/ViewLink.swift). The same place for
@@ -34,8 +35,23 @@ extension AppFacade {
     func openLink(_ link: String) async throws -> ViewState { try await openLink(link, confirmed: false) }
 
     func openLink(_ link: String, confirmed: Bool) async throws -> ViewState {
+        // Invitation (cinevia://connect#… or the web page's address): only ask, never connect by itself. Not logged: it is a key
+        if let i = InvitationLink(url: link) {
+            // One question at a time: a second link must not swap the server behind the button
+            guard ui.invitation == nil, !ui.isRedeeming else { throw ControlError("busy", "Another invitation is open.", status: 409) }
+            ui.settings = false
+            let page = link.prefix { $0 != "#" }
+            ui.invitationPage = page.hasPrefix("https://") ? String(page) : nil
+            ui.invitation = .link(i)
+            return viewNode()
+        }
+        // The Apple TV's code, seen by the camera app: only an invitation opened here can be handed over
+        if HandOverLink(url: link) != nil {
+            ui.showNotice(String(localized: "First open the invitation on this iPhone, then choose “Set Up an Apple TV”."), identifier: "handover_first")
+            return viewNode()
+        }
         guard let l = ViewLink(link, schema: Product.urlScheme) else {
-            throw ControlError("invalid_request", "Link \(link) does not match (\(Product.urlScheme)://library, ://title/<id>, ://play/<id> …).", status: 400)
+            throw ControlError("invalid_request", "Link \(link.prefix { $0 != "#" }) does not match (\(Product.urlScheme)://library, ://title/<id>, ://play/<id> …).", status: 400)
         }
         LaunchArguments.log("LINK \(link)")
         ui.linkConfirmation = nil

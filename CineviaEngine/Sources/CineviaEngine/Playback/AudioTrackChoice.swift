@@ -32,10 +32,40 @@ public enum AudioTrackChoice {
         t.kind == .audio && !t.companionAudio && t.playbackCodecID == "A_DTS" && isPlayable(t)
     }
 
+    /// By its name not the sound of the movie: commentary or audio description. Discs do not name their tracks.
+    static func isSupplementary(_ name: String?) -> Bool {
+        guard let n = name?.lowercased() else { return false }
+        return ["comment", "kommentar", "description", "descriptive", "impaired", "audiodeskription", "h\u{F6}rfilm"].contains { n.contains($0) }
+    }
+
     /// The best of tracks with the same language: companion audio first (the server only offers it where the original in
-    /// this language is not fully playable), then non-limited ones (AC-3 ...) before DTS core, otherwise in order
-    static func best(_ list: [MediaTrack]) -> MediaTrack? {
-        list.first(where: \.companionAudio) ?? list.first { !isLimited($0) } ?? list.first
+    /// this language is not fully playable), then non-limited ones (AC-3 ...) before DTS core, otherwise in order.
+    /// A non-limited track only replaces a DTS track with at least as many channels (up to 5.1, the server's rule for
+    /// companion audio too): next to DTS 5.1, a stereo track in the same language is often the audio description, and the
+    /// disc does not say so (Tenet UHD). DTS core then plays with the notice "Limited audio" instead of silently the wrong audio.
+    static func best(_ all: [MediaTrack]) -> MediaTrack? {
+        best(all) { Traits(name: $0.name, isCompanion: $0.companionAudio, isLimited: isLimited($0), channels: $0.audio?.channels) }
+    }
+
+    /// The same rule for the app, which picks by the language from its settings: playable tracks of one language
+    public static func best(_ all: [TrackSummary]) -> TrackSummary? {
+        best(all) { Traits(name: $0.name, isCompanion: $0.isCompanion, isLimited: $0.isLimited, channels: $0.channels) }
+    }
+
+    private struct Traits {
+        var name: String?
+        var isCompanion: Bool, isLimited: Bool
+        var channels: Int?
+        var upTo51: Int { min(channels ?? 2, 6) }
+    }
+
+    private static func best<T>(_ all: [T], _ traits: (T) -> Traits) -> T? {
+        let pairs = all.map { ($0, traits($0)) }
+        let main = pairs.filter { !isSupplementary($0.1.name) }
+        let list = main.isEmpty ? pairs : main
+        if let c = list.first(where: { $0.1.isCompanion }) { return c.0 }
+        let needed = list.filter { $0.1.isLimited }.map { $0.1.upTo51 }.max() ?? 0
+        return (list.first { !$0.1.isLimited && $0.1.upTo51 >= needed } ?? list.first { $0.1.isLimited } ?? list.first)?.0
     }
 
     public static func choose(_ tracks: [MediaTrack], preferredLanguages: [String] = Locale.preferredLanguages) -> Result {

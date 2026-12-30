@@ -46,6 +46,11 @@ enum VersionSelection {
             if candidates.isEmpty, !supportsMPEG2, let u = all.first(where: { converted($0, from: file) }) {
                 return Outcome(offer: u, frameRate: rate[u.fileId] ?? nil, reason: "converted version instead of the DVD (no MPEG-2)")
             }
+            // The encrypted disc image was asked for (start page, deep link, older position): the readable file of the title
+            if candidates.isEmpty, response.rejected.contains(where: { a in a.fileId == file && a.reasons.contains { $0.textCode == "disc_encrypted" } }),
+               let u = all.min(by: { $0.rank < $1.rank }) {
+                return Outcome(offer: u, frameRate: rate[u.fileId] ?? nil, reason: "readable file instead of the encrypted disc image")
+            }
         }
         candidates.sort { a, b in
             let ea = a.suitability == .full ? 0 : 1, eb = b.suitability == .full ? 0 : 1
@@ -92,6 +97,13 @@ enum VersionSelection {
         let limited = NegotiateResponse(titleId: "tit-1", offers: [offer("d24", rank: 1, suitability: .limited),
                                                                             offer("dx", rank: 2)])
         check("voll before eingeschraenkt", choose(limited, variants: variants, file: nil, smoothing: false), "dx")
+        var encrypted = NegotiateResponse(titleId: "tit-1", offers: [offer("d24", rank: 1)])
+        encrypted.rejected = [.init(fileId: "raw", reasons: [Reason(code: .container, text: "", textCode: "disc_encrypted")])]
+        check("encrypted image requested", choose(encrypted, variants: variants, file: "raw", smoothing: false), "d24")
+        check("other rejected version requested", choose(encrypted, variants: variants, file: "d60", smoothing: false), nil)
+        let raw = File(id: "raw", titleId: "tit-1", kind: .img, locations: [], tech: Tech(container: .img, discFormat: .hddvd, encrypted: true))
+        if EncryptedDisc.usable([raw, variants[0]]).map(\.id) != ["d24"] || EncryptedDisc.usable([raw]).count != 1 { failure.append("encrypted image shown") }
+        if Playability(raw.tech).variant || !EncryptedDisc.isAlone([raw]) { failure.append("encrypted image playable") }
         check("empty", choose(NegotiateResponse(titleId: "tit-1", offers: []), variants: [], file: nil, smoothing: true), nil)
         if choose(response, variants: variants, file: nil, smoothing: true)?.isSixtyP != true { failure.append("isSixtyP") }
         // DVD: original (disc image, MPEG-2) and conversion (H.264 from the converter); without MPEG-2 the conversion, on

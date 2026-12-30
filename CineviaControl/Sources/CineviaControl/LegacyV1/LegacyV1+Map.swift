@@ -701,6 +701,7 @@ extension LegacyV1 {
         "feld_ungueltig": "field_invalid", // wire-compat for servers before 2.0.0, remove after 2.0.0
         "fertig": "done", // wire-compat for servers before 2.0.0, remove after 2.0.0
         "film": "movie", // wire-compat for servers before 2.0.0, remove after 2.0.0
+        "filmhort-export": "cinevia-export", // wire-compat for servers before 2.0.0, remove after 2.0.0
         "fingerabdruck": "fingerprint", // wire-compat for servers before 2.0.0, remove after 2.0.0
         "fingerabdruck_format": "fingerprint_format", // wire-compat for servers before 2.0.0, remove after 2.0.0
         "foederation": "federation", // wire-compat for servers before 2.0.0, remove after 2.0.0
@@ -845,6 +846,7 @@ extension LegacyV1 {
         "liste_unbekannt": "list_unknown", // wire-compat for servers before 2.0.0, remove after 2.0.0
         "lokal": "local", // wire-compat for servers before 2.0.0, remove after 2.0.0
         "mcp_aus": "mcp_off", // wire-compat for servers before 2.0.0, remove after 2.0.0
+        "mediathek-sidecar": "library-sidecar", // wire-compat for servers before 2.0.0, remove after 2.0.0
         "medien_schluessel": "media_key", // wire-compat for servers before 2.0.0, remove after 2.0.0
         "mehr_als_laenge": "more_than_length", // wire-compat for servers before 2.0.0, remove after 2.0.0
         "merkliste": "watchlist", // wire-compat for servers before 2.0.0, remove after 2.0.0

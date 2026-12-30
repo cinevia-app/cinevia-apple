@@ -170,7 +170,7 @@ final class RecognitionTests: XCTestCase {
         XCTAssertEqual(other["track"] as? Int, 3)
         let snapshot = try await waitFor(on: "recognize_state:\(file):3", seconds: 15)
         let job = ((snapshot["details"] as? String) ?? "").split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }
-            .first { $0.hasPrefix("to-") }.map { String($0.split(separator: " ")[0]) }
+            .first { $0.hasPrefix("job-") }.map { String($0.split(separator: " ")[0]) }
         XCTAssertNotNil(job, "Job in the status: \(snapshot)")
         XCTAssertEqual(other["job_id"] as? String, job, "the same job")
         // No second button while it is open (if it is already done, the button is gone as well)

@@ -25,7 +25,7 @@ a.add_argument("--sim", help="iOS or tvOS simulator instead of the Mac app")
 a.add_argument("--port", default="47896")
 a.add_argument("--token", default="t")
 a.add_argument("--mock", default="http://127.0.0.1:8789", help="capabilities mock")
-a.add_argument("--source", default="src-demo", help="source id for the findings")
+a.add_argument("--source", default="qu-demo", help="source id for the findings")
 args = a.parse_args()
 B = f"http://127.0.0.1:{args.port}/api/v2"
 APP = "software.juergenkoller.cinevia"

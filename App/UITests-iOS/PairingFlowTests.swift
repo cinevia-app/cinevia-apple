@@ -36,7 +36,10 @@ final class PairingFlowTests: XCTestCase {
         app.launch()
         let address = app.textFields["server_address"]
         XCTAssertTrue(address.waitForExistence(timeout: 15), "Find server")
+        // Below the invitation, so outside the picture on small screens
+        for _ in 0..<4 where !element(app, "help_server").exists { app.swipeUp() }
         XCTAssertTrue(element(app, "help_server").exists, "Link: No server yet?")
+        for _ in 0..<4 where !address.isHittable { app.swipeDown() }
         address.tap()
         address.typeText(demo + "\n")
         let field = app.textFields["code"]

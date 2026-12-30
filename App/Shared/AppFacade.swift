@@ -80,7 +80,7 @@ final class AppFacade: AppControl {
     }
 
     /// What the engine can do (analysis 7.2). Video as VideoToolbox reports it (VideoDecoderSupport): MPEG-2 only on the
-    /// Mac (spike 3), VC-1 nowhere.
+    /// Mac (spike 3). VC-1 everywhere, decoded by the engine itself (VC1Core).
     nonisolated static var capabilities: Capabilities {
         var video: [VideoCodec] = [.hevc, .h264]
         if VideoDecoderSupport.isAvailable(.mpeg2) { video.append(.mpeg2) }
@@ -131,7 +131,7 @@ final class AppFacade: AppControl {
             message = m
         }
         return PlaybackState(status: status, titleId: session.titleID, fileId: session.fileID,
-                                 position: open ? engine.currentTime : nil, duration: open && engine.duration > 0 ? engine.duration : nil,
+                                 position: open ? engine.pendingJump?.target ?? engine.currentTime : nil, duration: open && engine.duration > 0 ? engine.duration : nil,
                                  audioTrack: engine.selectedAudioTrack.map { Int($0) }, subtitleTrack: engine.selectedSubtitleTrack.map { Int($0) },
                                  message: message ?? engine.videoProblem, volume: (Double(engine.volume) * 1000).rounded() / 1000, time: Self.now())
     }
@@ -224,7 +224,8 @@ final class AppFacade: AppControl {
             // Like the Menu button: card, list, playback, otherwise one step back
             if o.nextEpisode.map != nil { o.nextEpisode.cancel(); effect = "next episode cancelled" }
             else if o.areTracksVisible { o.areTracksVisible = false; effect = "list closed" }
-            else if o.chaptersVisible { o.chaptersVisible = false; effect = "chapter bar closed" }
+            else if engine.pendingJump != nil { engine.cancelJump(); effect = "jump canceled" }
+            else if o.isPanelOpen { _ = o.panelBack(); effect = "panel back" }
             else if session.playing { session.closeNow(engine: engine); effect = "playback ended" }
             else {
                 let before = display
@@ -777,6 +778,10 @@ final class AppFacade: AppControl {
             }
             // All starts of this playback (open, seek, restart), also without smoothing; the app startup sequence
             // (requests at app launch) stays under "startfolge"
+            if let j = engine.lastJump { o["last_jump"] = .text(j) }
+            // Jumps the viewer may make next, their data is fetched in advance: steps "+10", positions "600"
+            o["jump_targets"] = .list(engine.jumpHints.positions.map { .text(String(format: "%.0f", $0)) }
+                + engine.jumpHints.steps.map { .text(String(format: "%+.0f", $0)) })
             o["playback_start"] = .list((raw.playbackStarts ?? []).map(Self.startJSON))
             // Prewarmed processor configurations (detail page, Engine task 28): "niedrigeLatenz 720x576 n=1: 1440 ms"
             o["prewarmed"] = .list((raw.prewarmed ?? []).map { .text($0) })
@@ -944,7 +949,9 @@ final class AppFacade: AppControl {
         o["resume"] = .list(st.resumes.map { a in
             ["reason": .text(a.reason), "target_s": .number(a.targetS), "start_ms": z(a.beginMs), "converter_ms": z(a.converterMs),
              "setup_ms": z(a.setupMs), "converter_parallel": a.converterParallel.map { .bool($0) } ?? .null,
-             "seek_ms": z(a.seekMs), "reserve_ms": z(a.reserveMs)]
+             "seek_ms": z(a.seekMs), "reserve_ms": z(a.reserveMs), "stopped_ms": z(a.stoppedMs), "flushed_ms": z(a.flushedMs),
+             "first_audio_ms": z(a.firstAudioMs), "clock_ms": z(a.clockMs), "read_wait_ms": z(a.readWaitMs), "audio_joined_ms": z(a.audioJoinedMs),
+             "audio_difference_ms": z(a.audioDifferenceMs)]
         })
         if let l = st.warmup {
             o["startup"] = ["mode": .text(l.mode), "hidden": .whole(l.hidden), "first_decoded_ms": z(l.firstDecodedMs),
@@ -1283,7 +1290,7 @@ final class AppFacade: AppControl {
         case .stop: session.closeNow(engine: engine)
         case .jump:
             guard let p = b.position else { throw ControlError("invalid_request", "jump needs position.", status: 400) }
-            engine.seek(to: p)
+            engine.jump(to: p)
         case .relative:
             guard let s = b.seconds else { throw ControlError("invalid_request", "relativ needs seconds.", status: 400) }
             engine.skip(by: s)
@@ -1291,7 +1298,7 @@ final class AppFacade: AppControl {
             guard let n = b.chapters, n >= 1, n <= engine.chapters.count else {
                 throw ControlError("invalid_request", "Chapter \(b.chapters ?? 0) does not exist (1 to \(engine.chapters.count)).", status: 400)
             }
-            engine.seek(to: engine.chapters[n - 1].start.seconds)
+            engine.jump(to: engine.chapters[n - 1].start.seconds)
         case .audioTrack:
             guard let n = b.track, let t = engine.tracks.first(where: { $0.number == UInt64(n) && $0.kind == "audio" }) else {
                 throw ControlError("invalid_request", "Audio track \(b.track ?? -1) does not exist; see list_tracks.", status: 400)
@@ -1493,7 +1500,7 @@ final class AppFacade: AppControl {
         if ui.profile.cardOpen, !ui.settings, !session.playing { return "profile_picker" }
         if ui.restoration.map != nil, !ui.settings, !session.playing { return "restore" }
         if ui.settings {
-            return ui.tasksOpen ? "jobs" : ui.unplayable.open ? "not_playable"
+            return ui.tasksOpen ? "jobs" : ui.unplayable.open ? "not_playable" : ui.damaged.open ? "damaged"
                 : ui.serverPage.open ? "server_state" : ui.serverPicker.open ? "server_choice" : "settings"
         }
         if session.playing { return "playback" }
@@ -1532,7 +1539,7 @@ final class AppFacade: AppControl {
                 title = w.name
                 e.append(.init(id: "restore", kind: "card", text: "Resume at \(TimeFormat.text(w.position))?", active: false,
                                details: "\(w.titleID) · \(w.name)"))
-                e.append(.init(id: "restore_resume", kind: "button", text: "Fortsetzen"))
+                e.append(.init(id: "restore_resume", kind: "button", text: "Resume"))
                 e.append(.init(id: "restore_library", kind: "button", text: "Library"))
             }
         case "setup":
@@ -1554,7 +1561,7 @@ final class AppFacade: AppControl {
         case "jobs":
             let l = ui.jobs
             title = String(localized: "Jobs")
-            e.append(.init(id: "back", kind: "button", text: "Zurueck"))
+            e.append(.init(id: "back", kind: "button", text: "Back"))
             if let m = l.message { e.append(.init(id: "jobs_message", kind: "text", text: m, active: false)) }
             let u = ui.converter
             if u.overviewState == .present, let x = u.overview {
@@ -1600,10 +1607,10 @@ final class AppFacade: AppControl {
                 let f = TranscoderText.window(x.conversionNightWindow)
                 e.append(.init(id: "transcoder_night_window", kind: "toggle", text: "Convert only at night: \(f == nil ? "off" : "on")"))
                 if let f {
-                    e.append(.init(id: "transcoder_window_from", kind: "selection", text: "Beginn \(f.from)"))
-                    e.append(.init(id: "transcoder_window_until", kind: "selection", text: "Ende \(f.to)"))
+                    e.append(.init(id: "transcoder_window_from", kind: "selection", text: "Start \(f.from)"))
+                    e.append(.init(id: "transcoder_window_until", kind: "selection", text: "End \(f.to)"))
                 }
-                e.append(.init(id: "transcoder_order", kind: "selection", text: "Reihenfolge \(x.conversionOrder)"))
+                e.append(.init(id: "transcoder_order", kind: "selection", text: "Order \(x.conversionOrder)"))
                 e.append(.init(id: "transcoder_concurrent", kind: "selection", text: "Concurrent \(x.conversionConcurrent.map(String.init) ?? "no limit")"))
                 e.append(.init(id: "transcoder_per_day", kind: "selection", text: "Per day \(x.conversionsPerDay.map(String.init) ?? "no limit")"))
             }
@@ -1628,7 +1635,7 @@ final class AppFacade: AppControl {
         case "not_playable":
             let l = ui.unplayable
             title = String(localized: "Not playable")
-            e.append(.init(id: "back", kind: "button", text: "Zurueck"))
+            e.append(.init(id: "back", kind: "button", text: "Back"))
             if let m = l.message { e.append(.init(id: "not_playable_message", kind: "text", text: m, active: false)) }
             if l.snapshot == .present, l.items.isEmpty {
                 e.append(.init(id: "not_playable_empty", kind: "text", text: "All titles are playable", active: false))
@@ -1640,12 +1647,30 @@ final class AppFacade: AppControl {
                     e.append(.init(id: "not_playable:\(t.id)", kind: "entry", text: TasksView.name(t),
                                    details: [t.year.map(String.init), Availability.text(t.availableReason)].compactMap { $0 }.joined(separator: " · ")))
                 }
-                if l.next != nil { e.append(.init(id: "not_playable_more", kind: "button", text: "Weitere laden")) }
+                if l.next != nil { e.append(.init(id: "not_playable_more", kind: "button", text: "Load more")) }
+            }
+        case "damaged":
+            let l = ui.damaged
+            title = String(localized: "Read again")
+            e.append(.init(id: "back", kind: "button", text: "Back"))
+            if let m = l.message { e.append(.init(id: "damaged_message", kind: "text", text: m, active: false)) }
+            if l.snapshot == .present, l.items.isEmpty {
+                e.append(.init(id: "damaged_empty", kind: "text", text: l.isSupported ? "No damaged files found" : "Server does not check files", active: false))
+            }
+            if !l.items.isEmpty {
+                e.append(.init(id: "damaged", kind: "text", text: "Read again", active: false, details: String(l.count ?? l.items.count)))
+                for t in l.items where ui.approval.visible(t.id) {
+                    e.append(.init(id: "damaged:\(t.id)", kind: "entry", text: TasksView.name(t), details: t.year.map(String.init)))
+                }
+                if l.next != nil { e.append(.init(id: "damaged_more", kind: "button", text: "Load more")) }
+            }
+            if let p = DamagedStore.progress(ui.converter.overview?.integrity) {
+                e.append(.init(id: "damaged_progress", kind: "text", text: p, active: false))
             }
         case "server_state":
             let l = ui.serverPage
             title = String(localized: "Server Status")
-            e.append(.init(id: "back", kind: "button", text: "Zurueck"))
+            e.append(.init(id: "back", kind: "button", text: "Back"))
             if let a = l.info {
                 e.append(.init(id: "server_version", kind: "text", text: [a.software?.name, a.software?.version].compactMap { $0 }.joined(separator: " ").nilIfEmpty ?? "-", active: false))
                 e.append(.init(id: "server_log", kind: "text", text: a.protocolVersion, active: false))
@@ -1726,7 +1751,7 @@ final class AppFacade: AppControl {
                 if !ls.isEmpty {
                     let open = l.openLinks.contains(q.id)
                     e.append(.init(id: "links:\(q.id)", kind: "text", text: ServerPageStore.linksText(ls).text, active: false))
-                    e.append(.init(id: "source_links:\(q.id)", kind: "button", text: open ? "Links ausblenden" : "Links show"))
+                    e.append(.init(id: "source_links:\(q.id)", kind: "button", text: open ? "Hide links" : "Show links"))
                     if open {
                         for (n, k) in ls.enumerated() {
                             let z = ServerPageStore.linkText(k)
@@ -1765,12 +1790,12 @@ final class AppFacade: AppControl {
                         for (n, x) in i.items.enumerated() {
                             e.append(.init(id: "file:\(q.id):\(n + 1)", kind: "text", text: x.path, active: false, details: ServerPageStore.contentText(x).text))
                         }
-                        if i.next != nil { e.append(.init(id: "source_more:\(q.id)", kind: "button", text: "Mehr", active: !i.loading)) }
+                        if i.next != nil { e.append(.init(id: "source_more:\(q.id)", kind: "button", text: "More", active: !i.loading)) }
                     }
                     // Findings (read only): like the view, only when the server supports them (capabilities)
                     let b = l.findings[q.id]
                     if l.capabilities.supports(.findings) {
-                        e.append(.init(id: "source_findings:\(q.id)", kind: "button", text: b == nil ? "Befunde show" : "Befunde ausblenden",
+                        e.append(.init(id: "source_findings:\(q.id)", kind: "button", text: b == nil ? "Show findings" : "Hide findings",
                                        active: b?.loading != true))
                     }
                     if let b {
@@ -1796,7 +1821,7 @@ final class AppFacade: AppControl {
         case "server_choice":
             let l = ui.serverPicker
             title = String(localized: "Server")
-            e.append(.init(id: "back", kind: "button", text: "Zurueck"))
+            e.append(.init(id: "back", kind: "button", text: "Back"))
             for g in server.pairedEntries {
                 let active = g.key == server.key
                 let a = l.trafficLight(g, server: server, watchdog: ui.connection)
@@ -1821,6 +1846,7 @@ final class AppFacade: AppControl {
                 e.append(.init(id: "jobs", kind: "button", text: String(localized: "Jobs …")))
                 let n = ui.unplayable.count
                 e.append(.init(id: "not_playable_open", kind: "button", text: String(localized: "Not playable …"), details: n.map(String.init)))
+                e.append(.init(id: "damaged_open", kind: "button", text: String(localized: "Read again …"), details: ui.damaged.count.map(String.init)))
             }
             e.append(.init(id: "over_app_version", kind: "text", text: "\(Product.name) \(Product.version)", active: false))
             if let s = server.entered {
@@ -1865,22 +1891,49 @@ final class AppFacade: AppControl {
                 e.append(.init(id: "link_switch", kind: "button", text: "Switch"))
                 e.append(.init(id: "link_cancel", kind: "button", text: "Cancel"))
             }
-            if ui.controlsVisible || engine.state != .playing { visible.append("controls") }
+            if ui.isBarVisible(engine, session) { visible.append("controls") }
             if ui.areTracksVisible { visible.append("tracks") }
             if ui.chaptersVisible { visible.append("chapters") }
+            if ui.scenesVisible { visible.append("scenes") }
+            if ui.soundVisible { visible.append("sound") }
             // Control bar: visible yes/no; details, when it hides without input (or why it stays)
-            let bar = ui.controlsVisible || engine.state != .playing
+            let bar = ui.isBarVisible(engine, session)
             let rest = ui.controlsHideAt.map { max(0, $0.timeIntervalSinceNow) }
             e.append(.init(id: "control_bar_visible", kind: "text", text: bar ? "yes" : "no", active: false,
                            details: !bar ? "input (remote, tap, show: controls) shows it"
                                 : rest.map { String(format: "blendet aus in %.1f s", $0) }
                                 ?? (engine.state != .playing ? "remains: not playing" : "remains: list open")))
             e += [.init(id: "back", kind: "button", text: "Back"), .init(id: "tracks", kind: "button", text: "Tracks"),
-                  .init(id: "seek-60", kind: "button", text: "-60 s"), .init(id: "spulen-\(appSettings.skipStep)", kind: "button", text: "-\(appSettings.skipStep) s"),
-                  .init(id: "play_pause", kind: "button", text: engine.state == .playing ? "Pause" : "Abspielen"),
-                  .init(id: "spulen+\(appSettings.skipStep)", kind: "button", text: "+\(appSettings.skipStep) s"),
+                  .init(id: "seek-60", kind: "button", text: "-60 s"), .init(id: "seek-\(appSettings.skipStep)", kind: "button", text: "-\(appSettings.skipStep) s"),
+                  .init(id: "play_pause", kind: "button", text: engine.state == .playing ? "Pause" : "Play"),
+                  .init(id: "seek+\(appSettings.skipStep)", kind: "button", text: "+\(appSettings.skipStep) s"),
                   .init(id: "seek+60", kind: "button", text: "+60 s")]
-            if !engine.chapters.isEmpty { e.append(.init(id: "chapter_menu", kind: "button", text: "Kapitel")) }
+            for s in [300, 1800] {
+                e.append(.init(id: "seek-\(s)", kind: "button", text: "-\(s / 60) min"))
+                e.append(.init(id: "seek+\(s)", kind: "button", text: "+\(s / 60) min"))
+            }
+            if !engine.chapters.isEmpty { e.append(.init(id: "chapter_menu", kind: "button", text: "Chapters")) }
+            e.append(.init(id: "scenes", kind: "button", text: "Scenes"))
+            e.append(.init(id: "sound", kind: "button", text: engine.isAudioLimited ? "Repair Sound" : "Sound",
+                           details: "\(ui.soundRepair.phase(session.fileID))"))
+            if let p = engine.returnPoint { e.append(.init(id: "jump_back", kind: "button", text: "Back to \(TimeFormat.text(p))")) }
+            if let j = engine.pendingJump, j.waits {
+                e.append(.init(id: "jump_card", kind: "text", text: "\(FilmMap.jumpText(j.target - j.origin)) → \(TimeFormat.text(j.target))", active: false,
+                               details: "waits for OK"))
+            }
+            if let n = ui.jumpNote, n.isShown(barVisible: bar) {
+                e.append(.init(id: "jump_indicator", kind: "text", text: "\(n.text) → \(TimeFormat.text(n.target))", active: false,
+                               details: engine.isJumping ? "jumping" : "playing"))
+            }
+            if ui.isPanelOpen { e.append(.init(id: "panel_close", kind: "button", text: "Close")) }
+            if ui.scenesVisible {
+                for (i, t) in FilmMap.sceneStarts(zoom: ui.sceneZoom, duration: engine.duration).enumerated() {
+                    e.append(.init(id: "scene:\(i + 1)", kind: "entry", text: TimeFormat.text(t)))
+                }
+            }
+            if ui.soundVisible, engine.isAudioLimited, session.fileID != nil, server.canMaintain != false, !ui.soundRepair.isOpen(session.fileID) {
+                e.append(.init(id: "sound_create", kind: "button", text: "Create Dolby Audio Now"))
+            }
             // Server gone: the engine reconnects (up to 60 s), then an error with "Try again"
             let network = NetworkReconnect.shared.current
             // File in motion: the engine waits for the server's time (hint "file is being moved")
@@ -1931,8 +1984,8 @@ final class AppFacade: AppControl {
             if let k = ui.nextEpisode.map {
                 e.append(.init(id: "next_episode", kind: "card", text: NextEpisode.name(k), active: false,
                                details: "startet in \(ui.nextEpisode.rest() ?? 0) s"))
-                e.append(.init(id: "next_episode_now", kind: "button", text: "Jetzt play"))
-                e.append(.init(id: "next_episode_cancel", kind: "button", text: "Abbrechen"))
+                e.append(.init(id: "next_episode_now", kind: "button", text: "Play now"))
+                e.append(.init(id: "next_episode_cancel", kind: "button", text: "Cancel"))
             }
             if ui.watchlist.available, let t = session.titleID {
                 let on = ui.watchlist.contains(t)
@@ -1991,7 +2044,7 @@ final class AppFacade: AppControl {
             }
         case "server":
             title = "Server"
-            e.append(.init(id: "back", kind: "button", text: "Zurueck"))
+            e.append(.init(id: "back", kind: "button", text: "Back"))
             if let s = server.entered, !server.paired {
                 e.append(.init(id: "registered", kind: "text", text: s.name, active: false, details: s.address))
                 if server.pendingPairing == nil {
@@ -2005,7 +2058,7 @@ final class AppFacade: AppControl {
                     }
                     e.append(.init(id: "command_pairing", kind: "text", text: PairingHelp.command, active: false))
                     hint = "Send the code with pair_server. The server shows it for the device \"\(ServerDiscoveryView.device.name)\" "
-                        + "(Web #/pairing, \(PairingHelp.command), server MCP pairings_waiting)."
+                        + "(Web #/pairing, \(PairingHelp.command), server MCP pending_pairings)."
                 }
             }
             for (i, g) in server.found.enumerated() {
@@ -2049,17 +2102,17 @@ final class AppFacade: AppControl {
                 if let k = ui.startHeader, let t = ui.titleStates[k]?.title ?? nil {
                     e.append(.init(id: "header_title", kind: "text", text: TitleView.header(t).title, active: false,
                                    details: t.images?.logo != nil ? "logo" : "text"))
-                    e.append(.init(id: "start_play", kind: "button", text: "Abspielen", details: k))
+                    e.append(.init(id: "start_play", kind: "button", text: "Play", details: k))
                     e.append(.init(id: "start_details", kind: "button", text: "Details", details: k))
                 }
                 for n in ui.new.visible.prefix(40) {
                     e.append(.init(id: n.id, kind: "entry", text: n.short.title, details: n.short.year.map(String.init)))
                 }
             } else {
-                let formats = ui.knownFormats()
-                if !formats.isEmpty && b != .series {
+                let formats = ui.formatChips()
+                if !formats.isEmpty {
                     e.append(.init(id: "format:all", kind: "entry", text: "All" + (l.formatFilter == nil ? " ✓" : "")))
-                    for f in formats.sorted().reversed() {
+                    for f in formats {
                         e.append(.init(id: "format:\(f.identifier)", kind: "entry", text: f.name + (l.formatFilter == f ? " ✓" : "")))
                     }
                 }
@@ -2068,7 +2121,7 @@ final class AppFacade: AppControl {
             // the area shown; only the ones currently visible
             let fitted = ui.poster.fittings("tile")
             if !fitted.isEmpty {
-                e.append(.init(id: "poster_fitted", kind: "text", text: "\(fitted.count) Poster eingepasst", active: false,
+                e.append(.init(id: "poster_fitted", kind: "text", text: "\(fitted.count) posters fitted", active: false,
                                details: fitted.prefix(40).joined(separator: "; ")))
             }
             if l.showsContinueWatching {
@@ -2146,7 +2199,7 @@ final class AppFacade: AppControl {
             let st = ui.continueWatching.statuses
             title = r?.title ?? id
             hint = r == nil ? "Series not in the list" : r!.subLine + (r!.episodesMissing ? " · loading episodes" : "")
-            e.append(.init(id: "back", kind: "button", text: "Zurueck"))
+            e.append(.init(id: "back", kind: "button", text: "Back"))
             if let r, let n = r.next(st), ui.approval.visible(n.episode.id) {
                 e.append(.init(id: "next:\(n.episode.id)", kind: "button", text: "Continue with \(Series.short(n.episode.series))",
                                details: EpisodeRow.name(n.episode)))
@@ -2179,7 +2232,7 @@ final class AppFacade: AppControl {
             title = k.title
             #endif
             hint = s.message ?? s.noticeWhilePlaying ?? (s.title == nil ? "loading" : nil)
-            e.append(.init(id: "back", kind: "button", text: "Zurueck"))
+            e.append(.init(id: "back", kind: "button", text: "Back"))
             if let u = k.subLine { e.append(.init(id: "header_subtitle_line", kind: "text", text: u, active: false)) }
             // Age rating: locked shows only reason and unlock (like the page)
             if let t = s.title, case let u = ui.approval.verdict(t), !ui.approval.shows(u) {
@@ -2222,6 +2275,15 @@ final class AppFacade: AppControl {
                 e.append(.init(id: "not_available", kind: "text", text: Availability.text(g.isEmpty ? nil : g), active: false,
                                details: g.isEmpty ? "unknown" : g))
             }
+            if let m = Damaged.text(s.selectedVersion) {
+                e.append(.init(id: "file_damaged", kind: "text", text: m, active: false))
+            }
+            if let t = s.title, EncryptedDisc.isAlone(t.variants) {
+                e.append(.init(id: "disc_encrypted", kind: "text", text: EncryptedDisc.text, active: false))
+                for o in s.otherDiscs where ui.approval.visible(o.id) {
+                    e.append(.init(id: "other_disc:\(o.id)", kind: "button", text: EncryptedDisc.offer(o)))
+                }
+            }
             // Card "convert DVD" as on the screen (Transcoding.swift)
             if let dvd = s.convert {
                 let a = ui.jobs.conversion(title: id)
@@ -2230,9 +2292,9 @@ final class AppFacade: AppControl {
                                active: false, details: "\(dvd.id)" + (a.map { " · \($0.id) \($0.status.rawValue)" } ?? " · no job")))
                 if let a, a.status != .canceled {
                     var d: [String] = []
-                    if let p = a.space { d.append("platz \(p)") }
+                    if let p = a.space { d.append("position \(p)") }
                     if let r = a.remainingTime { d.append("restzeit \(r) s") }
-                    if let f = a.progress { d.append(String(format: "fortschritt %.3f", f)) }
+                    if let f = a.progress { d.append(String(format: "progress %.3f", f)) }
                     if let c = a.messageCode { d.append(c) }
                     e.append(.init(id: "transcode_state", kind: "text", text: TaskText.snapshot(a), active: false, details: d.joined(separator: ", ")))
                     if open, ui.jobs.playAfterTranscoding.contains(id) {
@@ -2245,11 +2307,19 @@ final class AppFacade: AppControl {
                 }
                 if !open, a?.status != .done {
                     switch server.canMaintain {
-                    case true?: e.append(.init(id: "transcode_create", kind: "button", text: a?.status == .failure ? "Erneut versuchen" : "Umwandeln lassen",
+                    case true?: e.append(.init(id: "transcode_create", kind: "button", text: a?.status == .failure ? "Try again" : "Convert",
                                                details: "POST /jobs art convert_video file_id \(dvd.id)"))
-                    case false?: e.append(.init(id: "transcode_hint", kind: "text", text: String(localized: "Converting requires the permission pflegen (maintain). Ask the server administrator to start the conversion."), active: false))
+                    case false?: e.append(.init(id: "transcode_hint", kind: "text", text: String(localized: "Converting requires the permission maintain. Ask the server administrator to start the conversion."), active: false))
                     case nil: e.append(.init(id: "transcode_rights", kind: "text", text: "Checking permissions", active: false))
                     }
+                }
+            }
+            // Limited sound of the chosen version (SoundRepair.swift)
+            if let f = s.selectedVersion, let t = CompanionAudio.limitedChoice(f.tech.audio, language: appSettings.audioTrackLanguage) {
+                e.append(.init(id: "sound_limited", kind: "text", text: "Limited audio", active: false,
+                               details: "\(t.language ?? "und") \(t.codec.rawValue), \(ui.soundRepair.phase(f.id))"))
+                if !ui.soundRepair.isOpen(f.id), server.canMaintain != false {
+                    e.append(.init(id: "sound_create", kind: "button", text: "Create Dolby Audio Now"))
                 }
             }
             // Version choice and header columns (Engine 51): audio, subtitles and matching follow the chosen version
@@ -2259,11 +2329,11 @@ final class AppFacade: AppControl {
                                    details: [TechBadges.variantTech(f), TechBadges.versionFile(f)].filter { !$0.isEmpty }.joined(separator: " · ")))
                 }
                 e.append(.init(id: "badge", kind: "text", text: TechBadges.forVersion(g).joined(separator: ", "), active: false))
-                e.append(.init(id: "column:audio", kind: "text", text: "Ton", active: false, details: TechBadges.audioText(g.tech)))
+                e.append(.init(id: "column:audio", kind: "text", text: "Audio", active: false, details: TechBadges.audioText(g.tech)))
                 e.append(.init(id: "column:subtitle", kind: "text", text: "Subtitles", active: false, details: TechBadges.subtitleText(g.tech)))
                 e.append(.init(id: "column:matching", kind: "text", text: "Matching", active: false, details: DetailHeader.matchingText(t, g)))
                 if !(s.chapters[g.id] ?? []).isEmpty {
-                    e.append(.init(id: "chapter_show", kind: "button", text: "Kapitel", details: s.chaptersOpen ? "open" : "too"))
+                    e.append(.init(id: "chapter_show", kind: "button", text: "Chapters", details: s.chaptersOpen ? "open" : "too"))
                 }
                 if DetailHeader.hasTMDB(t) { e.append(.init(id: "tmdb_hint", kind: "text", text: TMDB.hint, active: false)) }
             }
@@ -2274,11 +2344,11 @@ final class AppFacade: AppControl {
                 if let w = s.resumePosition(f.id), sp.variant {
                     e.append(.init(id: "continue:\(f.id)", kind: "button", text: "Resume from \(TimeFormat.text(w))", active: sp.variant, details: f.headerText))
                 }
-                e.append(.init(id: "play:\(f.id)", kind: "button", text: !sp.variant ? "Not playable on this device"
+                e.append(.init(id: "play:\(f.id)", kind: "button", text: !sp.variant ? (sp.needsConversion && s.convert != nil ? "Convert before playing" : "Not playable on this device")
                                : s.snapshot(forValue: f.id) == nil ? "Play" : "From the beginning", active: sp.variant,
                                details: [f.headerText, reasons].compactMap { $0 }.joined(separator: " · ")))
                 for k in s.chapters[f.id] ?? [] {
-                    e.append(.init(id: "chapter_start:\(f.id):\(k.number)", kind: "button", text: k.title ?? "Kapitel \(k.number)",
+                    e.append(.init(id: "chapter_start:\(f.id):\(k.number)", kind: "button", text: k.title ?? "Chapter \(k.number)",
                                    active: sp.variant, details: TimeFormat.text(k.start)))
                 }
                 for z in TechLines.lines(f.tech) {
@@ -2305,9 +2375,9 @@ final class AppFacade: AppControl {
                             var d = ["track \(b.track)", b.format.rawValue]
                             if let a {
                                 d.append("\(a.id) \(a.status.rawValue)")
-                                if let p = a.space { d.append("platz \(p)") }
+                                if let p = a.space { d.append("position \(p)") }
                                 if let r = a.remainingTime { d.append("restzeit \(r) s") }
-                                if let fo = a.progress { d.append(String(format: "fortschritt %.3f", fo)) }
+                                if let fo = a.progress { d.append(String(format: "progress %.3f", fo)) }
                                 if let c = a.messageCode { d.append(c) }
                             }
                             if let erg { d.append("detected \(erg.track) \(erg.file ?? "")") }
@@ -2380,17 +2450,17 @@ final class AppFacade: AppControl {
                     if may {
                         e.append(.init(id: "same_merge:\(g.key)", kind: "button", text: "Merge",
                                        active: !s.isMatchingBusy, details: "remains \(g.title[0].id)"))
-                        e.append(.init(id: "same_separate:\(g.key)", kind: "button", text: "Getrennt halten", active: !s.isMatchingBusy))
+                        e.append(.init(id: "same_separate:\(g.key)", kind: "button", text: "Keep separate", active: !s.isMatchingBusy))
                     }
                 }
                 if ident.status != .confirmed, server.canMaintain != nil {
                     e.append(.init(id: "matching_confirm", kind: "button", text: "Confirm matching", active: may && !s.isMatchingBusy))
                 }
                 if may {
-                    e.append(.init(id: "matching_change", kind: "button", text: "Aendern …", active: !s.isMatchingBusy,
+                    e.append(.init(id: "matching_change", kind: "button", text: "Change …", active: !s.isMatchingBusy,
                                    details: "Search term, year, movie or episode (change_matching)"))
                     if let r = s.matchingUndo {
-                        e.append(.init(id: "matching_undo", kind: "button", text: "Rueckgaengig", active: !s.isMatchingBusy, details: r.text))
+                        e.append(.init(id: "matching_undo", kind: "button", text: "Undo", active: !s.isMatchingBusy, details: r.text))
                     }
                 }
                 if let z = MatchingSection.doubts(ident) {
@@ -2408,13 +2478,13 @@ final class AppFacade: AppControl {
                     e.append(.init(id: "matching_field_year", kind: "input", text: z.year, active: true, details: "Year"))
                     e.append(.init(id: "matching_field_kind", kind: "selection", text: z.episode ? "episode" : "film", active: true, details: "film or episode"))
                     if z.episode {
-                        e.append(.init(id: "matching_field_series", kind: "input", text: z.series, active: true, details: "Serie"))
-                        e.append(.init(id: "matching_field_season", kind: "input", text: z.season, active: true, details: "Staffel"))
-                        e.append(.init(id: "matching_field_episode", kind: "input", text: z.number, active: true, details: "Folge"))
+                        e.append(.init(id: "matching_field_series", kind: "input", text: z.series, active: true, details: "Series"))
+                        e.append(.init(id: "matching_field_season", kind: "input", text: z.season, active: true, details: "Season"))
+                        e.append(.init(id: "matching_field_episode", kind: "input", text: z.number, active: true, details: "Episode"))
                     }
                     if let f = s.matchingInputError { e.append(.init(id: "matching_error", kind: "text", text: f, active: false)) }
-                    e.append(.init(id: "matching_send", kind: "button", text: "Uebernehmen", active: !s.isMatchingBusy))
-                    e.append(.init(id: "matching_cancel", kind: "button", text: "Abbrechen", active: true))
+                    e.append(.init(id: "matching_send", kind: "button", text: "Apply", active: !s.isMatchingBusy))
+                    e.append(.init(id: "matching_cancel", kind: "button", text: "Cancel", active: true))
                 }
                 if let m = s.matchingNotice { hint = m }
                 if let lp = t.lastCheck {
@@ -2432,7 +2502,7 @@ final class AppFacade: AppControl {
                 e.append(.init(id: "demo", kind: "button", text: String(localized: "View Demo"), details: "built-in demo catalog without a server"))
             }
             e.append(.init(id: "address", kind: "text_field", text: ui.address))
-            e.append(.init(id: "play", kind: "button", text: "Abspielen", active: URL(string: ui.address)?.scheme != nil))
+            e.append(.init(id: "play", kind: "button", text: "Play", active: URL(string: ui.address)?.scheme != nil))
             for (i, u) in session.localFiles.enumerated() { e.append(.init(id: "file:\(i)", kind: "entry", text: u.lastPathComponent)) }
             for (i, u) in session.last.enumerated() {
                 e.append(.init(id: "recent:\(i)", kind: "entry", text: u.isFileURL ? u.lastPathComponent : u.absoluteString))
@@ -2494,6 +2564,7 @@ final class AppFacade: AppControl {
                 ui.settings = true
                 ui.tasksOpen = false
                 ui.unplayable.open = false
+                ui.damaged.open = false
                 ui.serverPage.open = false
                 ui.serverPicker.open = false
                 // About shows the server version: the view loads it when it appears; wait here so get_view has it
@@ -2503,6 +2574,7 @@ final class AppFacade: AppControl {
                 ui.settings = true
                 ui.tasksOpen = false
                 ui.unplayable.open = false
+                ui.damaged.open = false
                 ui.serverPicker.open = false
                 ui.serverPage.open = true
                 await ui.serverPage.load(server, converter: ui.converter)
@@ -2511,6 +2583,7 @@ final class AppFacade: AppControl {
                 ui.settings = true
                 ui.tasksOpen = false
                 ui.unplayable.open = false
+                ui.damaged.open = false
                 ui.serverPage.open = false
                 ui.serverPicker.open = true
                 await ui.serverPicker.check(server)
@@ -2520,13 +2593,24 @@ final class AppFacade: AppControl {
                 ui.tasksOpen = false
                 ui.serverPage.open = false
                 ui.serverPicker.open = false
+                ui.damaged.open = false
                 ui.unplayable.open = true
                 await ui.unplayable.load(server)
+            case "damaged":
+                guard server.paired else { throw ControlError("no_server", "No paired server.", status: 409) }
+                ui.settings = true
+                ui.tasksOpen = false
+                ui.unplayable.open = false
+                ui.serverPage.open = false
+                ui.serverPicker.open = false
+                ui.damaged.open = true
+                await ui.damaged.load(server)
             case "jobs":
                 guard server.paired else { throw ControlError("no_server", "No paired server.", status: 409) }
                 ui.settings = true
                 ui.tasksOpen = true
                 ui.unplayable.open = false
+                ui.damaged.open = false
                 ui.serverPage.open = false
                 ui.serverPicker.open = false
                 await ui.jobs.load(server)
@@ -2603,11 +2687,12 @@ final class AppFacade: AppControl {
     private func back() {
         if ui.settings, ui.tasksOpen { ui.tasksOpen = false }
         else if ui.settings, ui.unplayable.open { ui.unplayable.open = false }
+        else if ui.settings, ui.damaged.open { ui.damaged.open = false }
         else if ui.settings, ui.serverPage.open { ui.serverPage.open = false }
         else if ui.settings, ui.serverPicker.open { ui.serverPicker.open = false }
         else if ui.settings { ui.settings = false }
         else if ui.areTracksVisible { ui.areTracksVisible = false }
-        else if ui.chaptersVisible { ui.chaptersVisible = false }
+        else if ui.isPanelOpen { _ = ui.panelBack() }
         else if session.playing { session.closeNow(engine: engine) }
         else if !ui.path.isEmpty { ui.path.removeLast() }
         ui.selection = nil
@@ -2618,6 +2703,7 @@ final class AppFacade: AppControl {
         guard server.paired else { throw ControlError("no_server", "No paired server.", status: 409) }
         ui.settings = false
         ui.unplayable.open = false
+        ui.damaged.open = false
         ui.serverPage.open = false
         ui.serverPicker.open = false
         if session.playing { session.closeNow(engine: engine) }
@@ -2656,8 +2742,10 @@ final class AppFacade: AppControl {
         switch t {
         case "controls": if on { ui.input() } else { ui.controlsVisible = false }
         case "tracks": ui.areTracksVisible = on
-        case "chapters": ui.chaptersVisible = on
-        default: throw ControlError("invalid_request", "Part \(t) does not exist (bedienung, tracks, chapter).", status: 400)
+        case "chapters": on ? ui.openPanel(.chapters) : ui.closePanel()
+        case "scenes": on ? ui.openPanel(.scenes) : ui.closePanel()
+        case "sound": on ? ui.openPanel(.sound) : ui.closePanel()
+        default: throw ControlError("invalid_request", "Part \(t) does not exist (controls, tracks, chapters, scenes, sound).", status: 400)
         }
     }
 
@@ -2684,7 +2772,7 @@ final class AppFacade: AppControl {
         case ("section", nil):
             let all = AppUI.LibrarySection.allCases
             ui.range = all[(all.firstIndex(of: ui.range)! + 1) % all.count]
-        case ("section", let b?):
+        case ("section", let b?), ("range", let b?):
             guard let x = AppUI.LibrarySection(rawValue: b) else { break }
             ui.range = x
         case ("format", let f?):
@@ -2739,7 +2827,7 @@ final class AppFacade: AppControl {
                 server.startSearch()
             }
         case ("title", let t?), ("continue_watching", let t?), ("watchlist", let t?), ("episode", let t?), ("next", let t?),
-             ("to_transcode", let t?), ("not_playable", let t?): try await openTitle(t)
+             ("to_transcode", let t?), ("not_playable", let t?), ("damaged", let t?): try await openTitle(t)
         case ("server_toggle", let a?):
             _ = try await switchServer(address: a)
         case ("server_choice_open", nil):
@@ -2812,6 +2900,11 @@ final class AppFacade: AppControl {
         case ("not_playable_open", nil):
             ui.unplayable.open = true
             await ui.unplayable.load(server)
+        case ("damaged_open", nil):
+            ui.damaged.open = true
+            await ui.damaged.load(server)
+        case ("damaged_more", nil):
+            await ui.damaged.load(server, new: false)
         case ("not_playable_more", nil):
             await ui.unplayable.load(server, new: false)
         case ("season_transcode", let n?):
@@ -2849,7 +2942,7 @@ final class AppFacade: AppControl {
             try await ui.converter.loadPreview(server)
         case ("enqueue_confirm", nil):
             guard ui.converter.preview != nil else {
-                throw ControlError("nothing_playing", "No preview open; first activate dvds_einreihen.", status: 409)
+                throw ControlError("nothing_playing", "No preview open; first activate dvds_enqueue.", status: 409)
             }
             _ = try await enqueueDVDs(probe: false)
         case ("enqueue_cancel", nil):
@@ -2896,6 +2989,8 @@ final class AppFacade: AppControl {
             let st = ui.titleState(t)
             guard st.isChangeMatchingOpen else { throw ControlError("nothing_playing", "The change matching form is not open.", status: 409) }
             if let f = await st.applyChange(server, ui: ui) { throw ControlError("matching_failed", f, status: 400) }
+        case ("other_disc", let o?):
+            ui.showTitle(o)
         case ("matching_hint", _):
             guard case .title(let t)? = ui.path.last else { break }
             let target = TitleView.matchingHintTarget(ui, t, may: server.canMaintain == true)
@@ -2971,7 +3066,23 @@ final class AppFacade: AppControl {
             PlaybackRetry.retry(server: server, session: session, engine: engine, settings: appSettings,
                                        connection: ui.connection)
         case ("subtitle", let was?): SubtitleControls.change(session, appSettings, was)
-        case ("chapter_menu", _): ui.chaptersVisible.toggle()
+        case ("chapter_menu", _): ui.chaptersVisible ? ui.closePanel() : ui.openPanel(.chapters, from: "chapter_menu")
+        case ("scenes", _): ui.scenesVisible ? ui.closePanel() : ui.openPanel(.scenes, from: "scenes")
+        case ("sound", _): ui.soundVisible ? ui.closePanel() : ui.openPanel(.sound, from: "sound")
+        case ("panel_close", _): ui.closePanel()
+        case ("jump_back", _): engine.jumpBack()
+        case ("sound_create", _):
+            // In the player the running version, on the detail page the chosen one
+            var file = session.fileID
+            if file == nil, case .title(let t)? = ui.path.last { file = ui.titleState(t).selectedVersion?.id }
+            if let f = file { await ui.soundRepair.start(file: f, server: server, cache: ui.jobs) }
+        case ("scene", let n?):
+            guard let i = Int(n), (1...FilmMap.scenes).contains(i) else { break }
+            if ui.sceneZoom == nil { ui.sceneZoom = i - 1 } else {
+                engine.jump(to: FilmMap.sceneStarts(zoom: ui.sceneZoom, duration: engine.duration)[i - 1])
+                ui.closePanel()
+                engine.play()
+            }
         case ("frame_in_frame", _): _ = try await setPictureInPicture(on: !(pip?.active ?? false), automatic: nil)
         case ("speed", let r?): if let x = Float(r) { engine.setPlaybackRate(x) }
         case ("sleep_timer", let w?): _ = try setSleepTimer(minutes: Int(w), to: Int(w) == nil && w != "off" ? w : nil, off: w == "off")
@@ -2986,7 +3097,7 @@ final class AppFacade: AppControl {
             if t.kind == "audio" { engine.selectAudioTrack(t.number) }
             if t.kind == "subtitle" { engine.selectSubtitleTrack(engine.selectedSubtitleTrack == t.number ? nil : t.number) }
         case ("chapter", let n?):
-            if let k = Int(n), k >= 1, k <= engine.chapters.count { engine.seek(to: engine.chapters[k - 1].start.seconds) }
+            if let k = Int(n), k >= 1, k <= engine.chapters.count { engine.jump(to: engine.chapters[k - 1].start.seconds); ui.closePanel() }
         default:
             if id.hasPrefix("seek"), let s = Double(id.dropFirst("seek".count)) { engine.skip(by: s) }
         }
@@ -3009,6 +3120,9 @@ final class AppFacade: AppControl {
         // The PIN is on the screen; an image of it would give it to anyone with read access.
         if isPairingPending() {
             throw ControlError("pairing_pending", "No screenshot while a pairing is pending (the PIN would be visible).", status: 409)
+        }
+        if ui.isSecretShown {
+            throw ControlError("invitation_shown", "No screenshot while an invitation is on the screen.", status: 409)
         }
         let cg: CGImage
         let points: CGSize

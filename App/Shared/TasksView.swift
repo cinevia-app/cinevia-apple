@@ -11,7 +11,7 @@ import SwiftUI
 /// On devices without MPEG-2, at the top the DVDs that still need converting for this device
 /// (`GET /title?conversion=possible`, with count); an entry opens the detail page with the "Have it converted" card.
 /// Identifiers: to_transcode (heading), to_transcode:<title>; above them "Convert all DVDs for this device"
-/// (dvds_einreihen, sheet `EnqueueSheet`) and the result of the last enqueue (enqueue_result).
+/// (dvds_enqueue, sheet `EnqueueSheet`) and the result of the last enqueue (enqueue_result).
 /// At the top the queue (`GET /jobs/overview`) and the converter settings (`TranscoderView.swift`).
 struct TasksView: View {
     @Environment(ServerConnection.self) private var server

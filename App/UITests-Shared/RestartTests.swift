@@ -123,10 +123,12 @@ final class RestartTests: XCTestCase {
         XCTAssertEqual(a["reason"] as? String, "stream_running", "\(a)")
         // The page offers "anyway", with confirmation
         try await control("POST", "/view", ["screen": "server_state"])
-        let buttonNode = element(app, "update_despite_stream")
-        for _ in 0..<6 where !buttonNode.exists { app.swipeUp() }
+        // The reason is a few rows above the button and leaves the list (lazy) when scrolling on: look for it first
+        let reason = element(app, "update_reason"), buttonNode = element(app, "update_despite_stream")
+        for _ in 0..<12 where !reason.exists { app.swipeUp(velocity: .slow) }
+        XCTAssertTrue(reason.waitForExistence(timeout: 10), "Reason is shown")
+        for _ in 0..<6 where !(buttonNode.exists && buttonNode.isHittable) { app.swipeUp(velocity: .slow) }
         XCTAssertTrue(buttonNode.waitForExistence(timeout: 10), "Install despite running playback button")
-        XCTAssertTrue(element(app, "update_reason").exists, "Reason is shown")
         buttonNode.tap()
         let yes = element(app, "update_despite_confirm")
         XCTAssertTrue(yes.waitForExistence(timeout: 5), "Confirmation")

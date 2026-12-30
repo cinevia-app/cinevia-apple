@@ -627,6 +627,17 @@ struct HUDState {
             vid.append("Interlacing: no own path (renderer weaves)")
             w["interlaced"] = .text("without_deinterlacing")
         }
+        // VC-1: decoded by the engine itself
+        if let z = d?.vc1 {
+            vid.append("VC-1 (own decoder): \(z.decoded) pictures · damaged \(z.damaged) · errors \(z.errors) · parsing \(k(z.parseMsPerFrame, 1)) ms/frame · \(z.threads) threads"
+                       + (z.isOnGrid ? " · 24p grid" : "") + (z.gridRestarts > 0 ? " (\(z.gridRestarts) restarts)" : "")
+                       + (z.lastError.map { " · \($0)" } ?? ""))
+            w["vc1_decoded"] = .whole(z.decoded)
+            w["vc1_damaged"] = .whole(z.damaged)
+            w["vc1_dropped"] = .whole(z.dropped)
+            w["vc1_errors"] = .whole(z.errors)
+            w["vc1_film_grid"] = .text(z.isOnGrid ? "yes" : "no")
+        }
         // Angle (Blu-ray, DVD): the one playing out of all, last error when switching
         if engine.angleCount > 1 || engine.angleError != nil {
             vid.append("Angle \(engine.angle) of \(engine.angleCount)" + (engine.angleError.map { " · error: \($0)" } ?? ""))

@@ -19,9 +19,15 @@ enum DVDVersion {
 
     /// DVD disc image with MPEG-2 that the server can convert (only `iso`/`img`, no Blu-ray playlist)
     static func isDVDOriginal(_ d: File) -> Bool {
-        guard d.role == .original, d.origin != .converter, d.tech.video?.codec == .mpeg2 else { return false }
-        guard [Container.iso, .img].contains(d.tech.container) || [FileKind.iso, .img].contains(d.kind) else { return false }
-        return d.tech.playlist?.name.lowercased().hasSuffix(".mpls") != true
+        guard d.role == .original, d.origin != .converter else { return false }
+        return isDVDImage(d.tech, kind: d.kind)
+    }
+
+    /// Only by the technical data: MPEG-2 in a disc image without a Blu-ray playlist
+    static func isDVDImage(_ t: Tech, kind: FileKind? = nil) -> Bool {
+        guard t.video?.codec == .mpeg2 else { return false }
+        guard [Container.iso, .img].contains(t.container) || kind == .iso || kind == .img else { return false }
+        return t.playlist?.name.lowercased().hasSuffix(".mpls") != true
     }
 
     /// "umgewandelt" version: from the converter, H.264 (or HEVC), derived from a DVD original of the title. A sample
@@ -329,7 +335,7 @@ final class TaskStore {
         } catch let f as ControlError where f.status == 403 {
             server.rememberPermissions(without: "maintain")
             throw ControlError("no_access", "This access lacks the permission pflegen (\(f.message)).", status: 403, serverMessage: f.serverMessage,
-                               display: String(localized: "Converting requires the permission pflegen (maintain)."))
+                               display: String(localized: "Converting requires the permission maintain."))
         }
     }
 
@@ -380,7 +386,7 @@ final class TaskStore {
         } catch let f as ControlError where f.status == 403 {
             server.rememberPermissions(without: "maintain")
             throw ControlError("no_access", "This access lacks the permission pflegen (\(f.message)).", status: 403, serverMessage: f.serverMessage,
-                               display: String(localized: "Converting requires the permission pflegen (maintain)."))
+                               display: String(localized: "Converting requires the permission maintain."))
         }
     }
 
@@ -437,7 +443,7 @@ final class TaskStore {
         } catch let f as ControlError where f.status == 403 {
             server.rememberPermissions(without: "maintain")
             throw ControlError("no_access", "This access lacks the permission pflegen (\(f.message)).", status: 403, serverMessage: f.serverMessage,
-                               display: String(localized: "Retrying requires the permission pflegen (maintain)."))
+                               display: String(localized: "Retrying requires the permission maintain."))
         } catch let f as ControlError where f.status == 404 && f.serverMessage?.code == "path_unknown" {
             throw ControlError("not_supported", "The server does not support POST /jobs/{id}/retry.", status: 404)
         }
@@ -539,7 +545,7 @@ struct TranscodeCard: View {
                         .disabled(isWorking)
                         .controllable("transcode_create", focus: focus)
                 case false?:
-                    Text("Converting requires the permission pflegen (maintain). Ask the server administrator to start the conversion.")
+                    Text("Converting requires the permission maintain. Ask the server administrator to start the conversion.")
                         .font(.callout).foregroundStyle(.secondaryText).identifier("transcode_hint")
                 case nil:
                     Text("Checking permissions …").font(.caption).foregroundStyle(.secondaryText)

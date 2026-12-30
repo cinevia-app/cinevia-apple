@@ -71,6 +71,7 @@ public enum OpenAPI {
         // Same path as get_pairing/cancel_pairing (GET/DELETE with authentication): add the public POST next to them
         paths["/api/v2/pairing", default: [:]]["post"] = [
             "operationId": "requestPairing", "summary": "Request pairing; the app shows a six-digit PIN",
+            "parameters": [["name": "scope", "in": "query", "description": "remote: the access grant may only control playback", "schema": ["type": "string", "enum": ["remote"]]]],
             "description": "Like POST /pairing at the media library server (protocol types PairingRequest etc.). One open request at a time, valid 5 minutes, 5 failed attempts.",
             "security": [], "tags": ["public"],
             "requestBody": ["required": true, "content": ["application/json": ["schema": r("PairingRequest")]]],
@@ -81,6 +82,10 @@ public enum OpenAPI {
             "operationId": "getPairingStatus", "summary": "Status of a pairing", "security": [], "tags": ["public"],
             "parameters": [["name": "pairing_id", "in": "path", "required": true, "schema": ["type": "string"]]],
             "responses": ["200": ["description": "Status", "content": ["application/json": ["schema": r("PairingProcess")]]], "404": problem],
+        ], "delete": [
+            "operationId": "withdrawPairing", "summary": "Withdraw the own request; the PIN disappears from the screen", "security": [], "tags": ["public"],
+            "parameters": [["name": "pairing_id", "in": "path", "required": true, "schema": ["type": "string"]]],
+            "responses": ["200": ["description": "Withdrawn"], "404": problem],
         ]]
         paths["/api/v2/pairing/{pairing_id}/confirm"] = ["post": [
             "operationId": "confirmPairing", "summary": "Send the PIN, receive the token (in plain text only this once)",

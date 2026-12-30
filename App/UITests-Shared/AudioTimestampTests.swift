@@ -39,7 +39,15 @@ final class AudioTimestampTests: XCTestCase {
         app.launchArguments = ["-open", medium.path, "-control-port", String(port), "-control-token", "t",
                                "-setup-hints", "off"]
         app.launch()
-        XCTAssertTrue(app.descendants(matching: .any).matching(identifier: "back").firstMatch.waitForExistence(timeout: 30), "Playback")
+        #if os(tvOS)
+        // A film starts without the control bar there
+        for _ in 0..<30 {
+            Thread.sleep(forTimeInterval: 1.1)
+            if (try? readInto("/state")["status"] as? String) == "playing" { break }
+        }
+        #else
+        XCTAssertTrue(app.descendants(matching: .any).matching(identifier: "play_pause").firstMatch.waitForExistence(timeout: 30), "Playback")
+        #endif
         // Tracks: first the selected one (DTS, ger), then AAC
         let tracks = (try readInto("/tracks")["tracks"] as? [[String: Any]] ?? []).filter { $0["kind"] as? String == "audio" }
         XCTAssertEqual(tracks.count, 2, "two audio tracks")

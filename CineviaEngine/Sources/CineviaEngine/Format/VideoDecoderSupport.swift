@@ -5,9 +5,9 @@ import VideoToolbox
 /// Which video codecs this device decodes, asked of VideoToolbox once (creating a session like
 /// `DecoderProbe.sessionStatus`).
 ///
-/// As of 08.11.2026: H.264 and HEVC everywhere. MPEG-2 only on macOS (software decoder, spike 3). VC-1 nowhere:
+/// As of 08.11.2026: H.264 and HEVC everywhere. MPEG-2 only on macOS (software decoder, spike 3). VC-1 not at all:
 /// VideoToolbox knows neither 'vc-1' nor 'WVC1'/'WMV3' (kVTCouldNotFindVideoDecoderErr, -12906, with and without hardware,
-/// macOS 27); the SDK headers name no VC-1 codec type.
+/// macOS 27); the SDK headers name no VC-1 codec type. The engine therefore decodes VC-1 itself (`VC1VideoPath`).
 public enum VideoDecoderSupport {
     public enum Codec: String, CaseIterable, Sendable {
         case hevc, h264, mpeg2, vc1
@@ -15,18 +15,17 @@ public enum VideoDecoderSupport {
 
     /// Result of the query, once per process
     public static let available: Set<Codec> = {
-        var s: Set<Codec> = [.hevc, .h264]
+        var s = always
         if probe(kCMVideoCodecType_MPEG2Video) { s.insert(.mpeg2) }
-        if probe(vc1) { s.insert(.vc1) }
         return s
     }()
 
     /// 'vc-1' (ISO/IEC 14496-15 or SMPTE RP 2025); CoreMedia has no constant for it
     static let vc1: CMVideoCodecType = 0x7663_2D31
 
-    /// H.264 and HEVC are always there (baseline of every device): without a probe, so that opening never waits for them
+    /// H.264 and HEVC (baseline of every device) and VC-1 (own decoder) are always there: without a probe, so that opening never waits for them
     public static func isAvailable(_ c: Codec) -> Bool { always.contains(c) || available.contains(c) }
-    private static let always: Set<Codec> = [.hevc, .h264]
+    private static let always: Set<Codec> = [.hevc, .h264, .vc1]
 
     /// `available` creates decoder sessions once per process the first time; VideoToolbox builds its decoder list then
     /// (in the VM via paravirtualization: about 30 s in `IOServiceOpen`, sample in docs/engine-concurrency.md).

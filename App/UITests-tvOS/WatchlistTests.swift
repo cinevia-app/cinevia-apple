@@ -50,13 +50,13 @@ final class WatchlistTests: XCTestCase {
 
     /// From the first tile (Continue Watching: Nordlicht) to the detail page
     func openNordlicht(_ app: XCUIApplication) {
-        XCTAssertTrue(element(app, "continue-watching:tit-2002").waitForExistence(timeout: 30), "Continue Watching with Nordlicht")
+        XCTAssertTrue(element(app, "continue_watching:tit-2002").waitForExistence(timeout: 30), "Continue Watching with Nordlicht")
         Thread.sleep(forTimeInterval: 2)
         var f = focus(app)
-        for _ in 0..<6 where f != "continue-watching:tit-2002" { f = pressButton(app, f.hasPrefix("continue_watching:") ? .left : .down) }
-        XCTAssertEqual(f, "continue-watching:tit-2002")
+        for _ in 0..<6 where f != "continue_watching:tit-2002" { f = pressButton(app, f.hasPrefix("continue_watching:") ? .left : .down) }
+        XCTAssertEqual(f, "continue_watching:tit-2002")
         pressButton(app, .select)
-        let buttonNode = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'next:' OR identifier BEGINSWITH 'play:'")).firstMatch
+        let buttonNode = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'continue:' OR identifier BEGINSWITH 'play:'")).firstMatch
         XCTAssertTrue(buttonNode.waitForExistence(timeout: 15), "Detail page")
         Thread.sleep(forTimeInterval: 1)
     }
@@ -124,7 +124,7 @@ final class WatchlistTests: XCTestCase {
         openNordlicht(app)
         XCTAssertFalse(element(app, "remember").exists, "Server without watchlist: no heart")
         pressButton(app, .menu)
-        XCTAssertTrue(element(app, "continue-watching:tit-2002").waitForExistence(timeout: 10))
+        XCTAssertTrue(element(app, "continue_watching:tit-2002").waitForExistence(timeout: 10))
         XCTAssertFalse(app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'watchlist:'")).firstMatch.exists,
                        "Server without watchlist: no row")
     }

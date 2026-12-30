@@ -26,6 +26,13 @@ public struct LibraryClient: Sendable {
         public var watched: String?
         /// Fingerprint of the key (SPKI, Base64), with TLS
         public var seenKey: String?
+
+        /// Throws unless the answer came over TLS with the pinned key (or certificate). Without a pin nothing is required.
+        public func requirePin(_ pin: String?) throws {
+            guard let pin else { return }
+            let same = KeyFingerprint.isKey(pin) ? seenKey.map { KeyFingerprint.equal(pin, $0) } : watched.map { Fingerprint.equal(pin, $0) }
+            guard same == true else { throw ControlError("fingerprint", "The server uses a different key than when pairing.", status: 409) }
+        }
     }
 
     func url(_ path: String, query: [URLQueryItem] = []) throws -> URL {
@@ -34,6 +41,10 @@ public struct LibraryClient: Sendable {
         let wire = v1 ? LegacyV1.v1Prefix + LegacyV1.v1Path(path) : "/api/v2" + path
         guard var k = URLComponents(string: address + wire), k.scheme == "https" || k.scheme == "http" else {
             throw ControlError("invalid_request", "Server address must be https://host:port.", status: 400)
+        }
+        // A pinned server only speaks TLS; without it nobody checks the key and the token would travel in the clear
+        guard fingerprint == nil || k.scheme == "https" else {
+            throw ControlError("fingerprint", "This server is only reached over https.", status: 409)
         }
         if !query.isEmpty { k.queryItems = v1 ? LegacyV1.queryItems(query) : query }
         guard let u = k.url else { throw ControlError("invalid_request", "Server address unreadable.", status: 400) }

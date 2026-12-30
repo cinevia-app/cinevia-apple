@@ -64,14 +64,46 @@ final class AppUI {
     }
     var range: LibrarySection = .start {
         didSet {
+            if isSettingsTab { isSettingsTab = false }
             guard range != oldValue else { return }
             if titleList.filter != range.filter { titleList.filter = range.filter }
+            // Genre, years, sorting and format belong to the section they were chosen in: they used to stay active
+            // everywhere (a genre from Movies emptied the search and hid rows of the start page)
+            sectionFilters[oldValue] = SectionFilter(criteria: titleList.criteria, format: titleList.formatFilter)
+            let own = range == .start ? SectionFilter() : sectionFilters[range] ?? SectionFilter()
+            if titleList.criteria != own.criteria { titleList.criteria = own.criteria }
+            if titleList.formatFilter != own.format { titleList.formatFilter = own.format }
             titleList.isStartVisible = range == .start
             // Search belongs to the search section; going back in another section the grid shows everything again
-            if oldValue == .search, !titleList.search.isEmpty { titleList.search = "" }
+            if oldValue == .search {
+                sectionBeforeSearch = nil
+                if !titleList.search.isEmpty { titleList.search = "" }
+            }
             restoration.rememberLibrary(titleList, range: range)
         }
     }
+    /// Section in which typing a search began (iPhone, iPad, Mac: the search field is there in every section)
+    @ObservationIgnored private var sectionBeforeSearch: LibrarySection?
+
+    /// Text typed into the search field. A search covers everything, as in the Search tab on the Apple TV: in Movies a show
+    /// used to be "Nothing found", and a genre chosen before hid results. Emptying the field leads back.
+    func typeSearch(_ text: String) {
+        if !text.isEmpty, titleList.search.isEmpty, ![.start, .search].contains(range) {
+            let before = range
+            range = .search
+            sectionBeforeSearch = before
+        }
+        titleList.search = text
+        if text.isEmpty, let before = sectionBeforeSearch { range = before }
+    }
+    /// Filters of a library section while another one is shown
+    private struct SectionFilter {
+        var criteria = TitleList.Criteria()
+        var format: TechBadges.Format?
+    }
+    @ObservationIgnored private var sectionFilters: [LibrarySection: SectionFilter] = [:]
+    /// tvOS: the "Settings" tab is selected (`range` keeps the section shown before)
+    var isSettingsTab = false
     /// "Recently added" (home page)
     let new = NewItemsList()
     /// Title in the home page header and its playback (set by StartPageView; for the control)
@@ -81,10 +113,38 @@ final class AppUI {
     var keyboardShortcutsShown = false
     /// File > Open File (Cmd-O): the picker shows the file dialog
     var openFile = false
-    var controlsVisible = true
+    #if os(tvOS)
+    private static let barAtStart = false
+    #else
+    private static let barAtStart = true
+    #endif
+    var controlsVisible = AppUI.barAtStart { didSet { if !controlsVisible, oldValue { barNumber += 1 } } }
+    /// Identity of the bar, a new one each time it hides. A press while it fades out would otherwise revive the fading view,
+    /// which does not start its focus again (tvOS: focus on the timeline instead of Play/Pause). Not when it comes back: at the
+    /// end of the film it is already there, and the first arrow would lose its focus
+    private(set) var barNumber = 0
     /// Input during playback (remote, tap, mouse, control `einblenden: bedienung`); each shows the
     /// control bar and restarts the hiding (PlaybackView, hide timer)
     private(set) var inputs = 0
+    /// Whether the control bar is on screen: after an input, and always while the film stands (pause, end, error).
+    /// tvOS: a film that is starting also stands (loading, buffering), but nobody asked for the bar
+    func isBarVisible(_ engine: PlaybackEngine, _ session: AppSession) -> Bool {
+        controlsVisible || engine.state != .playing && !isQuietStart(engine, session)
+    }
+
+    /// tvOS: a film is starting by itself and has not failed
+    func isQuietStart(_ engine: PlaybackEngine, _ session: AppSession) -> Bool {
+        #if os(tvOS)
+        switch engine.state {
+        case .playing, .failed: false
+        case .ready, .paused: session.isStarting || engine.wantsPlay
+        case .idle, .loading, .ended: session.isStarting
+        }
+        #else
+        false
+        #endif
+    }
+
     /// When the control bar hides without further input; nil while it stays (pause, list open)
     var controlsHideAt: Date?
     @ObservationIgnored private var lastInput = Date.distantPast
@@ -101,6 +161,8 @@ final class AppUI {
     /// twice per second.
     /// Short hint over the picture after a key (volume, track), 1.5 s
     var keyHint: String?
+    /// Jump that runs by itself, until the film goes on at its target (`JumpIndicator`)
+    var jumpNote: JumpNote?
     @ObservationIgnored private var hintTask: Task<Void, Never>?
     func showHint(_ text: String, duration: Double = 1.5) {
         keyHint = text
@@ -122,6 +184,61 @@ final class AppUI {
     var areTracksVisible = false
     /// Chapter list during playback (tvOS: swipe down; control: einblenden kapitel)
     var chaptersVisible = false
+    /// The whole film as pictures, and the cell zoomed into
+    var scenesVisible = false
+    var sceneZoom: Int?
+    @ObservationIgnored var sceneFocus = 0
+    /// Sound panel (state, repair, audio tracks)
+    var soundVisible = false
+    /// The focus is in the sections of a chapter (Back leads to the chapter first)
+    var inSections = false
+    /// The panel was opened from the bar: closing leads back there, to its button
+    @ObservationIgnored private var panelButton: String?
+    /// Button of the bar that gets the focus when the bar appears; nil = Play/Pause
+    @ObservationIgnored var barFocus: String?
+    let soundRepair = SoundRepair()
+
+    enum PlayerPanel { case chapters, scenes, sound }
+
+    var isPanelOpen: Bool { chaptersVisible || scenesVisible || soundVisible }
+
+    /// `button`: identifier of the bar's button it was opened with; nil from the film
+    func openPanel(_ p: PlayerPanel, from button: String? = nil) {
+        areTracksVisible = false
+        chaptersVisible = p == .chapters
+        scenesVisible = p == .scenes
+        soundVisible = p == .sound
+        sceneZoom = nil
+        inSections = false
+        panelButton = button
+    }
+
+    /// Back to where the panel was opened from
+    func closePanel() {
+        guard isPanelOpen else { return }
+        chaptersVisible = false
+        scenesVisible = false
+        soundVisible = false
+        sceneZoom = nil
+        inSections = false
+        barFocus = panelButton
+        if panelButton != nil { input() } else { controlsVisible = false }
+        panelButton = nil
+    }
+
+    /// One level up inside a panel, otherwise close it; false without a panel
+    func panelBack() -> Bool {
+        if scenesVisible, sceneZoom != nil { sceneZoom = nil; return true }
+        if chaptersVisible, inSections { inSections = false; return true }
+        guard isPanelOpen else { return false }
+        closePanel()
+        return true
+    }
+
+    func dismissPanels() {
+        chaptersVisible = false; scenesVisible = false; soundVisible = false
+        sceneZoom = nil; inSections = false; panelButton = nil; barFocus = nil
+    }
     /// Text in the address field of the picker.
     var address = ""
     /// Most recently activated element (operation or control).
@@ -233,6 +350,8 @@ final class AppUI {
     var tasksOpen = false
     /// Settings > Not playable (`GET /title?available=false`, Availability.swift); `open` shows the page
     let unplayable = UnplayableStore()
+    /// Settings > Read again (`GET /titles?damaged=true`, Damaged.swift)
+    let damaged = DamagedStore()
     /// Settings > Server status: version, load, backup, sources (ServerPage.swift); `open` shows the page
     let serverPage = ServerPageStore()
     /// Server gone and back: state, probes, bar (Connection.swift)
@@ -261,6 +380,22 @@ final class AppUI {
     let serverPicker = ServerPickerStore()
     /// Deep link to another paired server while playback is running: ask first (server picker stage B)
     var linkConfirmation: LinkConfirmation?
+    /// Invitation from a link, waiting for "Connect" (Invitations.swift)
+    var invitation: InvitationInput?
+    /// The page the link came with, for passing it on
+    var invitationPage: String?
+    /// QR code on this screen that takes an invitation from an iPhone
+    var receiving: String?
+    /// Invitation just made on this device; link and code are on the screen
+    var invited: NewInvitation?
+    /// Something on the screen lets others in: no picture of it for the control interface
+    var isSecretShown: Bool { receiving != nil || invited != nil || isPassingOn || isInvitationTyped }
+    /// "Set Up an Apple TV" or the share sheet is open
+    var isPassingOn = false
+    /// The invitation field is not empty
+    var isInvitationTyped = false
+    /// The invitation is being redeemed
+    var isRedeeming = false
     /// The app's progress reporter (pending states per server, preview on removal)
     @ObservationIgnored weak var progress: ProgressReporter?
 
@@ -357,7 +492,19 @@ final class AppUI {
     func knownFormats() -> Set<TechBadges.Format> {
         var r = Set<TechBadges.Format>(), allKnown = true, serverProvided = false
         for e in titleList.isGrouped {
-            guard case .title(let t) = e else { continue }
+            // Only what the section shows (no 4K chip in Shows because of a movie)
+            switch (e, titleList.filter) {
+            case (.title, .series), (.series, .movies): continue
+            default: break
+            }
+            guard case .title(let t) = e else {
+                // Shows: only what the server names for an episode; without the field they change nothing
+                if case .series(let s) = e, let fs = s.sampleEpisodes.lazy.compactMap({ TechBadges.formats($0) }).first {
+                    r.formUnion(fs)
+                    serverProvided = true
+                }
+                continue
+            }
             // Server with format field (task 68): all formats of the versions count
             if let fs = TechBadges.formats(t) { r.formUnion(fs); serverProvided = true; continue }
             if let f = format(t) { r.insert(f) } else { allKnown = false }
@@ -371,6 +518,13 @@ final class AppUI {
         if let fs = TechBadges.formats(t) { return fs.contains(f) }
         if let title = titleStates[t.id]?.title { return title.variants.contains { TechBadges.format($0) == f } }
         return format(t) == f
+    }
+
+    /// Chips to offer: the known formats, and always the active one (otherwise it could not be switched off)
+    func formatChips() -> [TechBadges.Format] {
+        var r = knownFormats()
+        if let f = titleList.formatFilter { r.insert(f) }
+        return r.sorted().reversed()
     }
 
     func titleState(_ id: String) -> TitleState {
@@ -436,6 +590,7 @@ final class AppUI {
         settings = false
         tasksOpen = false
         unplayable.open = false
+        damaged.open = false
         serverPage.open = false
         serverPicker.open = false
         connection.serverChanged()
@@ -496,6 +651,9 @@ final class AppUI {
     /// Server forgotten or newly paired: clear the library.
     func clearLibrary() {
         path.removeAll { $0 != .server }
+        // Genres belong to a server; after switching from the Settings tab the library comes to the front
+        sectionFilters = [:]
+        isSettingsTab = false
         titleList.empty()
         continueWatching.empty()
         watchlist.empty()
@@ -507,6 +665,7 @@ final class AppUI {
         reviewList.empty()
         episodeTexts.empty()
         unplayable.empty()
+        damaged.empty()
         serverPage.empty()
         Availability.forget()
         titleStates = [:]

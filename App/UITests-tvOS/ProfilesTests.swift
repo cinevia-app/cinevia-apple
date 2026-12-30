@@ -64,7 +64,7 @@ final class ProfileTests: XCTestCase {
         a.launch()
         XCTAssertTrue(element(a, "profile_picker").waitForExistence(timeout: 20), "Who's watching? card")
         Thread.sleep(forTimeInterval: 1)
-        XCTAssertEqual(focus(a), "profile:per-1", "Focus on the active profile")
+        XCTAssertEqual(focus(a), "profile:pro-1", "Focus on the active profile")
         XCTAssertEqual(try app("/view").1["screen"] as? String, "profile_picker")
 
         // Menu: card closed, Familie stays
@@ -83,7 +83,7 @@ final class ProfileTests: XCTestCase {
         Thread.sleep(forTimeInterval: 1)
         remote.press(.right)
         Thread.sleep(forTimeInterval: 0.6)
-        XCTAssertEqual(focus(a), "profile:per-2", "right: Kinder")
+        XCTAssertEqual(focus(a), "profile:pro-2", "right: Kinder")
         remote.press(.select)
         XCTAssertTrue(element(a, "profile_picker").waitForNonExistence(timeout: 8), "Card closed after the choice")
         XCTAssertEqual(try active(), "pro-2", "Kinder active")
@@ -94,11 +94,11 @@ final class ProfileTests: XCTestCase {
         XCTAssertGreaterThan(children, 0)
         let top = try app("/top-shelf").1["heading"] as? String ?? ""
         print("PROFILE Top Shelf: \(top)")
-        XCTAssertTrue(top.hasSuffix("Kinder"), "Top Shelf with profile: \(top)")
+        XCTAssertTrue(top.hasSuffix("Kids"), "Top Shelf with profile: \(top)")
         let (lock, failure) = try app("/playback", method: "POST", body: #"{"title_id":"tit-2004"}"#)
         print("PROFILE tit-2004 as Kinder: \(lock) \(failure["code"] ?? "-")")
         XCTAssertEqual(lock, 403)
-        XCTAssertEqual(failure["code"] as? String, "age_restricted")
+        XCTAssertEqual(failure["code"] as? String, "age_rating")
         let approval = try app("/age-rating").1
         XCTAssertEqual(approval["profile_fsk"] as? Int, 12)
 
@@ -141,7 +141,7 @@ final class ProfileTests: XCTestCase {
         let (wrong, f) = try app("/profile", method: "PUT", body: "{\"profile_id\":\"\(id)\",\"pin\":\"0000\"}")
         print("PROFILE wrong PIN: \(wrong) \(f["code"] ?? "-") \(f["detail"] ?? "")")
         XCTAssertEqual(wrong, 403)
-        XCTAssertEqual(f["code"] as? String, "wrong_pin")
+        XCTAssertEqual(f["code"] as? String, "pin_wrong")
         let (correct, r) = try app("/profile", method: "PUT", body: "{\"profile_id\":\"\(id)\",\"pin\":\"4711\"}")
         XCTAssertEqual(correct, 200)
         XCTAssertEqual(r["active"] as? String, id)

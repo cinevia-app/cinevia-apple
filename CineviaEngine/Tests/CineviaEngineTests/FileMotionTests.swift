@@ -159,6 +159,18 @@ struct FileMotionTests {
         #expect(!s.waiting)
     }
 
+    @Test("Gone for one reader counts at once, even while others still wait, and stays when those are cancelled")
+    func goneWhileOthersWait() {
+        let b = FileMotion()
+        let playback = b.begin(method: "stream"), ahead = b.begin(method: "stream")
+        _ = playback.next(FileInMotion(retryAfter: 1, fileID: "dat-1"), file: nil)
+        _ = ahead.next(FileInMotion(retryAfter: 60, fileID: "dat-1"), file: nil)
+        playback.end(.method)
+        #expect(b.current.lastExit == .method && b.current.lastEnd != nil && b.current.waiting)
+        ahead.end(nil)
+        #expect(b.current.lastExit == .method && !b.current.waiting && b.current.method == 1)
+    }
+
     @Test("404 without motion does not count as motion")
     func withoutMotion() async throws {
         let b = Self.ready()

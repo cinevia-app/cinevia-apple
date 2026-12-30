@@ -42,6 +42,18 @@ public struct PlaybackStart: Sendable, Codable, Equatable {
         public var converterParallel: Bool?
         public var seekMs: Double?
         public var reserveMs: Double?
+        /// Previous feeder stopped, clock and renderers emptied (since the beginning of the start)
+        public var stoppedMs: Double?
+        public var flushedMs: Double?
+        /// First sound packet of this run at the renderer
+        public var firstAudioMs: Double?
+        /// The clock really moves (the renderers may hold it back after the rate is set)
+        public var clockMs: Double?
+        /// After a jump the picture starts first: when the sound ran beside it, and how far off (sound minus picture)
+        public var audioJoinedMs: Double?
+        /// Waiting for the source between the seek and the start
+        public var readWaitMs: Double?
+        public var audioDifferenceMs: Double?
     }
 
     public init(kind: String, targetS: Double) {
@@ -119,6 +131,23 @@ final class StartMeter {
 
     func scrubTo(_ duration: Double) {
         last { $0.seekMs = (duration * 10000).rounded() / 10 }
+    }
+
+    func stopped(now: Double = ProcessInfo.processInfo.systemUptime) { let m = ms(now); last { $0.stoppedMs = m } }
+    func flushed(now: Double = ProcessInfo.processInfo.systemUptime) { let m = ms(now); last { $0.flushedMs = m } }
+    func waited(_ ms: Double) { last { $0.readWaitMs = (ms * 10).rounded() / 10 } }
+    func audioJoined(difference: Double, now: Double = ProcessInfo.processInfo.systemUptime) {
+        let m = ms(now)
+        last { $0.audioJoinedMs = m; $0.audioDifferenceMs = (difference * 10000).rounded() / 10 }
+    }
+    func firstAudio(_ uptime: Double) { let m = ms(uptime); last { $0.firstAudioMs = m } }
+
+    /// Observed instead of assumed: at `uptime` the clock left `time`. Also corrects a start that already counted as done.
+    func clockMoved(uptime: Double, time: Double, firstVisible: (uptime: Double, pts: Double)?) {
+        let m = ms(uptime)
+        last { $0.clockMs = m }
+        tick = (uptime, time)
+        if let e = firstVisible { current?.shownMs = ms(max(e.uptime, uptime + max(0, e.pts - time))) }
     }
 
     func burst(now: Double = ProcessInfo.processInfo.systemUptime) {

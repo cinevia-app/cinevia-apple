@@ -39,8 +39,7 @@ final class DisplayCriteriaTests: XCTestCase {
         app.launchArguments = ["-open", medium, "-hud", "-display-switch-replay", "-control-port", String(port),
                                "-control-token", "t", "-setup-hints", "off"]
         app.launch()
-        XCTAssertTrue(element(app, "back").waitForExistence(timeout: 30), "Playback")
-        XCTAssertTrue(element(app, "diagnose").waitForExistence(timeout: 5), "HUD on")
+        XCTAssertTrue(element(app, "diagnose").waitForExistence(timeout: 30), "HUD on")
         // During the mode switch (2.9 s) HUD and diagnostics keep running
         Thread.sleep(forTimeInterval: 1)
         let during = try display()
@@ -68,7 +67,7 @@ final class DisplayCriteriaTests: XCTestCase {
         // End of playback: Menu, released after 2 s
         remote.press(.menu)
         Thread.sleep(forTimeInterval: 0.8)
-        if element(app, "back").exists { remote.press(.menu) }
+        if element(app, "play_pause").exists { remote.press(.menu) }
         Thread.sleep(forTimeInterval: 3.5)
         let e = try display()
         print("DISPLAY after end: set \(e["criteria_set"] ?? "-"), cleared \(number(e, "criteria_deleted_count"))")

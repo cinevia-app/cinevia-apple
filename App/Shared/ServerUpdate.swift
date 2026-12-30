@@ -50,7 +50,7 @@ extension ServerPageStore {
         updateInProgress = true
         defer { updateInProgress = false }
         do {
-            update = try await c.json(Update.self, "POST", "/update/review")
+            update = try await c.json(Update.self, "POST", "/update/check")
             updateStatus = .present
             updateNotice = nil
             await loadServer(server)
@@ -154,14 +154,14 @@ extension ServerPageStore {
 
     static func stepText(_ a: Update) -> String {
         switch a.step {
-        case "laden": a.percent.map { String(localized: "Downloading … \($0) %") } ?? String(localized: "Downloading …")
+        case "load": a.percent.map { String(localized: "Downloading … \($0) %") } ?? String(localized: "Downloading …")
         case "check": String(localized: "Checking signature …")
         case "wait":
             a.waitingUntil.flatMap(ServerConnection.timestamp)
                 .map { String(localized: "Waiting for playback to end (until \($0.formatted(date: .omitted, time: .shortened))) …") }
                 ?? String(localized: "Waiting for playback to end …")
         case "announcement": String(localized: "Restart announced …")
-        case "einspielen": String(localized: "Installing …")
+        case "install": String(localized: "Installing …")
         case "restart": String(localized: "Restarting …")
         default: String(localized: "Running …")
         }
@@ -302,7 +302,7 @@ struct ServerUpdateSection: View {
         if let a = l.update {
             LabeledContent("State", value: ServerPageStore.updateStateText(a))
                 .identifier("update_state")
-            if a.state == .running, let p = a.percent, a.step == "laden" {
+            if a.state == .running, let p = a.percent, a.step == "load" {
                 ProgressView(value: Double(p), total: 100).identifier("update_progress")
             } else if a.state == .running {
                 ProgressView()

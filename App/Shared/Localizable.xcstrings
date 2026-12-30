@@ -1,6 +1,9 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "" : {
+      "shouldTranslate" : false
+    },
     " · Companion audio" : {
       "comment" : "Track detail: audio track from the server's audio file (E-AC-3 converted from DTS)",
       "localizations" : {
@@ -57,7 +60,7 @@
       }
     },
     " · recognised (text recognition, may contain reading errors)" : {
-      "comment" : "Track detail: subtitles the server recognized (OCR) from an image track",
+      "comment" : "Track detail: subtitles the server obtained from an image track via text recognition",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -93,12 +96,12 @@
         }
       }
     },
-    "%@ (from pairing, the server does not support GET /ich)" : {
+    "%@ (from pairing, the server does not support GET /me)" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ (laut Kopplung, der Server kennt GET /ich nicht)"
+            "value" : "%@ (aus der Kopplung, der Server unterstützt GET /me nicht)"
           }
         }
       }
@@ -119,6 +122,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%@-Kern"
+          }
+        }
+      }
+    },
+    "%@ does not answer" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ antwortet nicht"
           }
         }
       }
@@ -153,6 +166,26 @@
         }
       }
     },
+    "%@ is only available as DTS here. This device cannot play that properly." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ gibt es hier nur in DTS. Dieses Gerät kann das nicht richtig wiedergeben."
+          }
+        }
+      }
+    },
+    "%@ is only available as DTS here. This device cannot play that properly. Your server can create a Dolby track from it." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ gibt es hier nur in DTS. Dieses Gerät kann das nicht richtig wiedergeben. Dein Server kann daraus eine Dolby-Spur erstellen."
+          }
+        }
+      }
+    },
     "%@ left" : {
       "localizations" : {
         "de" : {
@@ -173,6 +206,16 @@
         }
       }
     },
+    "%@ no longer accepts this remote. Please pair it again." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ nimmt diese Fernbedienung nicht mehr an. Bitte neu koppeln."
+          }
+        }
+      }
+    },
     "%@ of %@" : {
       "localizations" : {
         "de" : {
@@ -185,6 +228,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%1$@ of %2$@"
+          }
+        }
+      }
+    },
+    "%@ plays as DTS. This device cannot play that properly." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ läuft in DTS. Dieses Gerät kann das nicht richtig wiedergeben."
           }
         }
       }
@@ -205,6 +258,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%@ s"
+          }
+        }
+      }
+    },
+    "%@ then shows a code that you enter here once. You can put the remote away at any time and keep using the app as usual." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ zeigt dann einen Code, den du hier einmal eingibst. Du kannst die Fernbedienung jederzeit weglegen und die App normal weiterbenutzen."
+          }
+        }
+      }
+    },
+    "%@ wants to be the remote control for this device." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ möchte dieses Gerät fernbedienen."
           }
         }
       }
@@ -818,6 +891,47 @@
         }
       }
     },
+    "%lld more places" : {
+      "comment" : "End of a list of positions in a movie",
+      "localizations" : {
+        "de" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld weitere Stelle"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld weitere Stellen"
+                }
+              }
+            }
+          }
+        },
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld more place"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld more places"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "%lld movies" : {
       "localizations" : {
         "de" : {
@@ -908,6 +1022,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%1$lld of %2$lld"
+          }
+        }
+      }
+    },
+    "%lld of %lld files checked" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$lld von %2$lld Dateien geprüft"
           }
         }
       }
@@ -1416,6 +1540,10 @@
         }
       }
     },
+    "/media/movies" : {
+      "localizations" : {},
+      "shouldTranslate" : false
+    },
     "0 ms" : {
       "localizations" : {
         "de" : {
@@ -1436,6 +1564,46 @@
         }
       }
     },
+    "1. Open the invitation on the iPhone in Cinevia." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1. Öffne die Einladung am iPhone in Cinevia."
+          }
+        }
+      }
+    },
+    "10 seconds back" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "10 Sekunden zurück"
+          }
+        }
+      }
+    },
+    "12 seconds back, briefly with subtitles" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "12 Sekunden zurück, kurz mit Untertiteln"
+          }
+        }
+      }
+    },
+    "2. Choose “Set Up an Apple TV” and point the camera at this code." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "2. Wähle „Apple TV einrichten“ und halte die Kamera auf diesen Code."
+          }
+        }
+      }
+    },
     "2. In a terminal on the server" : {
       "localizations" : {
         "de" : {
@@ -1452,6 +1620,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "3. Mit einem KI-Assistenten"
+          }
+        }
+      }
+    },
+    "30 seconds forward" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "30 Sekunden vor"
           }
         }
       }
@@ -1486,6 +1664,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "60 Sekunden zurück oder vor"
+          }
+        }
+      }
+    },
+    "A code was requested only just now. Please wait a few minutes and try again." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Es wurde gerade erst ein Code angefordert. Bitte warte ein paar Minuten und versuche es noch einmal."
           }
         }
       }
@@ -1696,6 +1884,16 @@
         }
       }
     },
+    "All %lld files checked" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alle %lld Dateien geprüft"
+          }
+        }
+      }
+    },
     "All Genres" : {
       "localizations" : {
         "de" : {
@@ -1736,12 +1934,32 @@
         }
       }
     },
+    "All movies and episodes: %lld of %lld done" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alle Filme und Folgen: %lld von %lld fertig"
+          }
+        }
+      }
+    },
     "All titles are playable." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Alle Titel sind abspielbar."
+          }
+        }
+      }
+    },
+    "Allow remote control from iPhone and iPad" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fernbedienung durch iPhone und iPad erlauben"
           }
         }
       }
@@ -1772,6 +1990,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Winkel %lld"
+          }
+        }
+      }
+    },
+    "Another server answers at this address. For your safety, nothing was connected." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unter dieser Adresse antwortet ein anderer Server. Zu deiner Sicherheit wurde nichts verbunden."
           }
         }
       }
@@ -2007,6 +2235,16 @@
         }
       }
     },
+    "Back %lld minutes" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld Minuten zurück"
+          }
+        }
+      }
+    },
     "Back %lld seconds" : {
       "localizations" : {
         "de" : {
@@ -2063,6 +2301,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Täglich sichern"
+          }
+        }
+      }
+    },
+    "Back to %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zurück zu %@"
+          }
+        }
+      }
+    },
+    "Back to “%@”" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zurück zu „%@“"
           }
         }
       }
@@ -2259,6 +2517,16 @@
         }
       }
     },
+    "Camera for the code on the Apple TV" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kamera für den Code auf dem Apple TV"
+          }
+        }
+      }
+    },
     "Cancel" : {
       "localizations" : {
         "de" : {
@@ -2285,6 +2553,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Einlesen abbrechen"
+          }
+        }
+      }
+    },
+    "Cancel and Remove Server" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abbrechen und Server entfernen"
           }
         }
       }
@@ -2427,7 +2705,7 @@
         }
       }
     },
-    "Changes need the permission pflegen (maintain)." : {
+    "Changes need the permission maintain." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -2473,6 +2751,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Kapitel %lld"
+          }
+        }
+      }
+    },
+    "Chapter %lld of %lld" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kapitel %lld von %lld"
+          }
+        }
+      }
+    },
+    "Chapter %lld of %lld · %@ left in this chapter" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kapitel %lld von %lld · noch %@ in diesem Kapitel"
           }
         }
       }
@@ -2602,7 +2900,7 @@
       }
     },
     "Checksum" : {
-      "comment" : "Job kind: checksum",
+      "comment" : "Job kind checksum",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -2638,6 +2936,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Datei wählen …"
+          }
+        }
+      }
+    },
+    "Choose Server" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Server wählen"
           }
         }
       }
@@ -2708,6 +3016,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Gewählt"
+          }
+        }
+      }
+    },
+    "Cinevia may not use the camera." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cinevia darf die Kamera nicht benutzen."
+          }
+        }
+      }
+    },
+    "Cinevia on that device is too old for this. Please update it there first." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cinevia ist auf dem Gerät zu alt dafür. Bitte dort zuerst aktualisieren."
           }
         }
       }
@@ -2808,6 +3136,22 @@
         }
       }
     },
+    "Close panel" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Schließen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Close"
+          }
+        }
+      }
+    },
     "Code" : {
       "localizations" : {
         "de" : {
@@ -2824,6 +3168,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Code (6 Ziffern)"
+          }
+        }
+      }
+    },
+    "Code or link" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Code oder Link"
           }
         }
       }
@@ -2895,7 +3249,7 @@
       }
     },
     "Companion audio failed – limited audio" : {
-      "comment" : "Notice: the audio file failed, the app plays the original DTS track through its own core decoder",
+      "comment" : "Notice: the audio file failed, the app plays the original DTS track via its own core decoder",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -2906,7 +3260,7 @@
       }
     },
     "Companion audio failed – playing the original track" : {
-      "comment" : "Notice: the audio file failed, the app plays the original track of the same language",
+      "comment" : "Notice: the audio file failed, the app plays the original track in the same language",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -2939,7 +3293,7 @@
       }
     },
     "Companion audio unavailable – limited audio" : {
-      "comment" : "Notice: the server's audio file is missing, the app plays DTS through its own core decoder",
+      "comment" : "Notice: the server's audio file is missing, the app plays DTS via its own core decoder",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -3025,6 +3379,56 @@
         }
       }
     },
+    "Connect to this server?" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mit diesem Server verbinden?"
+          }
+        }
+      }
+    },
+    "Connect to “%@”?" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mit „%@“ verbinden?"
+          }
+        }
+      }
+    },
+    "Connect with Invitation" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mit Einladung verbinden"
+          }
+        }
+      }
+    },
+    "Connecting to %@ …" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verbindung zu %@ …"
+          }
+        }
+      }
+    },
+    "Connecting …" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verbinden …"
+          }
+        }
+      }
+    },
     "Container" : {
       "localizations" : {
         "de" : {
@@ -3101,6 +3505,16 @@
         }
       }
     },
+    "Control" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Steuern"
+          }
+        }
+      }
+    },
     "Control via API and MCP" : {
       "localizations" : {
         "de" : {
@@ -3111,8 +3525,18 @@
         }
       }
     },
+    "Controls Cinevia on an Apple TV or another iPhone or iPad. Cinevia has to be open there." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Steuert Cinevia auf einem Apple TV oder einem anderen iPhone oder iPad. Cinevia muss dort geöffnet sein."
+          }
+        }
+      }
+    },
     "Conversion" : {
-      "comment" : "Job kind: conversion",
+      "comment" : "Job kind transcode",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -3233,7 +3657,7 @@
       }
     },
     "Convert DVD" : {
-      "comment" : "Job kind: video conversion",
+      "comment" : "Job kind convert_video",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -3264,12 +3688,22 @@
       }
     },
     "Convert audio" : {
-      "comment" : "Job kind: audio conversion",
+      "comment" : "Job kind convert_audio",
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ton umwandeln"
+          }
+        }
+      }
+    },
+    "Convert before playing" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Erst umwandeln"
           }
         }
       }
@@ -3386,7 +3820,7 @@
         }
       }
     },
-    "Converting requires the permission pflegen (maintain)." : {
+    "Converting requires the permission maintain." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -3396,7 +3830,7 @@
         }
       }
     },
-    "Converting requires the permission pflegen (maintain). Ask the server administrator to start the conversion." : {
+    "Converting requires the permission maintain. Ask the server administrator to start the conversion." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -3416,12 +3850,52 @@
         }
       }
     },
+    "Create Dolby Audio Now" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dolby-Ton jetzt erstellen"
+          }
+        }
+      }
+    },
+    "Create Invitation" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Einladung erstellen"
+          }
+        }
+      }
+    },
     "Create Token" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Token erzeugen"
+          }
+        }
+      }
+    },
+    "Creating it requires the permission maintain. Ask the server administrator." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zum Erstellen fehlt diesem Gerät das Recht „Pflegen“. Bitte die Person fragen, die den Server verwaltet."
+          }
+        }
+      }
+    },
+    "Creating …" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wird erstellt …"
           }
         }
       }
@@ -3452,6 +3926,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "DVDs, die für dieses Gerät umgewandelt werden müssen (%lld)"
+          }
+        }
+      }
+    },
+    "Damaged" : {
+      "comment" : "A movie file with missing parts, short form in a tile",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Beschädigt"
           }
         }
       }
@@ -3607,7 +4092,7 @@
       }
     },
     "Disc information" : {
-      "comment" : "Origin of a match",
+      "comment" : "Source of an identification",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -3627,12 +4112,42 @@
         }
       }
     },
+    "Discard" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verwerfen"
+          }
+        }
+      }
+    },
     "Display requested %@ Hz" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Anzeige gewünscht %@ Hz"
+          }
+        }
+      }
+    },
+    "Dolby audio is being created" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dolby-Ton wird erstellt"
+          }
+        }
+      }
+    },
+    "Dolby audio is ready and switched on" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dolby-Ton fertig und eingeschaltet"
           }
         }
       }
@@ -4004,7 +4519,7 @@
       }
     },
     "Fetch metadata" : {
-      "comment" : "Job kind: enrichment",
+      "comment" : "Job kind anreicherung",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -4045,7 +4560,7 @@
       }
     },
     "File name" : {
-      "comment" : "Origin of a match",
+      "comment" : "Source of an identification",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -4121,6 +4636,16 @@
         }
       }
     },
+    "First open the invitation on this iPhone, then choose “Set Up an Apple TV”." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Öffne zuerst die Einladung auf diesem iPhone und wähle dann „Apple TV einrichten“."
+          }
+        }
+      }
+    },
     "Folder" : {
       "localizations" : {
         "de" : {
@@ -4131,12 +4656,72 @@
         }
       }
     },
+    "For example Living Room" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zum Beispiel Wohnzimmer"
+          }
+        }
+      }
+    },
+    "For this, “On the local network” has to be on." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dafür muss „Im lokalen Netz“ eingeschaltet sein."
+          }
+        }
+      }
+    },
+    "For whom?" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Für wen?"
+          }
+        }
+      }
+    },
+    "Forget" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vergessen"
+          }
+        }
+      }
+    },
+    "Forget %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ entfernen"
+          }
+        }
+      }
+    },
     "Format" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Format"
+          }
+        }
+      }
+    },
+    "Forward %lld minutes" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld Minuten vor"
           }
         }
       }
@@ -4309,6 +4894,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Grün"
+          }
+        }
+      }
+    },
+    "Guest" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gast"
           }
         }
       }
@@ -4584,7 +5179,7 @@
       }
     },
     "Import" : {
-      "comment" : "Job kind: import",
+      "comment" : "Job kind import",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -4600,6 +5195,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Im Fenster bleibt das Display des Mac bei seiner Rate. Im Vollbild schaltet die App auf eine passende feste Rate (etwa 50 Hz für 25 Bilder/s) und beim Verlassen zurück."
+          }
+        }
+      }
+    },
+    "In the controls: “Repair Sound”" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In der Steuerung: „Ton reparieren“"
           }
         }
       }
@@ -4735,12 +5340,52 @@
       }
     },
     "Inventory list" : {
-      "comment" : "Origin of a match",
+      "comment" : "Source of an identification",
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Bestandsliste"
+          }
+        }
+      }
+    },
+    "Invitation" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Einladung"
+          }
+        }
+      }
+    },
+    "Invitation for %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Einladung für %@"
+          }
+        }
+      }
+    },
+    "Invite Someone" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jemanden einladen"
+          }
+        }
+      }
+    },
+    "Is Cinevia open there, and is remote control allowed in its settings? As soon as it is back, this continues by itself. Nothing starts on this %@." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ist Cinevia dort geöffnet und die Fernbedienung in den Einstellungen erlaubt? Sobald das Gerät wieder da ist, geht es von selbst weiter. Auf diesem %@ startet nichts."
           }
         }
       }
@@ -4771,6 +5416,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Aufträge …"
+          }
+        }
+      }
+    },
+    "Jump here" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hierhin springen"
           }
         }
       }
@@ -4915,6 +5570,16 @@
         }
       }
     },
+    "Left/Right searches, OK jumps" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Links/Rechts sucht, OK springt"
+          }
+        }
+      }
+    },
     "Library" : {
       "localizations" : {
         "de" : {
@@ -4936,7 +5601,7 @@
       }
     },
     "Limited audio" : {
-      "comment" : "Notice at start: DTS through the app's own core decoder",
+      "comment" : "Notice at start: DTS via our own core decoder",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -5307,7 +5972,7 @@
       }
     },
     "NFO file" : {
-      "comment" : "Origin of a match",
+      "comment" : "Source of an identification",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -5547,12 +6212,42 @@
         }
       }
     },
+    "No audio track is playing." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Es läuft keine Tonspur."
+          }
+        }
+      }
+    },
+    "No camera on this device." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dieses Gerät hat keine Kamera."
+          }
+        }
+      }
+    },
     "No candidates. Use “Change…” to enter a different search term, the year, or series and episode." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Keine Kandidaten. Mit „Ändern …“ einen anderen Suchbegriff, das Jahr oder Serie und Folge angeben."
+          }
+        }
+      }
+    },
+    "No damaged files found." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keine beschädigten Dateien gefunden."
           }
         }
       }
@@ -5603,6 +6298,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Keine neuere Fassung gemeldet"
+          }
+        }
+      }
+    },
+    "No other device with Cinevia open found on the network." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kein anderes Gerät mit geöffnetem Cinevia im Netz gefunden."
           }
         }
       }
@@ -5764,6 +6469,16 @@
         }
       }
     },
+    "Not now" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jetzt nicht"
+          }
+        }
+      }
+    },
     "Not playable" : {
       "localizations" : {
         "de" : {
@@ -5844,6 +6559,79 @@
         }
       }
     },
+    "Nothing has changed on %@ yet." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Auf %@ hat sich noch nichts geändert."
+          }
+        }
+      }
+    },
+    "Nothing is playing there right now." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dort läuft gerade nichts."
+          }
+        }
+      }
+    },
+    "OK" : {
+      "shouldTranslate" : false
+    },
+    "OK jumps · Back zooms out" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "OK springt · Zurück zoomt heraus"
+          }
+        }
+      }
+    },
+    "OK jumps · Back: chapters" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "OK springt · Zurück: Kapitel"
+          }
+        }
+      }
+    },
+    "OK jumps · Down: sections · Back closes" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "OK springt · Runter: Unterkapitel · Zurück schließt"
+          }
+        }
+      }
+    },
+    "OK jumps, Back cancels" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "OK springt, Zurück bricht ab"
+          }
+        }
+      }
+    },
+    "OK zooms in · Play starts here · Back closes" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "OK zoomt hinein · Play startet hier · Zurück schließt"
+          }
+        }
+      }
+    },
     "Off" : {
       "localizations" : {
         "de" : {
@@ -5904,12 +6692,32 @@
         }
       }
     },
+    "On the Apple TV, open Cinevia and choose “Set Up with iPhone”. Then point the camera at the code." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Öffne Cinevia auf dem Apple TV und wähle „Mit iPhone einrichten“. Halte dann die Kamera auf den Code."
+          }
+        }
+      }
+    },
     "On the local network (HTTPS, Bonjour)" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Im lokalen Netz (HTTPS, Bonjour)"
+          }
+        }
+      }
+    },
+    "One device may then browse and play from anywhere. The invitation is valid for one day." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ein Gerät darf dann von überall stöbern und abspielen. Die Einladung gilt einen Tag."
           }
         }
       }
@@ -5924,12 +6732,43 @@
         }
       }
     },
+    "Only connect if you know who sent you this invitation. It works for one device only." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verbinde dich nur, wenn du weißt, von wem die Einladung kommt. Sie gilt nur für ein Gerät."
+          }
+        }
+      }
+    },
+    "Only connect if you know who sent you this invitation. It works for one device only. The name comes from the invitation; the server’s address is %@." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verbinde dich nur, wenn du weißt, von wem die Einladung kommt. Sie gilt nur für ein Gerät. Der Name stammt aus der Einladung; die Adresse des Servers ist %@."
+          }
+        }
+      }
+    },
     "Only failed or cancelled jobs can be retried." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Nur fehlgeschlagene oder abgebrochene Aufträge lassen sich wiederholen."
+          }
+        }
+      }
+    },
+    "Open %@ in %@" : {
+      "comment" : "Button: another disc of the same movie, with its resolution",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ in %2$@ öffnen"
           }
         }
       }
@@ -6010,6 +6849,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Freiwillig: Mit einem eigenen Schlüssel von TMDB holt der Server Poster und Laufzeiten zusätzlich von dort. Den Schlüssel gibt es mit einem Konto bei TMDB; es gelten die Nutzungsbedingungen von TMDB. Ohne Schlüssel bleibt alles wie bisher."
+          }
+        }
+      }
+    },
+    "Or type this code in Cinevia on the other Apple TV:" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Oder diesen Code in Cinevia auf dem anderen Apple TV eingeben:"
+          }
+        }
+      }
+    },
+    "Or type this code there under “Invitation”:" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Oder diesen Code dort unter „Einladung“ eingeben:"
           }
         }
       }
@@ -6144,12 +7003,32 @@
         }
       }
     },
+    "Pair %@ again" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ neu koppeln"
+          }
+        }
+      }
+    },
     "Pair Another Server …" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Weiteren Server koppeln …"
+          }
+        }
+      }
+    },
+    "Pair a new device" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Neues Gerät koppeln"
           }
         }
       }
@@ -6214,6 +7093,26 @@
         }
       }
     },
+    "Part from %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ausschnitt ab %@"
+          }
+        }
+      }
+    },
+    "Parts of these discs could not be read. Clean the disc and read it again; the entry disappears once the new file has replaced the old one." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Teile dieser Discs ließen sich nicht lesen. Disc reinigen und neu einlesen; der Eintrag verschwindet, sobald die neue Datei die alte ersetzt hat."
+          }
+        }
+      }
+    },
     "Pattern off" : {
       "localizations" : {
         "de" : {
@@ -6240,6 +7139,36 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Pause"
+          }
+        }
+      }
+    },
+    "Paused" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pause"
+          }
+        }
+      }
+    },
+    "Paused on %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pausiert auf %@"
+          }
+        }
+      }
+    },
+    "Paused while someone is watching." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pausiert, solange jemand schaut."
           }
         }
       }
@@ -6351,6 +7280,16 @@
         }
       }
     },
+    "Play on %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Auf %@ abspielen"
+          }
+        }
+      }
+    },
     "Play or pause" : {
       "localizations" : {
         "de" : {
@@ -6401,12 +7340,32 @@
         }
       }
     },
+    "Playing on %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Läuft auf %@"
+          }
+        }
+      }
+    },
     "Plays automatically as soon as the version is ready." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Spielt von selbst, sobald die Fassung fertig ist."
+          }
+        }
+      }
+    },
+    "Please ask the owner of the server for a new invitation." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bitte den Besitzer des Servers um eine neue Einladung."
           }
         }
       }
@@ -6491,6 +7450,16 @@
         }
       }
     },
+    "Position in the film" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stelle im Film"
+          }
+        }
+      }
+    },
     "Position: bottom" : {
       "localizations" : {
         "de" : {
@@ -6517,6 +7486,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Poster aus TMDB"
+          }
+        }
+      }
+    },
+    "Press OK, then “Repair Sound”" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "OK drücken, dann „Ton reparieren“"
           }
         }
       }
@@ -6647,6 +7626,46 @@
         }
       }
     },
+    "Put away" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Weglegen"
+          }
+        }
+      }
+    },
+    "Put the remote away, choose a film and tap “Play on %@”." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Leg die Fernbedienung weg, such einen Film aus und tippe auf „Auf %@ abspielen“."
+          }
+        }
+      }
+    },
+    "QR code for setting up with an iPhone" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "QR-Code zum Einrichten mit einem iPhone"
+          }
+        }
+      }
+    },
+    "QR code with the invitation" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "QR-Code mit der Einladung"
+          }
+        }
+      }
+    },
     "Queue" : {
       "localizations" : {
         "de" : {
@@ -6687,6 +7706,46 @@
         }
       }
     },
+    "Read again" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Neu einlesen"
+          }
+        }
+      }
+    },
+    "Read again (%lld)" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Neu einlesen (%lld)"
+          }
+        }
+      }
+    },
+    "Read again (%lld) …" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Neu einlesen (%lld) …"
+          }
+        }
+      }
+    },
+    "Read again …" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Neu einlesen …"
+          }
+        }
+      }
+    },
     "Reads every video and disc image file in full (about 20 minutes per 100 GB on a Raspberry Pi). Outside the night window for conversions the server waits; you can cancel at any time, and checksums already computed are kept." : {
       "localizations" : {
         "de" : {
@@ -6718,7 +7777,7 @@
       }
     },
     "Recognise subtitles" : {
-      "comment" : "Job kind: subtitle recognition",
+      "comment" : "Job kind recognize_subtitles",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -6768,7 +7827,7 @@
         }
       }
     },
-    "Recognising subtitles requires the permission pflegen (maintain)." : {
+    "Recognising subtitles requires the permission maintain." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -6784,6 +7843,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Erschienen"
+          }
+        }
+      }
+    },
+    "Remote for" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fernbedienung für"
           }
         }
       }
@@ -6844,6 +7913,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Zertifikat erneuern"
+          }
+        }
+      }
+    },
+    "Repair Sound" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ton reparieren"
           }
         }
       }
@@ -7018,7 +8097,7 @@
         }
       }
     },
-    "Retrying requires the permission pflegen (maintain)." : {
+    "Retrying requires the permission maintain." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -7275,6 +8354,16 @@
         }
       }
     },
+    "Scan Code" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Code scannen"
+          }
+        }
+      }
+    },
     "Scan now" : {
       "localizations" : {
         "de" : {
@@ -7286,12 +8375,22 @@
       }
     },
     "Scan source" : {
-      "comment" : "Job kind: scan",
+      "comment" : "Job kind scan",
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Quelle einlesen"
+          }
+        }
+      }
+    },
+    "Scan the code with your phone’s camera, then share the link from there with Messages, Mail or AirDrop." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scanne den Code mit der Kamera deines Handys und teile den Link von dort über Nachrichten, Mail oder AirDrop."
           }
         }
       }
@@ -7332,6 +8431,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Wird eingelesen …"
+          }
+        }
+      }
+    },
+    "Scenes" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Szenen"
           }
         }
       }
@@ -7432,6 +8541,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Staffel %lld"
+          }
+        }
+      }
+    },
+    "Sections of chapter %lld" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unterkapitel von Kapitel %lld"
           }
         }
       }
@@ -7556,6 +8675,36 @@
         }
       }
     },
+    "Set Up an Apple TV" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apple TV einrichten"
+          }
+        }
+      }
+    },
+    "Set Up with iPhone" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mit iPhone einrichten"
+          }
+        }
+      }
+    },
+    "Set Up “%@” Instead" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stattdessen „%@“ einrichten"
+          }
+        }
+      }
+    },
     "Set Up…" : {
       "localizations" : {
         "de" : {
@@ -7606,6 +8755,36 @@
         }
       }
     },
+    "Share Link" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Link teilen"
+          }
+        }
+      }
+    },
+    "Share the link with the person it is for." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Teile den Link mit der Person, für die er ist."
+          }
+        }
+      }
+    },
+    "Share …" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Teilen …"
+          }
+        }
+      }
+    },
     "Show Details" : {
       "localizations" : {
         "de" : {
@@ -7622,6 +8801,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Diagnose einblenden"
+          }
+        }
+      }
+    },
+    "Show code" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Code anzeigen"
           }
         }
       }
@@ -7713,7 +8902,7 @@
       }
     },
     "Sidecar file" : {
-      "comment" : "Origin of a match",
+      "comment" : "Source of an identification",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -7804,7 +8993,7 @@
       }
     },
     "Smooth motion" : {
-      "comment" : "Job kind: smoothing",
+      "comment" : "Job kind smooth",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -7820,6 +9009,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Die Glättungsprobe läuft …"
+          }
+        }
+      }
+    },
+    "Someone shares their library with you, or you want to watch yours away from home? Enter the code or paste the link. Films come directly from that server." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jemand teilt seine Mediathek mit dir, oder du willst deine unterwegs sehen? Gib den Code ein oder füge den Link ein. Die Filme kommen direkt von diesem Server."
+          }
+        }
+      }
+    },
+    "Something is playing" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Es läuft etwas"
           }
         }
       }
@@ -7850,6 +9059,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Sortiert: %@"
+          }
+        }
+      }
+    },
+    "Sound" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ton"
+          }
+        }
+      }
+    },
+    "Sound is fine" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ton in Ordnung"
           }
         }
       }
@@ -7950,6 +9179,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Heute begonnen: %lld von höchstens %lld"
+          }
+        }
+      }
+    },
+    "Starting on %@ …" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Startet auf %@ …"
           }
         }
       }
@@ -8278,6 +9517,76 @@
         }
       }
     },
+    "That code is not right. Please look again." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Code stimmt nicht. Bitte noch einmal nachsehen."
+          }
+        }
+      }
+    },
+    "That device is not connected to your media server." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das Gerät ist nicht mit deinem Medienserver verbunden."
+          }
+        }
+      }
+    },
+    "That did not work. Please try again." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das hat nicht geklappt. Bitte versuche es noch einmal."
+          }
+        }
+      }
+    },
+    "That is not a complete invitation. Please compare it character by character." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das ist keine vollständige Einladung. Bitte vergleiche sie Zeichen für Zeichen."
+          }
+        }
+      }
+    },
+    "That is not the code from “Set Up with iPhone” on the Apple TV." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das ist nicht der Code von „Mit iPhone einrichten“ auf dem Apple TV."
+          }
+        }
+      }
+    },
+    "The Apple TV does not answer. Are both devices in the same Wi-Fi?" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das Apple TV antwortet nicht. Sind beide Geräte im selben WLAN?"
+          }
+        }
+      }
+    },
+    "The Apple TV now asks whether to connect. Please confirm there." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das Apple TV fragt jetzt, ob es sich verbinden soll. Bitte dort bestätigen."
+          }
+        }
+      }
+    },
     "The PIN is not correct." : {
       "localizations" : {
         "de" : {
@@ -8328,6 +9637,16 @@
         }
       }
     },
+    "The check for damaged files is switched off on the server." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Prüfung auf beschädigte Dateien ist am Server ausgeschaltet."
+          }
+        }
+      }
+    },
     "The checksum did not match; nothing was installed." : {
       "localizations" : {
         "de" : {
@@ -8344,6 +9663,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Der Code ist abgelaufen (er gilt 5 Minuten) oder der Server wurde neu gestartet. Bitte einen neuen Code anfordern."
+          }
+        }
+      }
+    },
+    "The code is no longer valid. Please have a new one shown." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Code gilt nicht mehr. Bitte lass dir einen neuen anzeigen."
           }
         }
       }
@@ -8438,6 +9767,26 @@
         }
       }
     },
+    "The device does not answer. Is Cinevia open there?" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das Gerät antwortet nicht. Ist Cinevia dort geöffnet?"
+          }
+        }
+      }
+    },
+    "The device identifies itself differently than before. Please pair it again." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das Gerät weist sich anders aus als bisher. Bitte neu koppeln."
+          }
+        }
+      }
+    },
     "The download was interrupted." : {
       "localizations" : {
         "de" : {
@@ -8488,6 +9837,26 @@
         }
       }
     },
+    "The film keeps running. When the sound is ready, the player switches over by itself." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Film läuft solange weiter. Ist der Ton fertig, schaltet der Player von selbst um."
+          }
+        }
+      }
+    },
+    "The iPhone has to be in the same Wi-Fi. This Apple TV asks before it connects." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das iPhone muss im selben WLAN sein. Dieses Apple TV fragt, bevor es sich verbindet."
+          }
+        }
+      }
+    },
     "The library always shows one server. Progress, watchlist and cache are kept separately for each server." : {
       "localizations" : {
         "de" : {
@@ -8524,6 +9893,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Die neue Fassung startete nicht, die vorige läuft wieder."
+          }
+        }
+      }
+    },
+    "The owner of “%@” still has to approve this device. This page continues by itself." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Besitzer von „%@“ muss dieses Gerät noch freigeben. Danach geht es hier von selbst weiter."
+          }
+        }
+      }
+    },
+    "The owner still has to approve this device before it works away from home." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Besitzer muss dieses Gerät noch freigeben, bevor es unterwegs funktioniert."
           }
         }
       }
@@ -8658,6 +10047,16 @@
         }
       }
     },
+    "The server does not answer. Is this device connected to the internet, and is the server switched on?" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Server antwortet nicht. Ist dieses Gerät mit dem Internet verbunden und der Server eingeschaltet?"
+          }
+        }
+      }
+    },
     "The server does not support jobs." : {
       "localizations" : {
         "de" : {
@@ -8784,6 +10183,16 @@
         }
       }
     },
+    "The server is starting …" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Server fängt an …"
+          }
+        }
+      }
+    },
     "The server lists no sources." : {
       "localizations" : {
         "de" : {
@@ -8800,6 +10209,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Neue Kandidaten zum geänderten Suchbegriff sucht der Server beim nächsten Abgleich."
+          }
+        }
+      }
+    },
+    "The server no longer allows this device to play. Try again, or ask for a new invitation." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Server erlaubt diesem Gerät die Wiedergabe nicht mehr. Versuche es erneut oder bitte um eine neue Einladung."
           }
         }
       }
@@ -8850,6 +10269,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Der Server sucht mit Titel und Jahr nach Kandidaten. Die bisherige Kennung (TMDB, Wikidata) fällt weg."
+          }
+        }
+      }
+    },
+    "The server works through the rest one after another and starts no new one while someone is watching." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Server arbeitet die übrigen nacheinander ab und startet keine neue, solange jemand schaut."
           }
         }
       }
@@ -8924,6 +10353,16 @@
         }
       }
     },
+    "The whole film at a glance" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der ganze Film auf einen Blick"
+          }
+        }
+      }
+    },
     "The year must be between 1870 and 2100." : {
       "localizations" : {
         "de" : {
@@ -8984,6 +10423,16 @@
         }
       }
     },
+    "This device already uses that server. The invitation works for one device only: to invite someone, share it instead of connecting here." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dieses Gerät nutzt diesen Server schon. Die Einladung gilt nur für ein Gerät: Um jemanden einzuladen, teile sie, statt dich hier zu verbinden."
+          }
+        }
+      }
+    },
     "This device cannot play MPEG-2. The server converts the movie to H.264 once; after that it plays here." : {
       "localizations" : {
         "de" : {
@@ -8994,12 +10443,72 @@
         }
       }
     },
+    "This device was not approved" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dieses Gerät wurde nicht freigegeben"
+          }
+        }
+      }
+    },
+    "This disc could not be read completely. Please read it again." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diese Disc ließ sich nicht vollständig lesen. Bitte neu einlesen."
+          }
+        }
+      }
+    },
+    "This disc could not be read completely: picture or sound is missing at %@. Please read it again." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diese Disc ließ sich nicht vollständig lesen: Bild oder Ton fehlen bei %@. Bitte neu einlesen."
+          }
+        }
+      }
+    },
+    "This disc image is encrypted and cannot be played." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dieses Disc-Abbild ist verschlüsselt und lässt sich nicht abspielen."
+          }
+        }
+      }
+    },
     "This explains why fewer DVDs are converted than there are in the folder." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Das erklärt, warum weniger DVDs umgewandelt werden, als im Ordner liegen."
+          }
+        }
+      }
+    },
+    "This film has no subtitles, it only goes back." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dieser Film hat keine Untertitel, es geht nur zurück."
+          }
+        }
+      }
+    },
+    "This invitation does not work: it is wrong, expired or already used. Please ask for a new one." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diese Einladung funktioniert nicht: Sie ist falsch, abgelaufen oder schon benutzt. Bitte lass dir eine neue geben."
           }
         }
       }
@@ -9024,12 +10533,43 @@
         }
       }
     },
+    "This server does not accept invitations." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dieser Server nimmt keine Einladungen an."
+          }
+        }
+      }
+    },
+    "This server does not check files for damage yet. Please update it." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dieser Server prüft Dateien noch nicht auf Schäden. Bitte aktualisieren."
+          }
+        }
+      }
+    },
     "This server does not support that." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Das kann dieser Server nicht."
+          }
+        }
+      }
+    },
+    "This track" : {
+      "comment" : "Sentence start instead of a language name",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diese Spur"
           }
         }
       }
@@ -9101,6 +10641,16 @@
         }
       }
     },
+    "Too many attempts. Please wait a few minutes, then try again." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zu viele Versuche. Bitte warte ein paar Minuten und versuche es dann erneut."
+          }
+        }
+      }
+    },
     "Too many requests. Please wait a moment." : {
       "localizations" : {
         "de" : {
@@ -9152,6 +10702,16 @@
       }
     },
     "Try Again" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Erneut versuchen"
+          }
+        }
+      }
+    },
+    "Try again" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -9257,6 +10817,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Server aktualisieren?"
+          }
+        }
+      }
+    },
+    "Use as a remote" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Als Fernbedienung benutzen"
+          }
+        }
+      }
+    },
+    "Use this %@ as the remote for “%@”?" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dieses %1$@ als Fernbedienung für „%2$@“ benutzen?"
           }
         }
       }
@@ -9404,6 +10984,16 @@
         }
       }
     },
+    "Waiting for approval" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Warten auf Freigabe"
+          }
+        }
+      }
+    },
     "Waiting for playback to end (until %@) …" : {
       "localizations" : {
         "de" : {
@@ -9434,6 +11024,26 @@
         }
       }
     },
+    "What do you call this device?" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wie nennst du dieses Gerät?"
+          }
+        }
+      }
+    },
+    "What was that?" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Was war das?"
+          }
+        }
+      }
+    },
     "When paired, the app accepts commands via the server while it is in the foreground." : {
       "localizations" : {
         "de" : {
@@ -9450,6 +11060,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Wo steht der Code?"
+          }
+        }
+      }
+    },
+    "Which code does the screen show?" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Welcher Code steht auf dem Bildschirm?"
           }
         }
       }
@@ -9474,6 +11094,16 @@
         }
       }
     },
+    "Whoever has the link or code first gets in. It contains your internet address; send it only to the person it is for. Valid for one day, for one device." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wer Link oder Code zuerst einlöst, kommt hinein. Darin steckt deine Internetadresse; schick ihn nur an die Person, für die er ist. Gilt einen Tag und für ein Gerät."
+          }
+        }
+      }
+    },
     "Why 60 Hz?" : {
       "localizations" : {
         "de" : {
@@ -9485,7 +11115,7 @@
       }
     },
     "Wikidata" : {
-      "comment" : "Origin of a match",
+      "comment" : "Source of an identification",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -9551,6 +11181,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Mit: %@"
+          }
+        }
+      }
+    },
+    "Withdraw Invitation" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Einladung zurückziehen"
           }
         }
       }
@@ -9621,6 +11261,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Gelb"
+          }
+        }
+      }
+    },
+    "You are here" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Du bist hier"
           }
         }
       }
@@ -9730,7 +11380,7 @@
       }
     },
     "by hand" : {
-      "comment" : "Origin of a match",
+      "comment" : "Source of an identification",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -9791,7 +11441,7 @@
       }
     },
     "confirmed" : {
-      "comment" : "Match of a title",
+      "comment" : "Identification of a title",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -10111,6 +11761,17 @@
         }
       }
     },
+    "limited" : {
+      "comment" : "Sound panel: DTS track that plays only with limitations",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "eingeschränkt"
+          }
+        }
+      }
+    },
     "locked" : {
       "localizations" : {
         "de" : {
@@ -10332,6 +11993,16 @@
         }
       }
     },
+    "not playable on this device, and the server cannot convert this format" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "auf diesem Gerät nicht abspielbar, und der Server kann dieses Format nicht umwandeln"
+          }
+        }
+      }
+    },
     "not playable, needs the converter" : {
       "localizations" : {
         "de" : {
@@ -10394,7 +12065,7 @@
       }
     },
     "open" : {
-      "comment" : "Match of a title",
+      "comment" : "Identification of a title",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -10494,6 +12165,16 @@
         }
       }
     },
+    "plays here only after the server has converted this DVD once" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "läuft hier erst, wenn der Server diese DVD einmal umgewandelt hat"
+          }
+        }
+      }
+    },
     "reachable" : {
       "localizations" : {
         "de" : {
@@ -10541,6 +12222,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "abgelehnt (%@)"
+          }
+        }
+      }
+    },
+    "remote control" : {
+      "comment" : "Role of a control access grant",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fernbedienung"
           }
         }
       }
@@ -10652,7 +12344,7 @@
       }
     },
     "suggested" : {
-      "comment" : "Match of a title",
+      "comment" : "Identification of a title",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -10825,6 +12517,16 @@
         }
       }
     },
+    "“%@” now asks whether to connect. Please confirm there." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "„%@“ fragt jetzt, ob es sich verbinden soll. Bitte dort bestätigen."
+          }
+        }
+      }
+    },
     "“%@”: The file is no longer on the server." : {
       "localizations" : {
         "de" : {
@@ -10864,10 +12566,6 @@
           }
         }
       }
-    },
-    "/media/movies" : {
-      "localizations" : {},
-      "shouldTranslate" : false
     }
   },
   "version" : "1.0"

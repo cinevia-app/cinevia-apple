@@ -52,7 +52,7 @@ struct ConverterSetupTests {
     }
 
     /// The resume in which the converter was set up (otherwise the first): under load with a release build running
-    /// alongside, another resume ("Sprung" to 0) without setup followed it, and the test took the last one
+    /// alongside, another resume ("Jump" to 0) without setup followed it, and the test took the last one
     static func setup(_ s: PlaybackStart) -> PlaybackStart.Resume? {
         s.resumes.first { $0.setupMs != nil } ?? s.resumes.first
     }
@@ -76,7 +76,7 @@ struct ConverterSetupTests {
         }
         let d = await e.diagnostics()
         // Under load (release build alongside, load 35) two starts were added after opening, the last one only a
-        // "Sprung" to 0 without setup: what counts is the new start in which the converter was set up
+        // "Jump" to 0 without setup: what counts is the new start in which the converter was set up
         let all = d.playbackStarts ?? []
         let newOnes = Array(all.suffix(max(1, all.count - before)))
         // Origin of the resumes (1y (2)): per new start the kind and resumes with reason, setup and converter time
@@ -167,7 +167,7 @@ struct ConverterSetupTests {
         #expect(e.smoothingProblem?.contains("mock fails") == true)
     }
 
-    /// Origin of 1y (2): under load the start only contained the resume "Sprung" to 0 (the first resume after `open` is
+    /// Origin of 1y (2): under load the start only contained the resume "Jump" to 0 (the first resume after `open` is
     /// called that when it does not begin at a continue-watching position) without setup. The main thread was occupied
     /// by other tests, the resume only got its turn after the setup and did not have to wait. Reproduced by the test
     /// blocking the main thread until the setup is done (or has failed): no `setupMs`, no new resume.
@@ -205,7 +205,7 @@ struct ConverterSetupTests {
         let start = try #require(await e.diagnostics().playbackStarts?.last)
         print("SETUP done before (fails \(fails)): \(start.kind), path \(start.method), resumes "
               + start.resumes.map { "\($0.reason) \($0.targetS) s, setup \($0.setupMs ?? -1) ms, converter \($0.converterMs ?? -1) ms" }.joined(separator: "; "))
-        #expect(start.resumes.map(\.reason) == ["Sprung"], "\(start.resumes)")
+        #expect(start.resumes.map(\.reason) == ["Jump"], "\(start.resumes)")
         let on = try #require(start.resumes.first)
         #expect(on.setupMs == nil && on.converterParallel == nil, "nothing to wait for: \(on)")
         #expect((on.converterMs ?? .infinity) < 100, "\(on)")

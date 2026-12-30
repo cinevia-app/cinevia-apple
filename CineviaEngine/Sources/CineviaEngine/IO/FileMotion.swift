@@ -187,6 +187,9 @@ public final class FileMotion: @unchecked Sendable {
                 let rank: [Verdict: Int] = [.next: 0, .givenUp: 1, .method: 2]
                 if worst.map({ rank[a]! > rank[$0]! }) ?? true { worst = a }
             }
+            // Gone for one reader is gone for all: playback stops now and asks at once, while blocks fetched in advance for
+            // likely jumps may still be waiting for their next attempt
+            if a == .method { (snapshot.lastExit, snapshot.lastEnd) = (.method, Date()) }
             guard waiting == 0, snapshot.waiting else { return nil }
             snapshot.waiting = false
             snapshot.nextAttempt = nil

@@ -15,6 +15,13 @@ import Foundation
 //                                            confirm; prints device_id and the device token
 //   control-tool server-path --address … --token t --device <id> [--fingerprint hex] [--seconds n]
 //                                            server path with a mock against a real server, status per second
+//   control-tool remote-target [--code-file <file>]
+//                                            simulated device: remote control only, with a mock that plays
+//   control-tool remote find               Cinevia apps on the network that can be controlled
+//   control-tool remote pair --device <id> --store <file> [--code-file <file>]
+//                                            pair as a remote control; the code comes from stdin or from the file
+//   control-tool remote measure --store <file> [--count n]
+//                                            while something plays: time from press to answer for pause and play
 
 let arguments = Array(CommandLine.arguments.dropFirst())
 
@@ -83,8 +90,34 @@ func mainProgram() async throws {
         }
         await method.pauseControl("end")
         print("End: status=\(method.status.text) messages=\(method.messages) error=\(method.lastError ?? "-")")
+    case "remote-target":
+        // A device to try the remote control on without a real app: remote only, announced like the app, something plays
+        let app = AppMock()
+        _ = try await app.start(PlaybackRequest(source: .address("/sample.mkv")))
+        var k = Probe.configuration(loopbackPort: nil, lanPort: 0)
+        k.bonjourType = "_cinevia-app._tcp"
+        k.deviceName = "Probe"
+        k.remoteOnly = true
+        k.platform = "tvos"
+        let d = try Probe.service(app: app, token: nil, configuration: k)
+        try await d.start()
+        print("Remote target on port \(d.state.lanPort ?? 0)")
+        var shown: String?
+        while true {
+            let pin = d.pairing.pendingRequest?.pin
+            if pin != shown {
+                shown = pin
+                if let file = value("--code-file") {
+                    if let pin { try Data(pin.utf8).write(to: URL(fileURLWithPath: file), options: .atomic) } else { try? FileManager.default.removeItem(atPath: file) }
+                }
+                print("code \(pin == nil ? "gone" : "shown")")
+            }
+            try await Task.sleep(for: .milliseconds(200))
+        }
+    case "remote":
+        try await remote()
     default:
-        FileHandle.standardError.write(Data("Usage: control-tool tools | openapi | reference | service [--port n] [--lan] [--token t] | pair … | server-path …\n".utf8))
+        FileHandle.standardError.write(Data("Usage: control-tool tools | openapi | reference | service [--port n] [--lan] [--token t] | pair … | server-path … | remote-target | remote find|pair|measure\n".utf8))
         exit(2)
     }
 }
@@ -101,6 +134,77 @@ func library() async throws -> LibraryClient {
         print("Note: /server names fingerprint \(f), the certificate has \(g)")
     }
     return c
+}
+
+/// The same client as in the app, for trying out and measuring a real device
+@MainActor
+func remote() async throws {
+    let browser = RemoteBrowser(service: "_cinevia-app._tcp", ownID: "control-tool")
+    var found: [RemoteDevice] = []
+    let begin = ContinuousClock.now
+    var first: Duration?
+    browser.changed = { found = $0; if first == nil, !$0.isEmpty { first = ContinuousClock.now - begin } }
+    browser.start()
+    defer { browser.stop() }
+    func device(_ id: String?) async throws -> RemoteDevice {
+        for _ in 0..<100 {
+            if let d = found.first(where: { $0.id == id }) { return d }
+            try await Task.sleep(for: .milliseconds(100))
+        }
+        throw ControlError("device_unreachable", "Device not found on the network")
+    }
+    switch arguments.dropFirst().first {
+    case "find":
+        try await Task.sleep(for: .seconds(6))
+        for d in found { print("\(d.name)  id=\(d.id)  \(d.address)  \(d.fingerprint.prefix(12))…") }
+        print("\(found.count) found, first after \(first.map { "\($0)" } ?? "-")")
+    case "pair":
+        guard let store = value("--store") else { throw ControlError("invalid_request", "--store missing") }
+        let d = try await device(value("--device"))
+        let c = RemoteClient(address: d.address, fingerprint: d.fingerprint, token: nil)
+        let p = try await c.requestPairing(name: "control-tool", kind: .computer, platform: "macos")
+        print("\(d.name) now shows the code")
+        var code: String?
+        if let file = value("--code-file") {
+            for _ in 0..<200 where code == nil {
+                code = try? String(contentsOfFile: file, encoding: .utf8)
+                if code == nil { try await Task.sleep(for: .milliseconds(250)) }
+            }
+        } else { code = readLine() }
+        let r = try await c.confirmPairing(p.id, code: (code ?? "").trimmingCharacters(in: .whitespacesAndNewlines))
+        let data = try JSONEncoder().encode(RemotePairing(id: d.id, name: d.name, fingerprint: d.fingerprint, token: r.token))
+        guard FileManager.default.createFile(atPath: store, contents: data, attributes: [.posixPermissions: 0o600]) else {
+            throw ControlError("invalid_request", "Cannot write \(store)")
+        }
+        print("paired, permissions \(r.permissions.map(\.rawValue).joined(separator: ","))")
+    case "measure":
+        guard let store = value("--store") else { throw ControlError("invalid_request", "--store missing") }
+        let p = try JSONDecoder().decode(RemotePairing.self, from: Data(contentsOf: URL(fileURLWithPath: store)))
+        let d = try await device(p.id)
+        let c = RemoteClient(address: d.address, fingerprint: p.fingerprint, token: p.token)
+        func ms(_ t: Duration) -> Double { Double(t.components.attoseconds) / 1e15 + Double(t.components.seconds) * 1000 }
+        let t0 = ContinuousClock.now
+        let start = try await c.state()
+        print(String(format: "connect + state %.0f ms, status %@", ms(ContinuousClock.now - t0), start.status.rawValue))
+        guard start.status == .playing else { throw ControlError("nothing_playing", "Start something first") }
+        var times: [String: [Double]] = [:]
+        var wrong = 0
+        for i in 0..<(value("--count").flatMap(Int.init) ?? 20) * 2 {
+            let pause = i % 2 == 0
+            let t = ContinuousClock.now
+            let s = try await c.control(ControlCommand(command: pause ? .pause : .next))
+            times[pause ? "pause" : "play", default: []].append(ms(ContinuousClock.now - t))
+            if s.status != (pause ? .paused : .playing) { wrong += 1 }
+            try await Task.sleep(for: .milliseconds(700))
+        }
+        for (k, l) in times.sorted(by: { $0.key < $1.key }) {
+            let o = l.sorted()
+            print(String(format: "%@: n=%d median %.0f ms, 90 %% %.0f ms, max %.0f ms", k, o.count, o[o.count / 2], o[o.count * 9 / 10], o[o.count - 1]))
+        }
+        print("answers with another status than asked for: \(wrong)")
+    default:
+        throw ControlError("invalid_request", "remote find | pair | measure")
+    }
 }
 
 setvbuf(stdout, nil, _IOLBF, 0)

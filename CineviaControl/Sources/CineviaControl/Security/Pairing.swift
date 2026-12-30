@@ -16,6 +16,7 @@ public final class Pairing: @unchecked Sendable {
         public var platform: String
         public var validUntil: Date
         public var failedAttempts: Int
+        public var role: Role
     }
 
     public static let validity: TimeInterval = 300
@@ -49,7 +50,7 @@ public final class Pairing: @unchecked Sendable {
         }
     }
 
-    public func requests(_ a: PairingRequest, address: String?) throws -> PairingProcess {
+    public func requests(_ a: PairingRequest, address: String?, role: Role? = nil) throws -> PairingProcess {
         let name = a.deviceName.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !name.isEmpty, name.count <= 64 else {
             throw ControlError("invalid_request", "device_name must have 1 to 64 characters.", status: 400)
@@ -68,7 +69,7 @@ public final class Pairing: @unchecked Sendable {
             list.append(t)
             requestsPerAddress[key] = list
             let o = Open(id: "pair-" + Random.hex(4), pin: Random.digits(6), deviceName: name, platform: a.platform,
-                          validUntil: t.addingTimeInterval(Self.validity), failedAttempts: 0)
+                          validUntil: t.addingTimeInterval(Self.validity), failedAttempts: 0, role: role ?? self.role)
             open = o
             return (o, operationLocked(o, status: .waiting))
         }
@@ -118,7 +119,7 @@ public final class Pairing: @unchecked Sendable {
             throw ControlError("wrong_code", "The PIN is not correct.", status: 400)
         case .ok(let o):
             changed?(nil)
-            let (z, token) = try accessGrants.new(name: o.deviceName, role: role, validFor: Self.tokenValidity,
+            let (z, token) = try accessGrants.new(name: o.deviceName, role: o.role, validFor: Self.tokenValidity,
                                               origin: "pairing")
             Audit.info("Pairing \(id) confirmed: access grant \(z.id) \"\(z.name)\" role \(z.role.rawValue)")
             return PairingResult(deviceId: z.id, token: token, tokenId: z.id, permissions: z.role.permissions,
@@ -133,6 +134,19 @@ public final class Pairing: @unchecked Sendable {
             open = nil
         }
         changed?(nil)
+    }
+
+    /// Withdrawn by the client that asked (only it knows the id): the code disappears from the screen.
+    @discardableResult
+    public func withdraw(_ id: String) -> Bool {
+        let hit = lock.withLock {
+            guard open?.id == id else { return false }
+            done[id] = .discarded
+            open = nil
+            return true
+        }
+        if hit { changed?(nil) }
+        return hit
     }
 
     private func operationLocked(_ o: Open, status: PairingStatus) -> PairingProcess {

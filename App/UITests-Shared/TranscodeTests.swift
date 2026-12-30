@@ -40,8 +40,10 @@ final class TranscodeTests: XCTestCase {
         continueAfterFailure = false
     }
 
-    func start(_ server: String, hold: Bool = false) async throws -> XCUIApplication {
+    /// `prepare`: mock paths requested after the reset, before the app starts
+    func start(_ server: String, hold: Bool = false, prepare: [String] = []) async throws -> XCUIApplication {
         try await post("\(server)/mock/reset?hold=\(hold ? 1 : 0)")
+        for p in prepare { try await post(server + p) }
         let app = XCUIApplication()
         app.launchArguments = ["-app.home", "library", "-server", server, "-server-token", "demo", "-setup-hints", "off",
                                "-control-port", String(port), "-control-token", token]
@@ -158,6 +160,9 @@ final class TranscodeTests: XCTestCase {
         let z = try await state()
         XCTAssertEqual(z["file_id"] as? String, "dat-2005", "original on the Mac: \(z)")
         #else
+        // The header does not call the DVD unplayable, it leads to the card
+        let play = (try await control("GET", "/view")["elements"] as? [[String: Any]] ?? []).first { $0["id"] as? String == "play:dat-2005" }
+        XCTAssertEqual(play?["text"] as? String, "Convert before playing", "\(play ?? [:])")
         XCTAssertTrue(find(app, "convert"), "card")
         try await pressButton(app, "transcode_create")
         let snapshot = element(app, "transcode_state")
@@ -268,7 +273,7 @@ final class TranscodeTests: XCTestCase {
         XCTAssertTrue(header.label.contains("4"), "count in the header: \(header.label)")
         XCTAssertTrue(find(app, "to_transcode:tit-2101"), "episode DVD in the list")
         // Entry opens the detail page with the card
-        try await pressButton(app, "to-transcode:tit-2005")
+        try await pressButton(app, "to_transcode:tit-2005")
         XCTAssertTrue(find(app, "convert", timeout: 20), "detail page with card")
 
         // Series view: convert season 1
@@ -432,11 +437,39 @@ final class TranscodeTests: XCTestCase {
         XCTAssertEqual(l.first?["missing"] as? [String], ["ffmpeg"], "\(u)")
         XCTAssertNotNil(u["hint"] as? String)
         try await control("POST", "/view", ["screen": "server_state"])
-        XCTAssertTrue(find(app, "server_hint:transcoder_without_tool", timeout: 20), "notice on the server page")
+        XCTAssertTrue(find(app, "server_hint:converter_without_tool", timeout: 20), "notice on the server page")
         let s = try await control("GET", "/server/status")
         let g = (s["reasons"] as? [[String: Any]]) ?? []
         XCTAssertEqual(g.first?["code"] as? String, "converter_without_tool", "\(s)")
         XCTAssertEqual(s["status"] as? String, "limited")
+    }
+
+    /// Files the disc could not be read completely (`POST /mock/damaged`): place on the detail page, list in the settings
+    func testDamagedFile() async throws {
+        guard let server = env["CINEVIA_TRANSCODE"] else { throw XCTSkip("CINEVIA_TRANSCODE missing (convert-mock)") }
+        let app = try await start(server, prepare: ["/mock/damaged", "/mock/damaged?title=tit-2101"])
+        try await waitForServer()
+        try await control("POST", "/view", ["title_id": "tit-2001"])
+        XCTAssertTrue(element(app, "file_damaged").waitForExistence(timeout: 20), "notice on the detail page")
+        let text = element(app, "file_damaged").label
+        print("DAMAGED detail: \(text)")
+        XCTAssertTrue(text.contains("45:41") && text.contains("55:18"), text)
+        try await control("POST", "/view", ["screen": "damaged"])
+        XCTAssertTrue(find(app, "damaged:tit-2001", timeout: 20), "list Read again")
+        XCTAssertTrue(find(app, "damaged_progress", timeout: 20), "how far the check is")
+        print("DAMAGED progress: \(element(app, "damaged_progress").label)")
+        let shot = XCTAttachment(screenshot: app.screenshot())
+        shot.lifetime = .keepAlways
+        add(shot)
+        // Episodes: the row in the series view says so
+        try await control("POST", "/view", ["screen": "library"])
+        try await control("POST", "/view", ["activate": "series:ser-n-hafenamt-lindholm"])
+        XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "Damaged")).firstMatch
+            .waitForExistence(timeout: 20), "damaged episode in the series view")
+        // An intact title says nothing
+        try await control("POST", "/view", ["title_id": "tit-2003"])
+        try await Task.sleep(for: .seconds(2))
+        XCTAssertFalse(element(app, "file_damaged").exists, "intact title")
     }
 
     func testRetryFailed() async throws {
@@ -448,7 +481,7 @@ final class TranscodeTests: XCTestCase {
         XCTAssertTrue(find(app, "job:job-90"), "job with result_inconsistent")
         let line = element(app, "job:job-90").label
         print("TRANSCODE error: \(line)")
-        XCTAssertTrue(line.contains("Fuge 3") && line.contains("Ton 1"), "self-check details: \(line)")
+        XCTAssertTrue(line.contains("Seam 3") && line.contains("Audio 1"), "self-check details: \(line)")
         // Messages in the app's language, details and retryable via the control API
         let l = try await control("GET", "/jobs")
         let all = (l["items"] as? [[String: Any]]) ?? []

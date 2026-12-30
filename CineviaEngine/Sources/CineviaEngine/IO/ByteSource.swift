@@ -29,10 +29,19 @@ public enum ByteSourceError: Error, CustomStringConvertible, Sendable {
         switch self {
         case let .cannotOpen(path, err): "File cannot be opened: \(path) (errno \(err))"
         case let .readFailed(err): "Read error (errno \(err))"
-        case let .http(status, url, code): "HTTP \(status)\(code.map { " (\($0))" } ?? "") for \(url.absoluteString)"
-        case let .rangeNotSupported(url): "Server does not deliver partial ranges (Range): \(url.absoluteString)"
-        case let .invalidResponse(url): "Unexpected response from \(url.absoluteString)"
+        case let .http(status, url, code): "HTTP \(status)\(code.map { " (\($0))" } ?? "") for \(Self.shown(url))"
+        case let .rangeNotSupported(url): "Server does not deliver partial ranges (Range): \(Self.shown(url))"
+        case let .invalidResponse(url): "Unexpected response from \(Self.shown(url))"
         }
+    }
+
+    /// Without query and login: a stream address carries its access there, and this text ends up on screen and in the log.
+    static func shown(_ url: URL) -> String {
+        guard var c = URLComponents(url: url, resolvingAgainstBaseURL: true) else { return url.path }
+        c.query = nil
+        c.user = nil
+        c.password = nil
+        return c.string ?? url.path
     }
 }
 
@@ -130,7 +139,7 @@ public final class HTTPByteSource: ByteSource, @unchecked Sendable {
         // Server gone (restart, network): re-request the same range with backoff, up to the deadline (NetzWiederverbindung).
         // The feeder waits meanwhile, the engine buffers; afterwards it continues at the same position.
         let network = NetworkReconnect.shared
-        var earliest: Date?
+        var earliest: Double?
         var attempt = 0
         while true {
             do {
@@ -138,9 +147,10 @@ public final class HTTPByteSource: ByteSource, @unchecked Sendable {
                 if earliest != nil { network.reconnected(url) }
                 return d
             } catch let f where NetworkReconnect.temporary(f) {
-                let now = Date()
+                // Without the time in the background (`NetworkReconnect.setAway`)
+                let now = network.activeTime
                 if earliest == nil { earliest = now }
-                let rest = network.deadline - now.timeIntervalSince(earliest!)
+                let rest = network.deadline - (now - earliest!)
                 guard rest > 0 else {
                     network.givenUp(url, f)
                     throw f

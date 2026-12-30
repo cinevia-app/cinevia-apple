@@ -423,6 +423,11 @@ public actor MP4Demuxer: MediaDemuxer {
         return target
     }
 
+    public func entryPoint(near time: Nanoseconds, within: Nanoseconds, track: UInt64?) async -> Nanoseconds? {
+        guard !isFragmented, let ref = reference ?? track.map({ UInt32(truncatingIfNeeded: $0) }), let s = trackInfos[ref] else { return nil }
+        return (samples[ref] ?? []).lazy.filter(\.sync).map { s.pts($0) }.filter { abs($0 - time) <= within }.min { abs($0 - time) < abs($1 - time) }
+    }
+
     /// Loads the fragment that contains `time`: from the fragment list the last one with time <= time; if it is the last
     /// known one, the following fragment headers are read until one starts later
     private func findFragment(_ time: Nanoseconds) async throws {

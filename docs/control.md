@@ -107,6 +107,35 @@ Paths: MCP `/mcp`, REST `/api/v2/…`, description `/api/v2/openapi.json` and `/
     "app stalled" with a timestamp.
   - `app_stalled`: the tool did not finish within its deadline (10 s, some longer), while the main thread did answer.
 
+## Taking an invitation from an iPhone
+
+"Set Up with iPhone" on the Apple TV shows `cinevia://receive#v=1&a=<ip:port,…>&k=<certificate, hex>&t=<secret>` as a QR code
+(`InvitationReceiver`, `HandOverLink`). While it is on the screen, at most two minutes, `POST /api/v2/handover` takes
+`{"secret", "url"}` once, without a token and only over TLS; `url` must be an invitation (400), the secret must be the one shown
+(403 `handover_expired`). The answer is 204, and the device asks on its own screen whether to connect. The iPhone accepts only
+private IP addresses in the code and pins the certificate. While an invitation or this code is on the screen, `screenshot` and
+`get_view_image` return 409 `invitation_shown`.
+
+## Remote control from another Cinevia app
+
+An iPhone or iPad with Cinevia controls another Cinevia app (`RemoteHandset`, `RemoteCard` in the app; `RemoteClient`,
+`RemoteBrowser` in CineviaControl) through this interface.
+
+- **Role `remote`**, outside the order `read < control < manage`: allowed are only the tools in `RemoteScope` (playback,
+  tracks, chapters, next episode, sleep timer, own token), never `address` or `playlist`. `open_link` only for an invitation
+  (`cinevia://connect#…`): the device then asks on its own screen whether to connect. It only comes from pairing with
+  `POST /api/v2/pairing?scope=remote` and cannot be assigned. `get_state` is allowed every 250 ms (reserve 4).
+- **Remote only** is how the app listens as delivered, while "Control via API and MCP" is off: LAN with TLS on a free port,
+  no loopback, no `/mcp`, no description; access grants with another role get 403. Pairing always grants `remote`. The
+  setting "Allow remote control from iPhone and iPad" is on for tvOS and iOS (there only once a server is paired, because
+  of the question for the local network) and off for macOS. Off also applies while the full API is on: no `remote=1`,
+  pairing with `scope=remote` and existing remotes get 403 `remote_off`.
+- **Bonjour**: the TXT record carries `remote=1` and `platform` (`tvos`, `ios`, `macos`).
+- `DELETE /api/v2/pairing/{id}` withdraws the own request, so that the code does not stay on the screen.
+- The client pins the fingerprint of the pairing and renews its token after 60 of 180 days.
+- Trying it out: `control-tool remote-target` and `control-tool remote find|pair|measure`;
+  `scripts/remote-control-check.sh` runs the whole way by touch with two simulators.
+
 ## MCP resources and prompts
 
 Resources (`resources/list`, `resources/templates/list`, `resources/read`) return the same data as
@@ -260,14 +289,15 @@ a hint on what is searched (`search_empty`). Older servers without `match_reason
 | series | `back`, `next:<title_id>` (Continue with SxxEyy), `episode:<title_id>` per episode (text SxxEyy, progress, followed by the episode description); episodes hidden by the age rating are missing |
 | title (Engine 51) | additionally: `version:<file>` (selection per version, ✓ selected, details technical data and file; activate selects), `badge` (badges of the selected version), `column:audio`, `column:subtitle`, `column:matching` (details: text of the column, for example "Confirmed · Disc title … · Runtime 1:38:00 matches"), `chapter_show` (button, details open/closed; expands the chapters of the selected version), `tmdb_hint` (only with images or data from TMDB). Technical data, chapters, tracks and storage locations below refer to the selected version |
 | title | `back`, `meta:<field>` (the server's metadata, text: name, details: value; fields `episode`, `original_title`, `appeared`, `runtime`, `genres`, `fsk`, `director`, `cast`, `language`, `rating`, `episode_description`, `content`, `description`), when locked by the age rating only `locked` (reason) and `rating_unlock`; otherwise `poster` (state in the store, plus the server's `origin <value>` or, if the image is not a poster, "candidate fitted 224×87 in 240×360 pt"), `image_credits` (text as on the page, details the fields of `poster_attribution`), `image_credits_matching` (for the candidate's image, details the image's page), per version `next:<file_id>` (with progress), `play:<file_id>`, `technical:<file_id>:<field>` (text: name, details: value; fields `container`, `angle`, `video`, `resolution`, `aspect_ratio`, `frame_rate` with interlacing and film frame rate for pulldown, `hdr`, `bitrate` with peak, `audio`), `track:<file_id>:<kind>-<nr>` (kind `video`, `audio`, `subtitles`; text: language, codec, channels; playable or not, hint), `chapter_start:<file_id>:<n>`, `location:<file_id>:<location_id>` (source: path; playing / server picks this one / fallback location / unreachable), `location_change:<file_id>` (after a switch); `matching_hint` (at the top, only for an open title or non-matching evidence: "Check matching: …", once the check list is there with " · Best candidate: Title (Year) · Reason" (the best candidate's first counter-reason, otherwise its first reason); activate scrolls to the matching and sets `selection` to the first candidate or `matching_change`), `matching` (status with TMDB/Wikidata ID, details: reason), `matching_origin` (text: reconciliation, file name, by hand …; details: the server's value), `evidence:<n>` (field, matches or not), `candidate:<n>` (from GET /review?title=, best first, text: Title (Year); details separated by ` · `: `TMDB <id>`/`Wikidata <id>`, points in %, `jahr <y>` or `jahr -`, `originaltitel …`, `source tmdb|wikidata|-`, `frame <state> <path>` (state in the store: `present (W×H px)`, `loading`, `none`, `not requested`) or `frame none` (the server names none: placeholder), `gruende <codes>` (messages `candidate_*`, comma), `grund_text …` (in the app's language, separated by ` | `), `vorgelesen …` (text for VoiceOver); since Engine 34, server 1172964; disabled without the right `maintain` or if already selected), `candidates_none` (no candidate: points to "Change …"), `same:<a+b>` (same movies from `duplicates`: title with year, reason), `same_merge:<a+b>` and `same_separate:<a+b>` (only with the right `maintain`; the first title remains), `matching_confirm` (only once the rights are known), `matching_change` (opens the form, only with the right `maintain`), `matching_undo` (after an own change; details: what is undone), `matching_working` (during the request), `matching_reconcile` (after "Change": the server looks for candidates at the next scan); with the form open `matching_field_title`, `matching_field_year`, `matching_field_kind` (movie/episode), `matching_field_series`, `matching_field_season`, `matching_field_episode`, `matching_error`, `matching_send`, `matching_cancel`, `permissions` (maintain/no maintain/being checked; details: source server or fallback), `last_check` |
-| playback | `back`, `tracks`, `play_pause`, `seek-60`, `spulen-<step>`, `spulen+<step>`, `seek+60`, `chapter_menu` (with chapters), `speed`, `sleep_timer` (remaining time, `details` the kind), `offset` (when set), `frame_in_frame` (iOS/macOS, when supported; `details` active/possible/not possible), on tvOS, as long as "Match Content" is off, `display_adjustment` (badge) and `why_60hz` (opens the card); with tracks: `track:<nr>`, `offset:audio+10`, `offset:audio-100`, `offset:subtitle±…`, `offset:zero`, `subtitle:size-`/`size+`/`position`/`background`/`standard`, `speed:<rate>`, `sleep_timer:<minutes>`/`sleep_timer:chapter_end`/`sleep_timer:title_end`/`sleep_timer:off`; with the chapter bar (`reveal: chapter`): `chapter:<n>` |
+| playback | `back`, `tracks`, `play_pause`, `seek-60`, `seek-<step>`, `seek+<step>`, `seek+60`, `chapter_menu` (with chapters), `speed`, `sleep_timer` (remaining time, `details` the kind), `offset` (when set), `frame_in_frame` (iOS/macOS, when supported; `details` active/possible/not possible), on tvOS, as long as "Match Content" is off, `display_adjustment` (badge) and `why_60hz` (opens the card); with tracks: `track:<nr>`, `offset:audio+10`, `offset:audio-100`, `offset:subtitle±…`, `offset:zero`, `subtitle:size-`/`size+`/`position`/`background`/`standard`, `speed:<rate>`, `sleep_timer:<minutes>`/`sleep_timer:chapter_end`/`sleep_timer:title_end`/`sleep_timer:off`; with the chapter bar (`reveal: chapter`): `chapter:<n>` |
 | settings | `close`, `app.autoplay`, `app.age_rating` (limit, read only), `age_rating_change` (disabled: PIN via `set_age_rating`), tvOS `setup:<id>` (state), while open `setup_show:<id>` and `setup_off:<id>` (Don't ask again) (page of the app: identifiers `rating_pin`, `rating_continue`, `rating_level`, `rating_without_fsk`, `rating_new_pin`, `rating_save`, `rating_message`; the page itself: identifiers `app.audio_language`, `app.subtitle_language`, `app.home`, `app.diagnose`, `app.audio_pcm` (with diagnostics), `server_switch`, `feedback` on macOS and iOS) |
 | jobs | `job:<id>` (kind, title, status, progress with queue position and remaining time, message), `job_detail:<id>:<n>` (findings of the self-check for `result_inconsistent`), `job_cancel:<id>` for own waiting or running jobs, `job_retry:<id>` for `error` or `canceled` (right `maintain`) |
 | not_playable | `not_playable:<title_id>` (title, details: reason), `not_playable_more` (next page), `not_playable_empty`; activate opens the detail page |
+| damaged | `damaged:<title_id>` (title, details: year), `damaged_more` (next page), `damaged_empty`, `damaged_progress` (how many files the server has checked); activate opens the detail page |
 | setup | `hint:<id>` (heading, details: why), `hint_measured` (when only one switch was missing during a playback), `hint_step:1` to `:4`, `hint_frame` (image of the settings page), `hint_settings` (opens the device settings), `hint_later`; after returning with success briefly `hint_done` |
 
 `navigate` executes in this order:
-1. `screen` (`selection`, `server`, `library`, `playback`, `settings`, `jobs`, `not_playable`; `back` goes back one step like the Menu button);
+1. `screen` (`selection`, `server`, `library`, `playback`, `settings`, `jobs`, `not_playable`, `damaged`; `back` goes back one step like the Menu button);
 2. `title_id` (open the title; waits until the versions are loaded);
 3. `address`;
 4. `search` (library; waits for the server's answer);
@@ -389,6 +419,10 @@ Settings ▸ "Not playable (n)" (`not_playable_open`, screen `not_playable`) lis
 | Tool | Tier / role | What |
 |---|---|---|
 | `list_unavailable` | read | app REST `GET /unavailable`: `snapshot` (`unknown`, `present`, `error`), `count` (from `total`), `filter` (false: the server does not know `?available=`, then only those of the first page), `per_reason` (code: count), `items[]` (`title_id`, `title`, `year`, `reason`, `text` as on screen), `further`, `hidden` (above the age rating), `message` |
+
+Damaged files (`File.integrity`, `TitleSummary.damaged`, server from 2.1.0): the detail page names the places that could not be read
+(element `file_damaged`), tiles and episodes say "Damaged"; Settings ▸ "Read again (n)" (`damaged_open`, screen `damaged`) lists
+them (`GET /titles?damaged=true`). Playing stays possible.
 
 Probe: `scripts/availability-check.py` against the transcode mock (`/mock/gone`, `/mock/back`).
 

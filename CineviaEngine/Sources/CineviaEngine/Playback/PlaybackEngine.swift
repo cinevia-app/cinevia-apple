@@ -30,6 +30,8 @@ public struct TrackSummary: Identifiable, Sendable, Hashable {
     public var isLimited = false
     /// Audio track from the server's audio file (companion audio, E-AC-3)
     public var isCompanion = false
+    /// Audio channels as far as known
+    public var channels: Int?
     public var id: UInt64 { number }
 }
 
@@ -170,6 +172,8 @@ public struct PlaybackDiagnostics: Sendable, Codable {
     public var telecine: InverseTelecine.Stats?
     /// Interlaced MPEG-2 at 25 frames/s (PAL): own path with deinterlacing (film 25p, video 50p), numbers and mode
     public var interlaced: Deinterlacer.Stats?
+    /// VC-1: numbers of the engine's own decoder
+    public var vc1: VC1VideoPath.Stats?
     /// Converter output frames that reached the renderer after their PTS (too late, hardly shown)
     public var videoLate = 0
     /// Audio buffer and underruns (audio under load, run AG)
@@ -222,6 +226,8 @@ public struct BufferingProfile: Sendable, Equatable, Codable {
     public static let network = BufferingProfile(name: "network", prebuffer: 3, pauseControl: 0.5, next: 3, burst: 6, networkBlocks: 3)
     public static let networkUnderLoad = BufferingProfile(name: "network under load", prebuffer: 5, pauseControl: 0.5, next: 5, burst: 10,
                                                 networkBlocks: 6)
+    /// Server reached over the internet: the line varies more than a home network
+    public static let internet = BufferingProfile(name: "internet", prebuffer: 6, pauseControl: 0.5, next: 8, burst: 12, networkBlocks: 8)
 
     public var description: String {
         String(format: "%@ (pre %.0f s, pause %.1f s, resume %.0f s, reserve %.0f s, %d blocks)", name, prebuffer, pauseControl, next,
@@ -327,6 +333,10 @@ public final class PlaybackEngine {
     }
     public private(set) var stalls = 0
     /// Server reports load (`GET /server` `last`): read ahead and prebuffer more. Set by the app from the library.
+    /// The server is reached over the internet (set by the app before opening)
+    public var isServerAway = false {
+        didSet { if isServerAway != oldValue { applyBufferingProfile() } }
+    }
     public var serverUnderLoad = false {
         didSet { if serverUnderLoad != oldValue { applyBufferingProfile() } }
     }
@@ -506,7 +516,7 @@ public final class PlaybackEngine {
         modeOverride = new
         reportMeasurement(w)
         logSmoothingEvent("Switch to \(new.rawValue) (\(reason))")
-        let tb = synchronizer.timebase
+        let tb = videoClock.timebase
         let work = workingSize(new, vf)
         Task { [weak self] in
             do {
@@ -527,7 +537,7 @@ public final class PlaybackEngine {
     /// mode; idling is carried over (in the VM the processor fails, but the switcher can still be checked this way).
     public func switchSmoothingForTesting(_ mode: Smoothing) {
         guard let switcher, let vf = videoFormat, let old = converter else { return }
-        let idle = old.idle, tb = synchronizer.timebase
+        let idle = old.idle, tb = videoClock.timebase
         logSmoothingEvent("Test switch to \(mode.rawValue)")
         let work = workingSize(mode, vf)
         Task { [weak self] in
@@ -648,6 +658,8 @@ public final class PlaybackEngine {
 
     /// Mode for a video format: automatic or fixed choice
     private func decision(_ vf: VideoFormat?) -> SmoothingDecision {
+        // The converter decodes with VideoToolbox, which has no VC-1.
+        if vf?.codecType == VideoDecoderSupport.vc1 { return .init(mode: .off, automatic: autoSmoothing != nil, reason: "VC-1") }
         if var a = autoSmoothing {
             guard let vf else { return .init(mode: .off, automatic: true, reason: "no video") }
             let stream = SmoothingPower.now()
@@ -736,7 +748,14 @@ public final class PlaybackEngine {
         }
     }
     @ObservationIgnored private var lastPowerCheck = 0.0
-    @ObservationIgnored private let synchronizer = AVSampleBufferRenderSynchronizer()
+    @ObservationIgnored private var synchronizer = AVSampleBufferRenderSynchronizer()
+    /// Clock of the video renderer; follows `synchronizer` except right after a jump
+    @ObservationIgnored private let videoClock = VideoClock()
+    @ObservationIgnored private var joinTask: Task<Void, Never>?
+    /// `synchronizer` has run with sound: its audio output has to be stopped before it can start elsewhere
+    @ObservationIgnored private var hasAudioStarted = false
+    /// The audio output needs this long to start (Apple TV over HDMI 350 ms); the sound joins that much later
+    nonisolated static let audioLead = 0.45
     @ObservationIgnored var demuxer: (any MediaDemuxer)?
     /// Name of the reader for diagnostics
     @ObservationIgnored private var readerName: String?
@@ -754,7 +773,8 @@ public final class PlaybackEngine {
     public private(set) var subtitleForcedOnly = false
     @ObservationIgnored private var operations: Task<Void, Never>?
     @ObservationIgnored private var notificationTokens: [NSObjectProtocol] = []
-    @ObservationIgnored private var wantsPlay = false
+    /// Playback is requested, even while the engine is still filling its buffer (`state` ready or paused)
+    @ObservationIgnored public private(set) var wantsPlay = false
     @ObservationIgnored private var restartReason: String?
     @ObservationIgnored private var lastFlush: (time: Date, target: Double)?
     @ObservationIgnored private var consecutiveFlushes = 0
@@ -763,7 +783,7 @@ public final class PlaybackEngine {
     @ObservationIgnored private var stallCount = 0
     /// This long the clock may stop while "playing" (without buffering), then the engine restarts 1 s further on
     static let stallSeconds = 5.0
-    @ObservationIgnored private var restarts = 0
+    @ObservationIgnored private(set) var restarts = 0
     @ObservationIgnored private var restartReasons: [String] = []
     @ObservationIgnored private var bufferMonitor: Task<Void, Never>?
     @ObservationIgnored private var lastAhead: Double?
@@ -800,6 +820,8 @@ public final class PlaybackEngine {
     @ObservationIgnored private var telecinePath: InverseTelecine?
     /// Deinterlacing for MPEG-2 at 25 frames/s (only without smoothing)
     @ObservationIgnored private var deinterlacerPath: Deinterlacer?
+    /// VC-1, decoded by the engine itself
+    @ObservationIgnored private var vc1Path: VC1VideoPath?
     /// Method for interlaced video (default motion adaptive; `ENGINE_INTERLACING=feldverdopplung`, `=0` off)
     public var deinterlaceMethod: Deinterlacer.DeinterlaceMethod? = {
         switch ProcessInfo.processInfo.environment["ENGINE_INTERLACING"] {
@@ -846,14 +868,10 @@ public final class PlaybackEngine {
         // Bit-exact at rate 1.0 (spike AC-3, `engine-probe zeitstrecken`), at 0.75…2 it keeps the pitch
         audioRenderer.audioTimePitchAlgorithm = AudioRegulationCounter.algorithmFromEnvironment()
         audioRegulation.algorithm = audioRenderer.audioTimePitchAlgorithm.rawValue
-        synchronizer.addRenderer(videoRenderer)
+        displayLayer.controlTimebase = videoClock.timebase
+        videoClock.follow(synchronizer.timebase)
         if !audioOff { synchronizer.addRenderer(audioRenderer) }
-        timeObserver = synchronizer.addPeriodicTimeObserver(forInterval: CMTime(value: 1, timescale: 4), queue: .main) { [weak self] t in
-            MainActor.assumeIsolated { self?.tick(t) }
-        }
-        subtitleObserver = synchronizer.addPeriodicTimeObserver(forInterval: CMTime(value: 1, timescale: 20), queue: .main) { [weak self] t in
-            MainActor.assumeIsolated { self?.updateSubtitle(t) }
-        }
+        observeTime()
         bufferMonitor = Task { @MainActor [weak self] in
             while !Task.isCancelled {
                 try? await Task.sleep(for: .milliseconds(100))
@@ -862,6 +880,15 @@ public final class PlaybackEngine {
         }
         if !audioOff { observeAudioOutput() }
         observeAudio()
+    }
+
+    private func observeTime() {
+        timeObserver = synchronizer.addPeriodicTimeObserver(forInterval: CMTime(value: 1, timescale: 4), queue: .main) { [weak self] t in
+            MainActor.assumeIsolated { self?.tick(t) }
+        }
+        subtitleObserver = synchronizer.addPeriodicTimeObserver(forInterval: CMTime(value: 1, timescale: 20), queue: .main) { [weak self] t in
+            MainActor.assumeIsolated { self?.updateSubtitle(t) }
+        }
     }
 
     /// Text in `audioOff` (diagnostics, HUD) while the test mode without audio applies
@@ -962,8 +989,8 @@ public final class PlaybackEngine {
     #endif
 
     private func applyBufferingProfile() {
-        bufferingProfile = bufferingProfileOverride ?? (!isSourceOnNetwork ? .local : serverUnderLoad ? .networkUnderLoad : .network)
-        if isSourceOnNetwork || bufferingProfileOverride != nil { IOSettings.httpReadAheadBlocks = bufferingProfile.networkBlocks }
+        bufferingProfile = bufferingProfileOverride ?? (!isSourceOnNetwork ? .local : isServerAway ? .internet : serverUnderLoad ? .networkUnderLoad : .network)
+        if isSourceOnNetwork || bufferingProfileOverride != nil { IOSettings.httpReadAheadBlocks = isSavingLine ? 1 : bufferingProfile.networkBlocks }
     }
 
     // MARK: - Opening
@@ -980,6 +1007,9 @@ public final class PlaybackEngine {
                      audioOffset: Double = 0, subtitleOffset: Double = 0, display: (width: Int, height: Int)? = nil,
                      fromPoint: Double? = nil, hls hlsURL: URL? = nil, companionAudio: [CompanionAudioTrack] = []) {
         companionAudioOffer = companionAudio.isEmpty ? nil : (companionAudio, headers, session)
+        resetJumps()
+        startPreloading()
+        scenes = SceneFrames { try await MediaOpener.open(url: url, headers: headers, session: session, playlist: playlist) }
         // UHD disc image as HLS from the server (task Engine 52): AVPlayer, fallback to `url` with the own engine
         if let hlsURL {
             openHLS(HLSPath.Target(hls: hlsURL, fallback: url, header: headers, session: session, playlist: playlist,
@@ -987,6 +1017,7 @@ public final class PlaybackEngine {
                                 companionAudio: companionAudio), fromPoint: fromPoint)
             return
         }
+        hlsFallback = nil   // otherwise the diagnostics show the reason of an earlier movie
         // Playback starts with angle 1; `selectAngle` reopens the same source with another one
         let new: @Sendable (Int) async throws -> any MediaDemuxer = { w in
             try await MediaOpener.open(url: url, headers: headers, session: session, playlist: playlist, angle: w)
@@ -1095,6 +1126,9 @@ public final class PlaybackEngine {
         openAngle = nil
         companionAudioOffer = nil
         startPosition = nil
+        resetJumps()
+        startPreloading()
+        scenes = SceneFrames { try await Demuxers.open(source) }
         open(description: source.description, remote: source.isRemote, display: nil, audioOffset: audioOffset, subtitleOffset: subtitleOffset) {
             try await Demuxers.open(source)
         }
@@ -1130,6 +1164,8 @@ public final class PlaybackEngine {
             telecinePath = nil
             deinterlacerPath?.invalidate()
             deinterlacerPath = nil
+            vc1Path?.invalidate()
+            vc1Path = nil
             setClock(0, time: .zero, "open")
             restoreAudio()
             stallTimes = []; firstStalls = []
@@ -1156,10 +1192,15 @@ public final class PlaybackEngine {
                 companionAudioDisruption = nil
                 companionAudioFailed = []
                 let d = await withCompanionAudio(try await make())
-                let mtracks = await d.tracks
+                var mtracks = await d.tracks
                 let info = await d.info
                 demuxer = d
                 readerName = await Demuxers.reader(d)
+                // Film on an HD DVD: 24 frames/s behind the 29.97 of the container (display mode, times)
+                let vc1 = mtracks.firstIndex { $0.kind == .video && $0.isEnabled && VideoDecoderSupport.codec(of: $0) == .vc1 }
+                var vc1Finding: VC1Probe.Finding?
+                if let vc1 { vc1Finding = await VC1Probe.examine(d, track: mtracks[vc1]) }
+                if let vc1, vc1Finding == .film { mtracks[vc1].defaultDuration = VC1Probe.filmDuration }
                 demuxTracks = mtracks
                 angleCount = max(1, info.angle)
                 angle = max(1, info.playedAngle)
@@ -1196,8 +1237,10 @@ public final class PlaybackEngine {
                 videoFormat = nil
                 var videoError: String?
                 if let video, let c = VideoDecoderSupport.codec(of: video), !(await VideoDecoderSupport.isAvailableOffMain(c)) {
-                    // VC-1 everywhere, MPEG-2 on tvOS/iOS: VideoToolbox has no decoder (VideoDecoderSupport)
+                    // MPEG-2 on tvOS/iOS: VideoToolbox has no decoder (VideoDecoderSupport)
                     videoError = "no decoder on this device"
+                } else if vc1Finding == .interlaced {
+                    videoError = "interlaced VC-1 is not supported"
                 } else if let video {
                     do {
                         var f = try VideoFormatFactory.make(for: video)
@@ -1206,7 +1249,7 @@ public final class PlaybackEngine {
                             f = g
                             aspectRatioFromServer = true
                         }
-                        let st = DecoderProbe.sessionStatus(for: f.formatDescription)
+                        let st = f.vc1Headers != nil ? noErr : DecoderProbe.sessionStatus(for: f.formatDescription)
                         if st == noErr {
                             videoFormat = f
                             // Choose right away with the format so that the display (match frame rate, tvOS criteria) switches
@@ -1228,7 +1271,7 @@ public final class PlaybackEngine {
                 let choice = AudioTrackChoice.choose(mtracks)
                 selectedAudioTrack = choice.track
                 audioChoice = choice.reason
-                // A movie without video is not playable even if the audio would work (VC-1, MPEG-2 on tvOS/iOS)
+                // A movie without video is not playable even if the audio would work (MPEG-2 on tvOS/iOS)
                 if let video, videoFormat == nil {
                     state = .failed("\(videoCodecName(video)): \(AudioTrackChoice.needsConverter) (\(videoError ?? "no decoder"))")
                     return
@@ -1332,6 +1375,8 @@ public final class PlaybackEngine {
         // network (file in motion up to 5 min, reconnect up to 60 s, restart with notice) would otherwise hold up
         // closing and every subsequent open of the same engine that long
         operations?.cancel()
+        resetJumps()
+        scenes = nil
         enqueue { [self] in
             hlsStop()
             await stopFeeder()
@@ -1344,6 +1389,8 @@ public final class PlaybackEngine {
             telecinePath = nil
             deinterlacerPath?.invalidate()
             deinterlacerPath = nil
+            vc1Path?.invalidate()
+            vc1Path = nil
             activeSmoothing = .off
             smoothingDecision = nil
             targetRatePlan = nil
@@ -1390,12 +1437,39 @@ public final class PlaybackEngine {
         if state == .playing { state = .paused }
     }
 
+    @ObservationIgnored private var isAway = false
+
+    /// The app leaves the screen (tvOS always, iOS without Picture in Picture): pause and keep the position. The system
+    /// suspends the app a moment later and closes its connections; that time does not count as "server gone".
+    public func enterBackground() {
+        guard !isAway else { return }
+        isAway = true
+        NetworkReconnect.shared.setAway(true)
+        if wantsPlay || state == .playing { pause() }
+    }
+
+    /// Back on the screen: the film waits, paused, at the same position. Read and fill the renderers anew, because
+    /// connections and prepared pictures may be gone after the suspension.
+    public func enterForeground() {
+        guard isAway else { return }
+        isAway = false
+        NetworkReconnect.shared.setAway(false)
+        guard hls == nil, demuxer != nil, state == .paused, !isSeeking else { return }
+        restartReason = "Back from the background"
+        seek(to: currentTime)
+    }
+
     /// Set the synchronizer's rate and count every actual change (spike AC-3)
     private func applyRate(_ r: Float, _ reason: String, forBuffering: Bool = false) {
         let old = clockRate
         clockRate = r
-        let s = NonSendableBox(synchronizer)
-        tick.enqueue("rate \(r) \(reason)") { s.value.rate = r }
+        if videoClock.isFree {
+            endFreeRun(rate: r)
+        } else {
+            let s = NonSendableBox(synchronizer)
+            if r > 0 { hasAudioStarted = true }
+            tick.enqueue("rate \(r) \(reason)") { s.value.rate = r }
+        }
         if old == 0, r > 0 {
             network.warmup(reason, now: ProcessInfo.processInfo.systemUptime)
             startMeter.clockRunning(time: clockTime().seconds)
@@ -1409,7 +1483,7 @@ public final class PlaybackEngine {
     /// Clock time directly from the timebase (without the synchronizer, see `clockRate`)
     private func clockTime() -> CMTime {
         if let h = hls { return h.attachPlayer.currentTime() }
-        return CMTimebaseGetTime(synchronizer.timebase)
+        return videoClock.isFree ? videoClock.time : CMTimebaseGetTime(synchronizer.timebase)
     }
 
     /// Flush the renderers, on the clock queue after the previously set clock
@@ -1649,8 +1723,12 @@ public final class PlaybackEngine {
     /// Set the clock (time and rate at once: opening, seeking, restarting) and count it
     private func setClock(_ r: Float, time: CMTime, _ reason: String) {
         clockRate = r
-        let s = NonSendableBox(synchronizer)
-        tick.enqueue("takt \(r) \(reason)") { s.value.setRate(r, time: time) }
+        if r > 0 { hasAudioStarted = true }
+        let s = NonSendableBox(synchronizer), v = videoClock, wasFree = v.isFree
+        tick.enqueue("takt \(r) \(reason)") {
+            s.value.setRate(r, time: time)
+            if wasFree { v.follow(s.value.timebase) }
+        }
         if r > 0 { startMeter.clockRunning(time: time.seconds) } else { startMeter.clockStopped() }
         // First IO cycle: if the clock with audio is not running after `firstIOCycleS`, check the audio device (instead
         // of only after three watchdog stalls)
@@ -1674,18 +1752,289 @@ public final class PlaybackEngine {
 
     /// Seeking via the cues: jump to the keyframe before, then decode invisibly up to the target time.
     public func seek(to seconds: Double) {
+        dropCollectedJump()
         if hls != nil { hlsSeek(seconds); return }
         let target = max(0, duration > 0 ? min(seconds, duration) : seconds)
         startMeter.seekRequested(target: target)
         currentTime = target
         // Otherwise a play() right after still takes the state for "ended" and seeks back to 0
         if state == .ended { state = .paused }
+        seekNumber &+= 1
+        let number = seekNumber
         enqueue { [self] in
+            // A newer seek is already waiting: only the last target counts, the ones in between are never opened
+            guard number == seekNumber else { return }
             await restart(at: Nanoseconds.from(seconds: target))
+            if number == seekNumber { seekLanded = number }
         }
     }
 
-    public func skip(by seconds: Double) { seek(to: currentTime + seconds) }
+    /// Jump relative to the current position. Several in quick succession are collected into one (`collectJump`).
+    public func skip(by seconds: Double) { collectJump(by: seconds) }
+
+    // MARK: Collected jumps
+
+    /// Jumps being collected: where they started and where they lead. The film keeps running until `commitJump`.
+    public struct PendingJump: Sendable, Equatable {
+        public var origin: Double
+        public var target: Double
+        /// Waits for a confirmation (searching on the timeline) instead of jumping by itself
+        public var waits: Bool
+    }
+
+    /// Diagnostics: duration of the last jump (HLS)
+    public private(set) var lastJump: String?
+    public private(set) var pendingJump: PendingJump?
+    /// Target of the last jump by hand that was carried out (a canceled one does not count)
+    @ObservationIgnored public private(set) var lastJumpTarget: Double?
+    /// A seek is under way, or requested and not there yet
+    public var isJumping: Bool { isSeeking || seekLanded != seekNumber }
+    /// Position before the last far jump, for "Back to …"; disappears after `returnWindow` seconds
+    public private(set) var returnPoint: Double?
+    /// Jumps in a row: where the first one started and where the last one leads. Ends this long after the last press, once
+    /// the film is there.
+    public private(set) var jumpSeries: PendingJump?
+    public nonisolated static let seriesWindow = 1.6
+    /// From this distance on a jump can be undone
+    public nonisolated static let farJump = 30.0
+    public nonisolated static let returnWindow = 30.0
+    /// After a jump that ran dry the clock waits for this reserve (seconds) instead of `BufferingProfile.next`
+    nonisolated static let jumpReserve = 0.8
+    /// This long after a jump the reserve may still be small
+    nonisolated static let jumpGrace = 5.0
+    /// A jump by hand lands on the nearest entry point within this distance: nothing has to be decoded in advance
+    nonisolated static let jumpTolerance: Nanoseconds = 1_000_000_000
+
+    /// Jumps the viewer may make next, most likely first; their data is fetched in advance (`preloadJumps`)
+    public struct JumpHints: Sendable, Equatable {
+        /// Seconds from the current position
+        public var steps: [Double]
+        /// Positions in the film (focused chapter or scene)
+        public var positions: [Double]
+        public init(steps: [Double] = [10, -10], positions: [Double] = []) { self.steps = steps; self.positions = positions }
+        /// Once and twice `step` in both directions, forward first
+        public static func around(_ step: Int) -> [Double] { [step, -step, 2 * step, -2 * step].map(Double.init) }
+    }
+
+    @ObservationIgnored public var jumpHints = JumpHints() {
+        didSet {
+            guard jumpHints != oldValue else { return }
+            // The marked chapter comes before the pictures of the others
+            if !jumpHints.positions.isEmpty, jumpHints.positions != oldValue.positions, hls == nil, preloadsJumps { scenes?.pause() }
+            Task { [weak self] in await self?.preloadJumps() }
+        }
+    }
+    @ObservationIgnored private var preloadTask: Task<Void, Never>?
+    /// Until then (system time) the reserve after a jump may still be small
+    @ObservationIgnored private var graceUntil = 0.0
+
+    @ObservationIgnored private var seriesTask: Task<Void, Never>?
+    /// Entry points whose data `preloadJumps` asked for last
+    @ObservationIgnored private var loadedEntries: [Nanoseconds] = []
+    /// Playback reads little ahead for the moment (`saveLineForSeries`)
+    @ObservationIgnored private var isSavingLine = false
+    @ObservationIgnored private var lineTask: Task<Void, Never>?
+    /// Last step of the running series
+    @ObservationIgnored private var seriesStep = 0.0
+    @ObservationIgnored private var returnTask: Task<Void, Never>?
+    /// Number of the last requested and of the last completed seek
+    @ObservationIgnored private var seekNumber = 0
+    @ObservationIgnored private var seekLanded = 0
+    /// The next restart comes from a jump by hand
+    @ObservationIgnored private var isQuickRestart = false
+
+    /// Target of a further jump from `from`: inside the film, not on its very last seconds
+    nonisolated static func jumpTarget(from: Double, by seconds: Double, duration: Double) -> Double {
+        let t = max(0, from + seconds)
+        guard duration > 0 else { return t }
+        // Already closer to the end than 5 s: do not jump back
+        return min(t, max(min(from, duration), duration - 5))
+    }
+
+    /// Jump by `seconds`, at once: every press of a series counts from the target of the previous one.
+    /// `waits`: only move the target; `commitJump` carries it out (searching on the timeline).
+    public func collectJump(by seconds: Double, waits: Bool = false) {
+        guard seconds.isFinite, state != .idle, state != .loading else { return }
+        if waits {
+            let origin = pendingJump?.origin ?? currentTime
+            let from = pendingJump?.target ?? currentTime
+            pendingJump = PendingJump(origin: origin, target: Self.jumpTarget(from: from, by: seconds, duration: duration), waits: true)
+            Task { [weak self] in await self?.preloadJumps() }
+            return
+        }
+        let running = jumpSeries
+        let from = running?.target ?? currentTime
+        let target = Self.jumpTarget(from: from, by: seconds, duration: duration)
+        jump(to: target, from: running?.origin)
+        jumpSeries = PendingJump(origin: running?.origin ?? from, target: target, waits: false)
+        seriesStep = seconds
+        if running != nil { saveLineForSeries() }
+        Task { [weak self] in await self?.preloadJumps() }
+        seriesTask?.cancel()
+        seriesTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(Self.seriesWindow))
+            while !Task.isCancelled, self?.isJumping == true { try? await Task.sleep(for: .milliseconds(50)) }
+            guard !Task.isCancelled else { return }
+            self?.jumpSeries = nil
+        }
+    }
+
+    private func saveLineForSeries() {
+        guard hls == nil, preloadsJumps else { return }
+        isSavingLine = true
+        IOSettings.httpReadAheadBlocks = 1
+        feeder?.leadLimit = Self.seriesLead
+        lineTask?.cancel()
+        lineTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(Self.seriesLeadTime))
+            while !Task.isCancelled, self?.isJumping == true { try? await Task.sleep(for: .milliseconds(10)) }
+            guard !Task.isCancelled else { return }
+            self?.useWholeLine()
+        }
+    }
+
+    private func useWholeLine() {
+        lineTask?.cancel()
+        guard isSavingLine else { return }
+        isSavingLine = false
+        feeder?.leadLimit = nil
+        applyBufferingProfile()
+    }
+
+    public func commitJump() {
+        guard let j = pendingJump else { return }
+        jump(to: j.target, from: j.origin)
+    }
+
+    public func cancelJump() { dropCollectedJump() }
+
+    /// Jump by hand (chapter, scene, collected jumps): remembers where it came from and starts with a short buffer
+    public func jump(to seconds: Double, from origin: Double? = nil) {
+        let origin = origin ?? currentTime
+        isQuickRestart = true
+        lastJumpTarget = seconds
+        seek(to: seconds)
+        if abs(seconds - origin) >= Self.farJump { remember(origin) }
+    }
+
+    /// "Back to …": to the position before the last far jump
+    public func jumpBack() {
+        guard let p = returnPoint else { return }
+        returnTask?.cancel()
+        returnPoint = nil
+        isQuickRestart = true
+        seek(to: p)
+    }
+
+    private func remember(_ p: Double) {
+        returnPoint = p
+        returnTask?.cancel()
+        returnTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(Self.returnWindow))
+            guard !Task.isCancelled else { return }
+            self?.returnPoint = nil
+        }
+    }
+
+    private func dropCollectedJump() {
+        if pendingJump != nil { pendingJump = nil }
+        seriesTask?.cancel()
+        if jumpSeries != nil { jumpSeries = nil }
+    }
+
+    private func startPreloading() {
+        preloadTask?.cancel()
+        preloadTask = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .milliseconds(500))
+                await self?.preloadJumps()
+            }
+        }
+    }
+
+    /// Seconds a series fetches from each of its next targets: enough for the first pictures, the rest follows while they run
+    nonisolated static let shortPreload = 0.3
+    /// While presses follow each other the film reads only this far ahead, the line belongs to the next targets
+    nonisolated static let seriesLead = 1.0
+    /// That long after the last press
+    nonisolated static let seriesLeadTime = 0.45
+
+    /// Not from local files, they are fast enough
+    private var preloadsJumps: Bool { bufferingProfile == .network || bufferingProfile == .networkUnderLoad }
+
+    /// Positions to fetch in advance, most likely first, with the seconds of film to fetch from there. `saves`: the server is
+    /// under load, so only the one step in each direction besides what the viewer points at.
+    nonisolated static func preloadPlan(now: Double, duration: Double, hints: JumpHints, waiting: Double?, series: Double?, step: Double,
+                                        saves: Bool = false)
+        -> [(position: Double, length: Double)] {
+        func to(_ from: Double, _ by: Double) -> Double { jumpTarget(from: from, by: by, duration: duration) }
+        if let series {
+            // Where the film goes right now stays, then further in the same direction, then one step back
+            return [(series, shortPreload)] + [1, 2, 3, -1].map { (to(series, $0 * step), shortPreload) }
+        }
+        return (waiting.map { [($0, 2)] } ?? []) + hints.positions.map { ($0, 2) }
+            + hints.steps.prefix(saves ? 2 : hints.steps.count).map { (to(now, $0), shortPreload) }
+    }
+
+    /// Fetch the beginnings of likely jump targets while playback itself has enough reserve. During a series at once: the next
+    /// press follows within a few hundred milliseconds.
+    private func preloadJumps() async {
+        guard hls == nil, let demuxer, state == .playing || state == .paused, preloadsJumps else { return }
+        let series = jumpSeries?.target
+        let saves = bufferingProfile == .networkUnderLoad
+        // While a series restarts playback there is no feeder for a moment
+        guard series != nil || !isJumping && !isBuffering && (feeder?.isQueueFull == true || (lastAhead ?? 0) >= (saves ? 4 : 2)) else { return }
+        let hints = jumpHints
+        var targets: [PreloadTarget] = [], entries: [Nanoseconds] = []
+        for p in Self.preloadPlan(now: currentTime, duration: duration, hints: hints, waiting: pendingJump?.target, series: series, step: seriesStep,
+                                      saves: saves) {
+            let time = Nanoseconds.from(seconds: p.position)
+            let entry = await entryPoint(near: time, demuxer, prefersLoaded: series != nil)
+            if let entry { entries.append(entry) }
+            targets.append(PreloadTarget(entry ?? time, length: Nanoseconds.from(seconds: p.length)))
+        }
+        // Meanwhile another press or another chapter: its own call knows better
+        guard jumpSeries?.target == series, series != nil || !isJumping, hints == jumpHints else { return }
+        loadedEntries = entries
+        let first = await demuxer.preload(targets, track: videoTrack)
+        guard !hints.positions.isEmpty else { return }
+        await first?.value
+        if hints.positions == jumpHints.positions { scenes?.resume() }
+    }
+
+    /// Where a jump to `time` starts: the nearest entry point. `prefersLoaded`: rather one that is fetched already, because the
+    /// position may have moved on to the next one since then.
+    private func entryPoint(near time: Nanoseconds, _ demuxer: any MediaDemuxer, prefersLoaded: Bool) async -> Nanoseconds? {
+        if prefersLoaded, let e = Self.nearest(loadedEntries, to: time) { return e }
+        return await demuxer.entryPoint(near: time, within: Self.jumpTolerance, track: videoTrack)
+    }
+
+    nonisolated static func nearest(_ entries: [Nanoseconds], to time: Nanoseconds) -> Nanoseconds? {
+        entries.filter { abs($0 - time) <= jumpTolerance }.min { abs($0 - time) < abs($1 - time) }
+    }
+
+    /// Waits until the film runs at the target of the last jump, at most `limit`
+    public func jumpLanded(limit: Duration) async {
+        let end = ContinuousClock.now + limit
+        while isJumping, ContinuousClock.now < end, !Task.isCancelled { try? await Task.sleep(for: .milliseconds(4)) }
+    }
+
+    private func resetJumps() {
+        dropCollectedJump()
+        useWholeLine()
+        loadedEntries = []
+        preloadTask?.cancel()
+        jumpHints.positions = []
+        graceUntil = 0
+        returnTask?.cancel()
+        returnPoint = nil
+        lastJumpTarget = nil
+        isQuickRestart = false
+        seekLanded = seekNumber
+    }
+
+    /// Pictures of the opened film for chapters, scenes and jumps; nil without a source. Reads on its own.
+    public private(set) var scenes: SceneFrames?
 
     /// Set the playback rate (limited to 0.75…2). If the engine is playing, it takes effect immediately.
     public func setPlaybackRate(_ r: Float) {
@@ -1958,8 +2307,13 @@ public final class PlaybackEngine {
         }
     }
 
-    private func restart(at target: Nanoseconds) async {
+    private func restart(at requested: Nanoseconds) async {
         guard let demuxer else { return }
+        var target = requested
+        // A seek requested while this one is still running makes it obsolete: stop waiting for its frames
+        let number = seekNumber
+        let isQuick = isQuickRestart
+        isQuickRestart = false
         restarts += 1
         restartReasons.append("\(restartReason ?? "Jump") \(String(format: "%.1f", target.seconds)) s")
         if restartReasons.count > 8 { restartReasons.removeFirst(restartReasons.count - 8) }
@@ -1971,16 +2325,38 @@ public final class PlaybackEngine {
         isBuffering = false
         defer { isSeeking = false }
         await stopFeeder()
+        startMeter.stopped()
+        // Start right at an entry point: the way from there to the exact target costs decoding time and shows nothing
+        if isQuick, let e = await entryPoint(near: target, demuxer, prefersLoaded: true) { target = e }
         let time = SampleBufferFactory.time(target)
-        setClock(0, time: time, "resume")
-        empty()
+        // Playing on after a jump by hand: the picture does not wait for the audio output (`VideoClock`)
+        // Over the internet a start without reserve would stall right away: there the usual preroll applies
+        let startsAtOnce = isQuick && bufferingProfile != .internet
+        let pictureFirst = startsAtOnce && wantsPlay && audioOff == nil
+            && demuxTracks.contains { $0.number == selectedAudioTrack }
+        joinTask?.cancel()
+        if pictureFirst {
+            clockRate = 0
+            startMeter.clockStopped()
+            videoClock.run(from: time, rate: 0)
+            videoRenderer.flush()
+            await takeFreshAudio()
+        } else {
+            setClock(0, time: time, "resume")
+            empty()
+            let v = videoClock, s = NonSendableBox(synchronizer)
+            tick.enqueue("picture follows") { v.follow(s.value.timebase) }
+            hasAudioStarted = wantsPlay
+        }
         // Wait until clock and flush are through (the main thread stays free); if the audio output hangs, do not
         // continue restarting but renew the audio path (finding 3)
-        guard await tick.run("resume", {}) else {
+        if !pictureFirst, await !tick.run("resume", {}) {
             logSmoothingEvent("Clock queue hangs while restarting (\(tick.snapshot.running ?? "?"))")
             renewAudioPath(reason: "Audio output hangs while restarting", target: target.seconds)
             return
         }
+        startMeter.flushed()
+        let readWait = PlaybackCounter.shared.readWaitNsNow
         // Audio later (positive offset): the audio for the target lies earlier in the file by the offset. Read from there;
         // the frames up to the target are decoded but not shown, the audio before it discarded. Otherwise the audio would
         // be missing after every jump for the duration of the offset.
@@ -2020,23 +2396,26 @@ public final class PlaybackEngine {
         // mode already applies (`modeOverride`)
         switcher?.cancel()
         switcher = smoother.map(newSwitch)
-        let w: (any SecondaryVideoPath)? = promise?.method ?? switcher ?? telecineForPlayback() ?? deinterlacerForPlayback()
+        let w: (any SecondaryVideoPath)? = promise?.method ?? switcher ?? vc1ForPlayback() ?? telecineForPlayback() ?? deinterlacerForPlayback()
         let f = Feeder(.init(demuxer: demuxer, videoTrack: videoFormat == nil ? nil : video, videoFormat: videoFormat,
                              audioTrack: audioOff == nil ? audio : nil, formats: audioFormats, videoRenderer: videoRenderer,
                              audioRenderer: audioRenderer, start: target, subtitleTracks: subs, subtitles: subtitles, converter: w,
                              audioOffset: Nanoseconds.from(seconds: audioOffset), timebase: synchronizer.timebase,
                              burst: bufferingProfile.burst))
         feeder = f
+        if isSavingLine { f.leadLimit = Self.seriesLead }
         f.start()
         // Preroll: wait for the first frames and audio, on the network for `prebuffer` seconds (up to 5 s plus prebuffer),
         // then the clock
+        // After a jump by hand the film starts with its first picture; the reserve grows while it runs. Also while the server is
+        // under load: if the reserve runs out, `isBuffering` waits for `jumpReserve`.
         let prebuffer = bufferingProfile.prebuffer
         var deadline = Date().addingTimeInterval(5 + prebuffer)
         // Cancelled (close): do not spin until the deadline, `Task.sleep` then returns immediately. While the converter
         // is being set up the deadline does not apply (before, the restart waited for it without a deadline); it starts
         // afterwards
-        while !f.isPrerolled(prebuffer: prebuffer), Date() < deadline || promise?.method.pending == true,
-              feeder === f, !Task.isCancelled {
+        while !(startsAtOnce ? f.isReadyForQuickStart(audio: !pictureFirst) : f.isPrerolled(prebuffer: prebuffer)), Date() < deadline || promise?.method.pending == true,
+              feeder === f, !Task.isCancelled, number == seekNumber {
             if let z = promise, z.method.pending, let r = z.preparation.result {
                 if let g = acceptConverter(z.preparation, r) {
                     let x = newSwitch(g)
@@ -2050,9 +2429,9 @@ public final class PlaybackEngine {
                 z.method.fail()
                 break
             }
-            try? await Task.sleep(for: .milliseconds(10))
+            try? await Task.sleep(for: .milliseconds(startsAtOnce ? 2 : 10))
         }
-        guard feeder === f, !Task.isCancelled else { return }
+        guard feeder === f, !Task.isCancelled, number == seekNumber else { return }
         if let z = promise, z.method.failed {
             // Setup failed: restart without smoothing (the error is in smoothingProblem and applies to
             // this file and this mode, see `setupFailed`)
@@ -2061,13 +2440,140 @@ public final class PlaybackEngine {
             return
         }
         startMeter.burst()
+        startMeter.waited(Double(PlaybackCounter.shared.readWaitNsNow &- readWait) / 1e6)
+        if let a = f.snapshot.firstAudioUptime { startMeter.firstAudio(a) }
+        if startsAtOnce { graceUntil = ProcessInfo.processInfo.systemUptime + Self.jumpGrace }
         if let failure = f.snapshot.failure, f.snapshot.videoEnqueued == 0 {
             state = .failed(failure)
             return
         }
-        setClock(wantsPlay ? playbackRate : 0, time: time, "resumed")
+        // From the first picture's own time: entry points in the index are rounded down, up to one frame
+        let first = !isQuick ? target.seconds
+            : f.snapshot.firstVisible.map { min(max($0.pts, target.seconds), target.seconds + 0.1) } ?? target.seconds
+        let begin = isQuick ? CMTime(seconds: first, preferredTimescale: 1_000_000) : time
+        if pictureFirst, wantsPlay {
+            clockRate = playbackRate
+            videoClock.run(from: begin, rate: Double(playbackRate))
+            startMeter.clockRunning(time: first)
+            network.warmup("jump", now: ProcessInfo.processInfo.systemUptime)
+            joinAudio(f, number: number)
+        } else {
+            setClock(wantsPlay ? playbackRate : 0, time: begin, "resumed")
+        }
         state = wantsPlay ? .playing : .paused
         currentTime = target.seconds
+        updateSubtitle(time)
+        if wantsPlay { watchClock(from: first, number: number, f) }
+    }
+
+    /// Audio renderer on a synchronizer of its own for the next run. Stopping the old audio output takes 60 ms; that
+    /// happens beside the jump. A pair that has not started yet (jumps in quick succession) is only emptied.
+    private func takeFreshAudio() async {
+        guard hasAudioStarted else {
+            let a = NonSendableBox(audioRenderer)
+            // Waits: afterwards the next feeder fills the same renderer
+            _ = await tick.run("flush") { a.value.flush() }
+            return
+        }
+        hasAudioStarted = false
+        let oldSync = NonSendableBox(synchronizer), old = NonSendableBox(audioRenderer)
+        for o in [timeObserver, subtitleObserver] { if let o { synchronizer.removeTimeObserver(o) } }
+        synchronizer = AVSampleBufferRenderSynchronizer()
+        audioRenderer = newAudioRenderer()
+        synchronizer.addRenderer(audioRenderer)
+        observeTime()
+        observeAudio()
+        DispatchQueue.global(qos: .userInitiated).async {
+            old.value.isMuted = true
+            oldSync.value.rate = 0
+            old.value.flush()
+        }
+    }
+
+    /// The picture runs; start the sound so that it is heard exactly beside it, then let the picture follow the sound
+    private func joinAudio(_ f: Feeder, number: Int) {
+        joinTask = Task { [weak self] in
+            // The first moment of sound lies in the file up to a second behind its pictures
+            while f.snapshot.audioEnqueued < 1 || f.snapshot.lastAudioEnd.seconds < (self?.videoClock.time.seconds ?? 0) + Self.audioLead + 0.1 {
+                try? await Task.sleep(for: .milliseconds(5))
+                guard let self, !Task.isCancelled, self.feeder === f, self.videoClock.isFree else { return }
+                self.pictureTick()
+                if f.snapshot.endOfStream || f.isQueueFull { break }
+            }
+            guard let self, !Task.isCancelled, self.feeder === f, self.videoClock.isFree, self.clockRate > 0 else { return }
+            let s = NonSendableBox(self.synchronizer), v = self.videoClock, rate = self.playbackRate
+            self.hasAudioStarted = true
+            self.tick.enqueue("audio joins") {
+                let at = CMTimeAdd(CMClockGetTime(CMClockGetHostTimeClock()), CMTime(seconds: Self.audioLead, preferredTimescale: 1_000_000))
+                let time = CMTimeAdd(v.time, CMTime(seconds: Self.audioLead * Double(rate), preferredTimescale: 1_000_000))
+                s.value.delaysRateChangeUntilHasSufficientMediaData = false
+                s.value.setRate(rate, time: time, atHostTime: at)
+            }
+            let began = ProcessInfo.processInfo.systemUptime
+            var steady = 0, last: Double?, first: Double?
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .milliseconds(20))
+                guard number == self.seekNumber, self.feeder === f, v.isFree, self.clockRate > 0, !Task.isCancelled else { return }
+                self.pictureTick()
+                let waited = ProcessInfo.processInfo.systemUptime - began
+                let d = CMTimebaseGetTime(s.value.timebase).seconds - v.time.seconds
+                // Runs beside the picture: the difference no longer changes (while the output starts, the clock stands or steps)
+                steady = waited > Self.audioLead + 0.05 && last.map { abs($0 - d) < 0.006 } == true ? steady + 1 : 0
+                last = d
+                guard steady >= 8 else {
+                    // The output does not get going: hand over to the usual watchdogs
+                    if waited > 4 { break }
+                    continue
+                }
+                if first == nil { first = d; self.startMeter.audioJoined(difference: d) }
+                switch VideoClock.approach(d) {
+                case .follow: self.followAudio(); return
+                case .speed(let x): v.setRate(Double(rate) * x)
+                }
+            }
+            if !Task.isCancelled { self.followAudio() }
+        }
+    }
+
+    private func followAudio() {
+        guard videoClock.isFree else { return }
+        videoClock.follow(synchronizer.timebase)
+        let s = NonSendableBox(synchronizer)
+        tick.enqueue("audio joined") { s.value.delaysRateChangeUntilHasSufficientMediaData = true }
+    }
+
+    /// Position and subtitles while the synchronizer, whose observers do this otherwise, does not run yet
+    private func pictureTick() {
+        let t = videoClock.time
+        updateSubtitle(t)
+        if abs(t.seconds - currentTime) >= 0.25 { tick(t) }
+    }
+
+    /// Pause, speed or buffering while the picture still runs on its own: both clocks from the picture's position
+    private func endFreeRun(rate r: Float) {
+        joinTask?.cancel()
+        let s = NonSendableBox(synchronizer), v = videoClock, time = v.time
+        v.run(from: time, rate: 0)
+        hasAudioStarted = hasAudioStarted || r > 0
+        tick.enqueue("rate \(r) after a jump") {
+            s.value.setRate(r, time: time)
+            v.follow(s.value.timebase)
+        }
+    }
+
+    /// Measurement: when does the clock really leave the target?
+    private func watchClock(from start: Double, number: Int, _ f: Feeder) {
+        Task { [weak self] in
+            for _ in 0..<1000 {
+                guard let self, number == self.seekNumber, self.feeder === f, self.clockRate > 0 else { return }
+                let t = self.clockTime().seconds, now = ProcessInfo.processInfo.systemUptime
+                if t > start + 0.001 {
+                    self.startMeter.clockMoved(uptime: now - (t - start) / Double(self.clockRate), time: start, firstVisible: f.snapshot.firstVisible)
+                    return
+                }
+                try? await Task.sleep(for: .milliseconds(2))
+            }
+        }
     }
 
     /// The app switched the display mode (refresh rate): the display is dark briefly, frames arrive too late.
@@ -2120,7 +2626,7 @@ public final class PlaybackEngine {
         if prepared === v { prepared = nil }
         switch r {
         case .success(let w):
-            w.tick = synchronizer.timebase
+            w.tick = videoClock.timebase
             // If idle, it stays idle even after seeking (restart only after 2 calm minutes)
             w.idle = network.snapshot.verdict == "idle" || smoothingPowerSavingIdle
             w.comparisonOff = smoothingComparisonOff
@@ -2162,7 +2668,7 @@ public final class PlaybackEngine {
         targetRatePlan = Self.scheduledTargetRate(vf)
         if let w = converter, w.mode == e.mode, CMFormatDescriptionEqual(w.format.formatDescription, otherFormatDescription: vf.formatDescription) {
             w.reset()
-            w.tick = synchronizer.timebase
+            w.tick = videoClock.timebase
             // If idle, it stays idle even after seeking (restart only after 2 calm minutes)
             w.idle = network.snapshot.verdict == "idle" || smoothingPowerSavingIdle
             w.comparisonOff = smoothingComparisonOff
@@ -2204,6 +2710,22 @@ public final class PlaybackEngine {
         telecinePath?.invalidate()
         telecinePath = try? InverseTelecine(format: vf)
         return telecinePath
+    }
+
+    /// VC-1 always runs via `VC1VideoPath`: VideoToolbox has no decoder.
+    private func vc1ForPlayback() -> VC1VideoPath? {
+        guard let vf = videoFormat, vf.codecType == VideoDecoderSupport.vc1 else {
+            vc1Path?.invalidate(); vc1Path = nil
+            return nil
+        }
+        if let v = vc1Path, v.format.vc1Headers == vf.vc1Headers, v.format.frameRate == vf.frameRate,
+           CMFormatDescriptionEqual(v.format.formatDescription, otherFormatDescription: vf.formatDescription) {
+            v.reset()
+            return v
+        }
+        vc1Path?.invalidate()
+        vc1Path = try? VC1VideoPath(format: vf)
+        return vc1Path
     }
 
     /// MPEG-2 at 25 frames/s (PAL DVD, mostly encoded interlaced) runs via `Deinterlacer`: own decoding to 4:2:0,
@@ -2287,7 +2809,8 @@ public final class PlaybackEngine {
         }
         var ahead = Double.infinity
         if f.hasVideo { ahead = min(ahead, s.lastVideoPTS.seconds - now) }
-        if f.hasAudio { ahead = min(ahead, s.lastAudioEnd.seconds - now) }
+        // Until the sound has joined after a jump only the picture counts
+        if f.hasAudio, !videoClock.isFree || hasAudioStarted { ahead = min(ahead, s.lastAudioEnd.seconds - now) }
         lastAhead = ahead.isFinite ? ahead : nil
         // Read error in the middle of the movie (network gone, file moved): keep playing until the reserve is almost
         // empty, then report it as an error, not as the end (the feeder also sets endOfStream after the error); the app
@@ -2305,11 +2828,12 @@ public final class PlaybackEngine {
         }
         // On the network pause already at 0.5 s: the renderer needs lead, otherwise it plays gaps (clicks) instead of
         // waiting
-        if !isBuffering, ahead < max(Self.stallThreshold, bufferingProfile.pauseControl) {
+        let isYoung = ProcessInfo.processInfo.systemUptime < graceUntil
+        if !isBuffering, ahead < (isYoung ? Self.stallThreshold : max(Self.stallThreshold, bufferingProfile.pauseControl)) {
             isBuffering = true
             stalls += 1
             applyRate(0, "buffer", forBuffering: true)
-        } else if isBuffering, ahead >= max(Self.resumeThreshold, bufferingProfile.next)
+        } else if isBuffering, ahead >= (isYoung ? Self.jumpReserve : max(Self.resumeThreshold, bufferingProfile.next))
                     || f.isQueueFull {
             isBuffering = false
             applyRate(playbackRate, "next", forBuffering: true)
@@ -2317,7 +2841,8 @@ public final class PlaybackEngine {
     }
 
     private func tick(_ t: CMTime) {
-        guard !isSeeking, t.isValid else { return }
+        guard !isSeeking, seekLanded == seekNumber, t.isValid else { return }
+        let t = videoClock.isFree ? videoClock.time : t
         currentTime = t.seconds
         if videoRenderer.status == .failed {
             state = .failed("Video: \(videoRenderer.error.map { "\($0)" } ?? "unknown")")
@@ -2482,6 +3007,7 @@ public final class PlaybackEngine {
                              isPlayable: playable, detail: detail, note: note)
         s.isLimited = AudioTrackChoice.isLimited(t)
         s.isCompanion = t.companionAudio
+        s.channels = t.kind == .audio ? t.audio?.channels : nil
         return s
     }
 
@@ -2725,6 +3251,7 @@ public final class PlaybackEngine {
         d.smoothingSafetyNet = (smoothingDecision?.mode ?? smoothing) != .off && (converter != nil || isSmoothingLocked) ? network.snapshot : nil
         d.telecine = telecinePath?.statsSnapshot
         d.interlaced = deinterlacerPath?.statsSnapshot
+        d.vc1 = vc1Path?.statsSnapshot
         d.subtitles = subtitles.statistics
         if let n = selectedSubtitleTrack, let t = tracks.first(where: { $0.number == n }), t.detail.hasPrefix("Image") {
             d.subtitleSource = t.isServerImages ? "Server images" + (subtitleForcedOnly ? " (forced only)" : "") : "own decoder"
@@ -2787,6 +3314,7 @@ extension PlaybackEngine {
             discardPrepared()
             telecinePath?.invalidate(); telecinePath = nil
             deinterlacerPath?.invalidate(); deinterlacerPath = nil
+            vc1Path?.invalidate(); vc1Path = nil
             activeSmoothing = .off
             smoothingDecision = nil
             targetRatePlan = nil
@@ -2837,7 +3365,9 @@ extension PlaybackEngine {
                     _ = await h.attachPlayer.seek(to: CMTime(seconds: fromPoint, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
                 }
                 await h.disableSubtitles()
-                tracks = await h.audioTracks() + tracks
+                let hlsTracks = await h.audioTracks()
+                await h.preferCompanionAudio(hlsTracks)
+                tracks = hlsTracks + tracks
                 selectedAudioTrack = h.selectedAudio() ?? tracks.first { $0.kind == "audio" }?.number
                 audioChoice = "HLS (server's choice)"
                 let d = h.item.duration.seconds
@@ -2932,13 +3462,42 @@ extension PlaybackEngine {
         currentTime = target
         if state == .ended { state = .paused }
         isSeeking = true
-        h.attachPlayer.seek(to: CMTime(seconds: target, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero) { [weak self] _ in
+        // Jump by hand: the nearest entry point within a second is enough and shows a picture sooner
+        let isJump = isQuickRestart
+        let tolerance = isJump ? CMTime(value: 1, timescale: 1) : .zero
+        isQuickRestart = false
+        let began = ContinuousClock.now
+        seekNumber &+= 1
+        let number = seekNumber
+        h.attachPlayer.seek(to: CMTime(seconds: target, preferredTimescale: 600), toleranceBefore: tolerance, toleranceAfter: tolerance) { [weak self] _ in
             Task { @MainActor in
-                guard let self, self.hls === h else { return }
+                // Superseded by a newer seek: that one is still running
+                guard let self, self.hls === h, number == self.seekNumber else { return }
+                self.seekLanded = number
                 self.isSeeking = false
                 self.updateSubtitle(h.attachPlayer.currentTime())
+                guard isJump, self.wantsPlay else { return }
+                // The picture is there: play what has been loaded instead of waiting until AVPlayer trusts its buffer.
+                // If the network does not keep up, it stops and waits as usual.
+                let landed = began.duration(to: .now)
+                h.attachPlayer.playImmediately(atRate: self.playbackRate)
+                await self.measureJump(h, number: number, began: began, landed: landed)
             }
         }
+    }
+
+    /// Diagnostics: how long the last jump took until the picture was there and until the film was running again
+    private func measureJump(_ h: HLSPath, number: Int, began: ContinuousClock.Instant, landed: Duration) async {
+        let from = h.attachPlayer.currentTime()
+        while began.duration(to: .now) < .seconds(15) {
+            guard hls === h, number == seekNumber, wantsPlay else { return }
+            if h.attachPlayer.timeControlStatus == .playing, h.attachPlayer.currentTime() > from {
+                lastJump = "picture after \(landed / .milliseconds(1)) ms, running after \(began.duration(to: .now) / .milliseconds(1)) ms"
+                return
+            }
+            try? await Task.sleep(for: .milliseconds(20))
+        }
+        lastJump = "not running after 15 s"
     }
 
     func hlsStop() {
@@ -2957,9 +3516,9 @@ extension PlaybackEngine {
         PlaybackMetrics.log.notice("hls_rueckfall grund=\(reason, privacy: .public)")
         let onPlay = wantsPlay
         hlsStop()
-        hlsFallback = reason
         open(url: z.fallback, headers: z.header, session: z.session, playlist: z.playlist, audioOffset: z.audioOffset,
              subtitleOffset: z.subtitleOffset, display: z.display, fromPoint: fromPoint, companionAudio: z.companionAudio)
+        hlsFallback = reason
         if onPlay {
             enqueue { [self] in if state == .ready || state == .paused { play() } }
         }

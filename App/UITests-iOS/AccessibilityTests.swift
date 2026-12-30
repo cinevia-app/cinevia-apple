@@ -35,12 +35,14 @@ final class AccessibilityTests: XCTestCase {
         "metadata text-cropped image_credits_background_text",
         "metadata text-cropped image_credits_background_page",
         "metadata dynamic-type -",            // like detail
+        "metadata dynamic-type play",          // "From the Beginning" in the list row, like "detail dynamic-type play"
         "metadata contrast meta",             // header over the darkened background image (demo server since fd36184): the audit measures against the image layer, also for the white plot text; on the screenshot 7-9:1 (secondary text) or 21:1 (white)
         "locked element -",                  // like detail: text in the demo poster
         "locked contrast -",                 // section header "Locked by the Age Rating" in system color
         // New UI (Engine 51): text over the background layer (image or blurred poster under two gradients);
         // the audit measures against the image layer without the gradients, like "metadata contrast meta"
         "series contrast -",
+        "series contrast season",              // season heading (Palette.text, bold): white on almost black in the screenshot of 23.12.2026
         "detail contrast -",                   // heading "Edition" (Palette.text, bold) over the gradient on the left
         "convert contrast -",
         "locked text-cropped -",       // small navigation title "Title (Year)": the system truncates it, full in the header
@@ -66,7 +68,7 @@ final class AccessibilityTests: XCTestCase {
         "series dynamic-type -",                // button "Convert season for this device" in the list row, like jobs
         "jobs contrast -",                // section footers in system color (nearly passed), like settings
         "jobs contrast transcoder_overview", // section header "Queue" (system, nearly passed) with identifier, like transcoder_settings; in view as soon as the demo converter provides an overview
-        "jobs dynamic-type dvds_einreihen", // button "Convert all DVDs for this device" in the list row, like job_cancel
+        "jobs dynamic-type dvds_enqueue", // button "Convert all DVDs for this device" in the list row, like job_cancel
         "jobs-transcoder contrast -",      // section footer, picker values and switches in system colors, like settings
         "jobs-transcoder dynamic-type -",  // switch and picker labels, section footer, like settings
         "jobs-transcoder dynamic-type job_cancel", // like jobs
@@ -156,9 +158,21 @@ final class AccessibilityTests: XCTestCase {
         return details
     }
 
+    /// Audits the current view. The system audit reports something different on every run, partly without an element, even
+    /// for the same picture (runs of 23.12.2026): a new finding counts only when a second audit reports it as well.
     func check(_ app: XCUIApplication, _ display: String) throws {
+        let new = try audit(app, display)
+        guard !new.isEmpty else { return }
+        let again = Set(try audit(app, display).map(\.key))
+        for f in new {
+            if again.contains(f.key) { open.append(f.text) } else { print("AUDIT \(display): not confirmed: \(f.text)") }
+        }
+    }
+
+    private func audit(_ app: XCUIApplication, _ display: String) throws -> [(key: String, text: String)] {
         Thread.sleep(forTimeInterval: 1.5)
         var n = 0
+        var new: [(key: String, text: String)] = []
         try app.performAccessibilityAudit { issue in
             n += 1
             let id = issue.element?.identifier ?? ""
@@ -167,10 +181,11 @@ final class AccessibilityTests: XCTestCase {
             let frame = issue.element.map { e in "\(Int(e.frame.minX)),\(Int(e.frame.minY)) \(Int(e.frame.width))x\(Int(e.frame.height)) \(e.elementType.rawValue)" } ?? "-"
             print("AUDIT \(display) | \(kind) | \(id.isEmpty ? "-" : id) | \(text) | \(issue.compactDescription) | \(frame)")
             let key = "\(display) \(kind) \(id.split(separator: ":").first.map(String.init) ?? "-")"
-            if !Self.known.contains(key) { self.open.append("\(display) \(kind) \(id) \(text)") }
+            if !Self.known.contains(key) { new.append((key, "\(display) \(kind) \(id) \(text)")) }
             return true
         }
         print("AUDIT \(display): \(n) findings")
+        return new
     }
 
     static func name(_ t: XCUIAccessibilityAuditType) -> String {
@@ -211,7 +226,7 @@ final class AccessibilityTests: XCTestCase {
 
         enterText(app, "episode:\(episode)")
         // versions (abspielen:) or, for a DVD without a converted version, the card (umwandeln)
-        XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'play:' OR identifier == 'umwandeln'")).firstMatch
+        XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'play:' OR identifier == 'convert'")).firstMatch
             .waitForExistence(timeout: 15), "Detail page")
         try check(app, "detail")
 
@@ -249,9 +264,9 @@ final class AccessibilityTests: XCTestCase {
                                "-control-port", "47883", "-control-token", "audit", "-profile-picker", "on"]
         app.launch()
         XCTAssertTrue(element(app, "profile_picker").waitForExistence(timeout: 30), "Who's watching? card")
-        XCTAssertTrue(element(app, "profile:per-2").waitForExistence(timeout: 5))
+        XCTAssertTrue(element(app, "profile:pro-2").waitForExistence(timeout: 5))
         try check(app, "profile_picker")
-        element(app, "profile:per-1").tap()
+        element(app, "profile:pro-1").tap()
         XCTAssertTrue(element(app, "profile_picker").waitForNonExistence(timeout: 8), "Card closed")
         navigate(["screen": "settings"])
         XCTAssertTrue(element(app, "profile_switch").waitForExistence(timeout: 8), "Settings with profile row")
@@ -264,7 +279,7 @@ final class AccessibilityTests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["-app.home", "library", "-server", demo, "-server-token", env["CINEVIA_DEMO_TOKEN"] ?? "demo",
                                "-control-port", "47883", "-control-token", "audit",
-                               "-app.age-rating", "16", "-age-rating-pin", "4711"]
+                               "-app.age_rating", "16", "-age-rating-pin", "4711"]
         app.launch()
         XCTAssertTrue(element(app, "genre:all").waitForExistence(timeout: 30), "Filter bar")
         enterText(app, "genre:crime")
@@ -285,7 +300,7 @@ final class AccessibilityTests: XCTestCase {
 
         navigate(["screen": "library"])
         enterText(app, "series:ser-n-hafenamt-lindholm")
-        XCTAssertTrue(element(app, "episode-text:tit-2101").waitForExistence(timeout: 15), "Series with episode texts")
+        XCTAssertTrue(element(app, "episode_text:tit-2101").waitForExistence(timeout: 15), "Series with episode texts")
         try check(app, "series")
 
         navigate(["title_id": "tit-2005"])

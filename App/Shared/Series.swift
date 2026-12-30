@@ -50,6 +50,11 @@ struct Series: Identifiable, Equatable {
     /// Episodes still missing (server series, not opened)
     var episodesMissing: Bool { server != nil && episodes.isEmpty }
 
+    /// Episodes that represent the show before its episodes are loaded (format chips)
+    var sampleEpisodes: [TitleSummary] {
+        episodes.isEmpty ? [server?.firstEpisode, server?.nextEpisode].compactMap { $0 } : episodes
+    }
+
     var seasons: [(number: Int, episodes: [TitleSummary])] {
         Dictionary(grouping: episodes) { $0.series?.season ?? 0 }.sorted { $0.key < $1.key }.map { ($0.key, $0.value) }
     }
@@ -152,10 +157,37 @@ enum LibraryEntry: Identifiable, Equatable {
 struct SeriesView: View {
     @Environment(ServerConnection.self) private var server
     @Environment(AppUI.self) private var ui
+    #if os(iOS)
+    @Environment(\.horizontalSizeClass) private var width
+    #endif
     let id: String
     @FocusState private var focus: String?
     /// Season for which the "convert?" prompt is open, and result or error per season
     @State private var transcodePrompt: Int?
+
+    private var isCompact: Bool {
+        #if os(iOS)
+        width == .compact
+        #else
+        false
+        #endif
+    }
+
+    /// "Resume S01E02" / "Continue with S01E03"
+    @ViewBuilder private func nextButton(_ series: Series, _ statuses: [String: PlaybackProgress]) -> some View {
+        if let n = series.next(statuses), ui.approval.visible(n.episode.id) {
+            Button {
+                ui.path.append(.title(n.episode.id))
+            } label: {
+                let short = Series.short(n.episode.series)
+                Label(n.snapshot == nil || n.snapshot?.watched == true ? String(localized: "Continue with \(short)")
+                      : String(localized: "Resume \(short)"), systemImage: "play.fill")
+            }
+            .buttonStyle(AppButtonStyle(kind: .white))
+            .controllable("next:\(n.episode.id)", focus: $focus)
+            .padding(.top, 8)
+        }
+    }
 
     var body: some View {
         let series = ui.titleList.series(id)
@@ -164,35 +196,28 @@ struct SeriesView: View {
             if let series {
                 // Header like the detail page (Engine 51): poster on the left, large title, white continue button
                 Section {
-                    HStack(alignment: .top, spacing: Self.posterSpacing) {
-                        PosterImage(titleID: series.posterTitleID, name: series.title)
-                            .frame(width: Mass.detailPoster)
-                            .background(Palette.surface2)
-                            .clipShape(RoundedRectangle(cornerRadius: DetailHeader.posterCornerRadius, style: .continuous))
-                            .shadow(color: .black.opacity(0.6), radius: 30, y: 24)
-                            .accessibilityHidden(true)
-                        VStack(alignment: .leading, spacing: DetailHeader.distance) {
-                            Text(series.title).font(AppFont.detailTitle).foregroundStyle(Palette.text)
-                                .lineLimit(3).minimumScaleFactor(0.6)
-                                .accessibilityAddTraits(.isHeader)
-                                .identifier("header_title")
-                            Text(series.subLine).font(AppFont.meta).foregroundStyle(Palette.beside)
-                            let watched = series.episodes.filter { statuses[$0.id]?.watched == true }.count
-                            Text("\(watched) of \(series.episodes.count) watched").font(AppFont.sideLine).foregroundStyle(Palette.secondary2)
-                            if let n = series.next(statuses), ui.approval.visible(n.episode.id) {
-                                Button {
-                                    ui.path.append(.title(n.episode.id))
-                                } label: {
-                                    let short = Series.short(n.episode.series)
-                                    Label(n.snapshot == nil || n.snapshot?.watched == true ? String(localized: "Continue with \(short)")
-                                          : String(localized: "Resume \(short)"), systemImage: "play.fill")
-                                }
-                                .buttonStyle(AppButtonStyle(kind: .white))
-                                .controllable("next:\(n.episode.id)", focus: $focus)
-                                .padding(.top, 8)
+                    VStack(alignment: .leading, spacing: DetailHeader.distance) {
+                        HStack(alignment: .top, spacing: Self.posterSpacing) {
+                            PosterImage(titleID: series.posterTitleID, name: series.title)
+                                .frame(width: Mass.detailPoster)
+                                .background(Palette.surface2)
+                                .clipShape(RoundedRectangle(cornerRadius: DetailHeader.posterCornerRadius, style: .continuous))
+                                .shadow(color: .black.opacity(0.6), radius: 30, y: 24)
+                                .accessibilityHidden(true)
+                            VStack(alignment: .leading, spacing: DetailHeader.distance) {
+                                Text(series.title).font(AppFont.detailTitle).foregroundStyle(Palette.text)
+                                    .lineLimit(3).minimumScaleFactor(0.6)
+                                    .accessibilityAddTraits(.isHeader)
+                                    .identifier("header_title")
+                                Text(series.subLine).font(AppFont.meta).foregroundStyle(Palette.beside)
+                                let watched = series.episodes.filter { statuses[$0.id]?.watched == true }.count
+                                Text("\(watched) of \(series.episodes.count) watched").font(AppFont.sideLine).foregroundStyle(Palette.secondary2)
+                                if !isCompact { nextButton(series, statuses) }
                             }
+                            .frame(maxWidth: DetailHeader.textWidth, alignment: .leading)
                         }
-                        .frame(maxWidth: DetailHeader.textWidth, alignment: .leading)
+                        // iPhone: next to the poster the German text was cut off at the edge
+                        if isCompact { nextButton(series, statuses) }
                     }
                     .padding(.top, DetailHeader.up)
                     .padding(.bottom, DetailHeader.down)
@@ -352,6 +377,10 @@ struct EpisodeRow: View {
                 } else if let l = episode.runtimeExpected {
                     Text(TimeFormat.duration(l)).font(.caption).foregroundStyle(.secondaryText)
                 }
+                if episode.damaged == true {
+                    Label(Damaged.short, systemImage: Damaged.symbol).font(.caption).foregroundStyle(Color.warningText)
+                        .identifier("episode_damaged:\(episode.id)")
+                }
             }
             Spacer()
             if snapshot?.watched == true {
@@ -373,6 +402,7 @@ struct EpisodeRow: View {
         var parts = [Series.short(f.series)]
         if let s { parts.append(s.watched ? String(localized: "watched") : String(localized: "at \(TimeFormat.text(s.position))")) }
         if !f.available { parts.append(Availability.short(f.availableReason)) }
+        if f.damaged == true { parts.append(Damaged.short) }
         return parts.joined(separator: " · ")
     }
 }

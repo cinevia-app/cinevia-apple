@@ -6,6 +6,9 @@ import Foundation
 /// buffers and then continues playing at the same position (the same range). Only after the deadline does the error
 /// reach the engine (`failed`); the app then offers "Try again".
 ///
+/// Time in the background does not count (`setAway`): the system suspends the app and closes its connections there, so
+/// that after a minute away the deadline was over at the first error after returning, without a single real attempt.
+///
 /// The state is shared (at most one playback runs), for diagnostics and the app's `get_connection`.
 public final class NetworkReconnect: @unchecked Sendable {
     public static let shared = NetworkReconnect()
@@ -28,9 +31,35 @@ public final class NetworkReconnect: @unchecked Sendable {
     private let lock = NSLock()
     private var snapshot = Status(isConnecting: false, attempts: 0, reconnected: 0, givenUp: 0)
     private var _deadline: TimeInterval = 60
+    /// Background: since when, and all earlier times together (seconds of `uptime`)
+    private var awaySince: Double?
+    private var awayTotal = 0.0
+    private let uptime: @Sendable () -> Double
     private var _distances: [TimeInterval] = [1, 2, 4, 8, 16]
 
-    public init() {}
+    public convenience init() { self.init(uptime: { ProcessInfo.processInfo.systemUptime }) }
+    /// For tests: own clock
+    init(uptime: @escaping @Sendable () -> Double) { self.uptime = uptime }
+
+    /// The app goes to the background (true) or is back (false)
+    public func setAway(_ away: Bool) {
+        lock.withLock {
+            if away {
+                if awaySince == nil { awaySince = uptime() }
+            } else if let s = awaySince {
+                awayTotal += uptime() - s
+                awaySince = nil
+            }
+        }
+    }
+
+    /// Seconds that count toward the deadline: stands still in the background
+    var activeTime: Double {
+        lock.withLock {
+            let now = uptime()
+            return now - awayTotal - (awaySince.map { now - $0 } ?? 0)
+        }
+    }
 
     /// Total deadline from the first error (seconds); tests set it shorter
     public var deadline: TimeInterval {

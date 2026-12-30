@@ -196,13 +196,13 @@ final class FilterTests: XCTestCase {
             ServerData.demoLastWatched(demo, token: env["CINEVIA_DEMO_TOKEN"] ?? "demo", title: "tit-2002", position: 2310)
         }
         let app = try start(startPage: "start")
-        let first = element(app, "continue-watching:tit-2002")
+        let first = element(app, "continue_watching:tit-2002")
         XCTAssertTrue(first.waitForExistence(timeout: 30), "Continue Watching with Nordlicht")
         Thread.sleep(forTimeInterval: 2)
         var f = focus(app)
         // Start page: focus on Play in the header, Continue Watching below
-        for _ in 0..<6 where f != "continue-watching:tit-2002" { f = pressButton(app, f.hasPrefix("continue_watching:") ? .left : .down) }
-        XCTAssertEqual(f, "continue-watching:tit-2002")
+        for _ in 0..<6 where f != "continue_watching:tit-2002" { f = pressButton(app, f.hasPrefix("continue_watching:") ? .left : .down) }
+        XCTAssertEqual(f, "continue_watching:tit-2002")
         pressButton(app, .select)
         XCTAssertTrue(element(app, "meta:fsk").waitForExistence(timeout: 15), "FSK badge")
         for id in ["meta:header", "meta:original_title", "meta:director", "meta:cast", "meta:content"] {
@@ -214,13 +214,13 @@ final class FilterTests: XCTestCase {
 
     /// Up to FSK 12: 16, 18 and the title without FSK are missing, also in Continue Watching (Halbmond-7, FSK 16).
     func testAgeRating() throws {
-        let app = try start(["-app.age-rating", "12", "-age-rating-pin", "4711"], startPage: "start")
-        XCTAssertTrue(element(app, "continue-watching:tit-2002").waitForExistence(timeout: 30), "Continue Watching with Nordlicht (FSK 12)")
+        let app = try start(["-app.age_rating", "12", "-age-rating-pin", "4711"], startPage: "start")
+        XCTAssertTrue(element(app, "continue_watching:tit-2002").waitForExistence(timeout: 30), "Continue Watching with Nordlicht (FSK 12)")
         Thread.sleep(forTimeInterval: 2)
         let watched = ids(app)
         print("AGERATING seen: \(watched.sorted())")
         XCTAssertTrue(watched.contains("title:tit-2002"), "FSK 12 in the grid")
-        for id in ["title:tit-2004", "title:tit-2005", "title:tit-2009", "continue-watching:tit-2004"] {
+        for id in ["title:tit-2004", "title:tit-2005", "title:tit-2009", "continue_watching:tit-2004"] {
             XCTAssertFalse(watched.contains(id), "\(id) hidden")
         }
     }

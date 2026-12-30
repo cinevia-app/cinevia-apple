@@ -135,7 +135,9 @@ struct StartPageView: View {
     }
 
     static func headerCandidates(_ o: AppUI) -> [String] {
-        let new = o.new.visible.prefix(4).map(\.titleID)
+        // Not reachable titles cannot be played: only if there is nothing else
+        let playable = o.new.visible.filter(\.short.available)
+        let new = (playable.isEmpty ? o.new.visible : playable).prefix(4).map(\.titleID)
         if !new.isEmpty { return Array(new) }
         if let w = o.continueWatching.visible.first { return [w.titleID] }
         for e in o.titleList.visible { if case .title(let t) = e { return [t.id] } }
@@ -321,8 +323,8 @@ struct StartPageView: View {
             }
             await TitleView.startPlaying(s, f, fromPoint: s.resumePosition(f.id), server: server, session: session, engine: engine,
                                       settings: settings, ui: ui)
-            // If it did not work (not available, error): the detail page shows the message
-            if s.noticeWhilePlaying != nil, !session.playing { openItem("title:\(id)") }
+            // If it did not work (not available, must be converted first, error): the detail page says why
+            if !session.playing, !session.isStarting { openItem("title:\(id)") }
         }
     }
 

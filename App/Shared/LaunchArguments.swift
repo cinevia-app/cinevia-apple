@@ -132,7 +132,7 @@ enum LaunchArguments {
     /// Debug and test mode only, for the device test control script in the Simulator: writes the PIN of an open
     /// pairing of the control to tmp/<name> in the app's container (the script reads it there with
     /// `simctl get_app_container`); without an open pairing the file is gone. On the device the PIN is only on screen.
-    private static func pinFile(_ hub: ControlHub, name: String) {
+    static func pinFile(_ hub: ControlHub, name: String) {
         let file = FileManager.default.temporaryDirectory.appendingPathComponent((name as NSString).lastPathComponent)
         try? FileManager.default.removeItem(at: file)
         Task { @MainActor in

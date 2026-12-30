@@ -69,6 +69,52 @@ struct AudioTrackSelectionTests {
         #expect(AudioTrackChoice.choose([track(1, "A_DTS", "ger"), track(2, "A_AC3", "ger")], preferredLanguages: ["de"]).track == 2)
     }
 
+    /// Tenet UHD: German DTS-HD 5.1 and AC-3 stereo (audio description, unlabeled): DTS with notice, never silently stereo
+    @Test func stereoDoesNotReplaceDTSSurround() {
+        func t(_ n: UInt64, _ codec: String, _ lang: String, _ channels: Int, name: String? = nil) -> MediaTrack {
+            var t = track(n, codec, lang); t.audio?.channels = channels; t.name = name
+            return t
+        }
+        let disc = [t(4352, "A_DTS", "eng", 6), t(4353, "A_AC3", "eng", 6), t(4356, "A_DTS", "ger", 6), t(4357, "A_AC3", "ger", 2)]
+        #expect(AudioTrackChoice.choose(disc, preferredLanguages: ["de-DE"]) == .init(track: 4356, reason: "System language de, Limited audio"))
+        #expect(AudioTrackChoice.choose(disc, preferredLanguages: ["en-US"]).track == 4353)   // equivalent: AC-3 before DTS core
+        let companion = companionAudio(1, "ger", from: 4356)
+        #expect(AudioTrackChoice.choose(disc + [companion], preferredLanguages: ["de"]).track == companion.number)
+        // 7.1 DTS: AC-3 5.1 is enough; stereo DTS: AC-3 stereo is enough
+        #expect(AudioTrackChoice.choose([t(1, "A_DTS", "ger", 8), t(2, "A_AC3", "ger", 6)], preferredLanguages: ["de"]).track == 2)
+        #expect(AudioTrackChoice.choose([t(1, "A_DTS", "ger", 2), t(2, "A_AC3", "ger", 2)], preferredLanguages: ["de"]).track == 2)
+        // stereo first, 5.1 behind it, DTS 5.1: the 5.1 track
+        #expect(AudioTrackChoice.choose([t(1, "A_AC3", "ger", 2), t(2, "A_AC3", "ger", 6), t(3, "A_DTS", "ger", 6)], preferredLanguages: ["de"]).track == 2)
+        // named commentary or audio description never as long as there is something else; alone it plays
+        let named = [t(1, "A_AC3", "ger", 6, name: "Audio Description"), t(2, "A_AC3", "ger", 6)]
+        #expect(AudioTrackChoice.choose(named, preferredLanguages: ["de"]).track == 2)
+        #expect(AudioTrackChoice.choose([named[0]], preferredLanguages: ["de"]).track == 1)
+    }
+
+    /// The app picks by the language from its settings from the summaries, with the same result
+    @Test func sameRuleForSummaries() {
+        func s(_ n: UInt64, _ channels: Int?, limited: Bool = false, companion: Bool = false, name: String? = nil) -> TrackSummary {
+            var t = TrackSummary(number: n, kind: "audio", codec: "", language: "deu", name: name, isDefault: false, isPlayable: true, detail: "")
+            t.channels = channels; t.isLimited = limited; t.isCompanion = companion
+            return t
+        }
+        let disc = [s(4356, 6, limited: true), s(4357, 2)]
+        #expect(AudioTrackChoice.best(disc)?.number == 4356)
+        #expect(AudioTrackChoice.best(disc + [s(9, nil, companion: true)])?.number == 9)
+        #expect(AudioTrackChoice.best([s(1, 8, limited: true), s(2, 6)])?.number == 2)
+        #expect(AudioTrackChoice.best([s(1, 6, name: "Commentary"), s(2, 2)])?.number == 2)
+        #expect(AudioTrackChoice.best([s(1, nil), s(2, nil)])?.number == 1)   // HLS: channels unknown, order counts
+        #expect(AudioTrackChoice.best([TrackSummary]()) == nil)
+    }
+
+    @Test func companionRenditionsInHLS() {
+        let o = [("ger", "de (eac3)"), ("eng", "en (ac3)"), ("ger", "de (ac3)")]
+        #expect(HLSAudioChoice.companions(o, companionLanguages: ["ger"]) == [0])
+        #expect(HLSAudioChoice.companions(o, companionLanguages: ["eng"]) == [1])   // only rendition of the language
+        #expect(HLSAudioChoice.companions([("ger", "Deutsch"), ("ger", "German")], companionLanguages: ["ger"]) == [])
+        #expect(HLSAudioChoice.companions(o, companionLanguages: []) == [])
+    }
+
     @Test func languageCodes() {
         #expect(AudioTrackChoice.languageCode("ger") == "de" && AudioTrackChoice.languageCode("deu") == "de")
         #expect(AudioTrackChoice.languageCode("de-AT") == "de" && AudioTrackChoice.languageCode("fre") == "fr")

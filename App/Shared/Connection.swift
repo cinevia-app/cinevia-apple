@@ -105,7 +105,11 @@ final class ConnectionWatchdog {
                 return "/health"
             }
         }
-        _ = try await c.sendMessage("GET", "/server", deadline: deadline)
+        do {
+            _ = try await c.sendMessage("GET", "/server", deadline: deadline)
+        } catch let f as ControlError where !f.isConnectionError && f.code != "fingerprint" {
+            // From outside nothing answers without a token (401); it answered nevertheless
+        }
         probesPerPath["/server", default: 0] += 1
         return "/server"
     }
@@ -201,11 +205,19 @@ final class ConnectionWatchdog {
             if state != .connected { back() }
         } catch {
             guard state == .check else { return }
+            // Left home or came back: the same server at its other address
+            if await server?.chooseAddress() == true { return addressChanged() }
+            guard state == .check else { return }
             state = .separated
             lastError = ServerReachability.shared.snapshot(e.address)?.failure ?? (error as? ControlError)?.message
             LaunchArguments.log("CONNECTION probe \(attempts) failed: \(lastError ?? "-")")
             plane()
         }
+    }
+
+    /// The server is now reached at another address and answers there
+    func addressChanged() {
+        if state != .connected { back() }
     }
 
     private func back() {
@@ -336,6 +348,8 @@ enum PlaybackRetry {
     static func text(_ failure: String) -> String? {
         // Still 503 file_moving after 5 min: not a network error, the server is still looking for the file
         if FileInMotion.codes.contains(where: failure.contains) { return String(localized: "The file is still being moved on the server.") }
+        // Access withdrawn on the server, or this playback's access ran out: "Try Again" tells which
+        if failure.contains("HTTP 401") { return String(localized: "The server no longer allows this device to play. Try again, or ask for a new invitation.") }
         let network = failure.contains("URLError") || failure.contains("NSURLErrorDomain") || failure.contains("HTTP 502")
             || failure.contains("HTTP 503") || failure.contains("HTTP 504")
         return network ? String(localized: "The connection to the server was lost.") : nil

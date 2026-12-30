@@ -212,7 +212,8 @@
                             "enum" : [
                               "read",
                               "control",
-                              "manage"
+                              "manage",
+                              "remote"
                             ],
                             "type" : "string"
                           }
@@ -314,7 +315,8 @@
                       "enum" : [
                         "read",
                         "control",
-                        "manage"
+                        "manage",
+                        "remote"
                       ],
                       "type" : "string"
                     }
@@ -430,7 +432,8 @@
                       "enum" : [
                         "read",
                         "control",
-                        "manage"
+                        "manage",
+                        "remote"
                       ],
                       "type" : "string"
                     }
@@ -2995,6 +2998,7 @@
                         "control",
                         "jobs",
                         "not_playable",
+                        "damaged",
                         "server_state",
                         "server_choice",
                         "profile_picker",
@@ -3227,6 +3231,7 @@
                         "control",
                         "jobs",
                         "not_playable",
+                        "damaged",
                         "server_state",
                         "server_choice",
                         "profile_picker",
@@ -3618,6 +3623,19 @@
       "post" : {
         "description" : "Like POST /pairing at the media library server (protocol types PairingRequest etc.). One open request at a time, valid 5 minutes, 5 failed attempts.",
         "operationId" : "requestPairing",
+        "parameters" : [
+          {
+            "description" : "remote: the access grant may only control playback",
+            "in" : "query",
+            "name" : "scope",
+            "schema" : {
+              "enum" : [
+                "remote"
+              ],
+              "type" : "string"
+            }
+          }
+        ],
         "requestBody" : {
           "content" : {
             "application/json" : {
@@ -3653,6 +3671,34 @@
       }
     },
     "/api/v2/pairing/{pairing_id}" : {
+      "delete" : {
+        "operationId" : "withdrawPairing",
+        "parameters" : [
+          {
+            "in" : "path",
+            "name" : "pairing_id",
+            "required" : true,
+            "schema" : {
+              "type" : "string"
+            }
+          }
+        ],
+        "responses" : {
+          "200" : {
+            "description" : "Withdrawn"
+          },
+          "404" : {
+            "$ref" : "#/components/responses/Problem"
+          }
+        },
+        "security" : [
+
+        ],
+        "summary" : "Withdraw the own request; the PIN disappears from the screen",
+        "tags" : [
+          "public"
+        ]
+      },
       "get" : {
         "operationId" : "getPairingStatus",
         "parameters" : [
@@ -7979,7 +8025,8 @@
                           "enum" : [
                             "read",
                             "control",
-                            "manage"
+                            "manage",
+                            "remote"
                           ],
                           "type" : "string"
                         }
@@ -8830,6 +8877,7 @@
                         "control",
                         "jobs",
                         "not_playable",
+                        "damaged",
                         "server_state",
                         "server_choice",
                         "profile_picker",
@@ -8901,7 +8949,7 @@
         "x-tier" : "read"
       },
       "post" : {
-        "description" : "Guides the user interface like a human. In this order: screen (selection, server = server choice and connecting, library, playback, settings, control, jobs, not_playable, server_state = Settings > Server status with sources and links (source_links:<id> expands them), server_choice = paired servers with traffic light, switching and removing, back = one step back), title_id (open a title of the server), address (address field), search (library), reveal/hide (controls, tracks, chapters), load_more (next page), select (highlight element), focus (tvOS: set focus), activate (like a click). Ids from get_view. Returns the new view.",
+        "description" : "Guides the user interface like a human. In this order: screen (selection, server = server choice and connecting, library, playback, settings, control, jobs, not_playable, damaged = files with unreadable places, server_state = Settings > Server status with sources and links (source_links:<id> expands them), server_choice = paired servers with traffic light, switching and removing, back = one step back), title_id (open a title of the server), address (address field), search (library), reveal/hide (controls, tracks, chapters, scenes, sound), load_more (next page), select (highlight element), focus (tvOS: set focus), activate (like a click). Ids from get_view. Returns the new view.",
         "operationId" : "navigate",
         "requestBody" : {
           "content" : {
@@ -8926,7 +8974,9 @@
                       "enum" : [
                         "controls",
                         "tracks",
-                        "chapters"
+                        "chapters",
+                        "scenes",
+                        "sound"
                       ],
                       "type" : "string"
                     },
@@ -8941,7 +8991,9 @@
                       "enum" : [
                         "controls",
                         "tracks",
-                        "chapters"
+                        "chapters",
+                        "scenes",
+                        "sound"
                       ],
                       "type" : "string"
                     },
@@ -8957,6 +9009,7 @@
                       "control",
                       "jobs",
                       "not_playable",
+                      "damaged",
                       "server_state",
                       "server_choice",
                       "back"
@@ -9127,6 +9180,7 @@
                         "control",
                         "jobs",
                         "not_playable",
+                        "damaged",
                         "server_state",
                         "server_choice",
                         "profile_picker",

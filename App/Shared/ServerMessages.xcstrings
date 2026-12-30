@@ -120,6 +120,23 @@
         }
       }
     },
+    "approval_pending" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dieses Gerät muss noch vom Besitzer des Servers freigegeben werden."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This device still has to be approved by the owner of the server."
+          }
+        }
+      }
+    },
     "at_least_one_permission" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -218,6 +235,125 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "track {track} ({codec}, {language}) not playable"
+          }
+        }
+      }
+    },
+    "away_address" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das ist kein Name und keine Adresse. Trage sie ohne https:// und ohne Pfad ein, zum Beispiel zuhause.example.org; höchstens vier."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This is not a name or address. Enter it without https:// and without a path, such as home.example.org; at most four."
+          }
+        }
+      }
+    },
+    "away_address_local" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diese Adresse gilt nur im Heimnetz. Gebraucht wird die deines Anschlusses im Internet oder sein DynDNS-Name."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This address only works in the home network. Needed is the one of your line on the internet, or its DynDNS name."
+          }
+        }
+      }
+    },
+    "away_check_off" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Test von außen ist auf diesem Server nicht eingerichtet (awayCheck)."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The check from outside is not set up on this server (awayCheck)."
+          }
+        }
+      }
+    },
+    "away_no_tls" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Zugriff aus dem Internet braucht TLS, und dieser Server läuft ohne."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Access from the internet needs TLS, and this server runs without it."
+          }
+        }
+      }
+    },
+    "away_off" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Zugriff aus dem Internet ist an diesem Server nicht eingerichtet. Schalte ihn in der Web-Oberfläche unter „Koppeln“ ein und trage eine Adresse ein."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Access from the internet is not set up on this server. Switch it on in the web interface under Pairing and enter an address."
+          }
+        }
+      }
+    },
+    "away_port_busy" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Port {port} ließ sich nicht öffnen, wahrscheinlich benutzt ihn ein anderes Programm. Wähle einen anderen."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Port {port} could not be opened, probably another program uses it. Choose another one."
+          }
+        }
+      }
+    },
+    "away_port_range" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Port muss zwischen 1024 und 65535 liegen und darf nicht {port} sein, der normale Port dieses Servers."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The port must be between 1024 and 65535 and must not be {port}, the normal port of this server."
           }
         }
       }
@@ -1072,6 +1208,40 @@
         }
       }
     },
+    "device_not_home" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das geht nur mit einem Gerät, das zu Hause gekoppelt ist. Dieses kam mit einer Einladung oder ist nicht mehr gekoppelt."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Only a device paired at home can do that. This one came with an invitation or is no longer paired."
+          }
+        }
+      }
+    },
+    "device_not_released" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dieses Gerät ist nicht für unterwegs freigegeben."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The owner has not allowed this device to be used away from home."
+          }
+        }
+      }
+    },
     "device_unknown" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1136,6 +1306,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "{title_a} and {title_b} have different years ({value_a} and {value_b})."
+          }
+        }
+      }
+    },
+    "disc_encrypted" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dieses Disc-Abbild ist verschlüsselt"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "this disc image is encrypted"
           }
         }
       }
@@ -2122,6 +2309,74 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "{what} cannot be encoded"
+          }
+        }
+      }
+    },
+    "invitation_invalid" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diese Einladung funktioniert nicht: falsch, abgelaufen oder schon benutzt. Bitte um eine neue."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This invitation does not work: wrong, expired or already used. Ask for a new one."
+          }
+        }
+      }
+    },
+    "invitation_not_waiting" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unter der Einladung {invitation_id} wartet kein Gerät auf Freigabe."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No device is waiting for approval under invitation {invitation_id}."
+          }
+        }
+      }
+    },
+    "invitation_unknown" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Einladung {invitation_id} gibt es nicht."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Invitation {invitation_id} does not exist."
+          }
+        }
+      }
+    },
+    "invitations_full" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Von diesem Gerät können höchstens {count} Einladungen gleichzeitig offen sein. Zieh eine zurück oder warte, bis eine benutzt ist."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "At most {count} invitations from this device can be open at once. Withdraw one or wait until one is used."
           }
         }
       }

@@ -7,6 +7,11 @@ import Foundation
 /// accepts them (LegacyBuild18.roles).
 public enum Role: String, Codable, Sendable, Comparable, CaseIterable {
     case read = "read", control = "control", manage = "manage"
+    /// Remote control from another Cinevia app: only the tools of `RemoteScope`, whatever their own role is
+    case remote = "remote"
+
+    /// Roles a person or the control API can assign; `remote` only comes from pairing a remote control
+    public static let allCases: [Role] = [.read, .control, .manage]
 
     /// Name in the media library protocol (`Permission`)
     public var protocolName: String {
@@ -14,6 +19,7 @@ public enum Role: String, Codable, Sendable, Comparable, CaseIterable {
         case .read: "read"
         case .control: "control"
         case .manage: "manage"
+        case .remote: "remote"
         }
     }
 
@@ -33,6 +39,7 @@ public enum Role: String, Codable, Sendable, Comparable, CaseIterable {
 
     var rank: Int {
         switch self {
+        case .remote: -1
         case .read: 0
         case .control: 1
         case .manage: 2
@@ -42,7 +49,10 @@ public enum Role: String, Codable, Sendable, Comparable, CaseIterable {
     public static func < (a: Role, b: Role) -> Bool { a.rank < b.rank }
 
     /// As rights in protocol format (`PairingResult.permissions`).
-    public var permissions: [Permission] { Role.allCases.filter { $0 <= self }.map { Permission(rawValue: $0.protocolName) } }
+    public var permissions: [Permission] {
+        if self == .remote { return [Permission(rawValue: "remote")] }
+        return Role.allCases.filter { $0 <= self }.map { Permission(rawValue: $0.protocolName) }
+    }
 }
 
 /// A client with its own token. Only salt and SHA-256(salt ‖ token) are stored.

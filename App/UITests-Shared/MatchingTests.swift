@@ -337,15 +337,15 @@ final class MatchingTests: XCTestCase {
         #endif
 
         // First candidate: image via the server, year, original title, source, reasons as codes
-        let d0 = try await details("candidate:0", contained: "frame da (")
+        let d0 = try await details("candidate:0", contained: "frame present (")
         for part in ["jahr 2022", "originaltitel The Copper Garden", "source tmdb", "/api/v2/titles/tit-2006/candidates/tmdb-99000006/image",
                      "gruende candidate_title_equal,candidate_year_equal,candidate_runtime_matches,candidate_tmdb_id", "94 %"] {
-            XCTAssertTrue(d0.contains(part), "kandidat:0 \(part): \(d0)")
+            XCTAssertTrue(d0.contains(part), "candidate:0 \(part): \(d0)")
         }
         // Second: no image on the server (placeholder), counter-reasons
         let d1 = try await controlElement("candidate:1")["details"] as? String ?? ""
         for part in ["frame none", "jahr 2009", "candidate_year_different", "candidate_runtime_different"] {
-            XCTAssertTrue(d1.contains(part), "kandidat:1 \(part): \(d1)")
+            XCTAssertTrue(d1.contains(part), "candidate:1 \(part): \(d1)")
         }
         // Messages translated: no code in the text, year filled in
         let reasonText = d1.components(separatedBy: "grund_text ").dropFirst().first ?? ""
@@ -358,7 +358,7 @@ final class MatchingTests: XCTestCase {
         XCTAssertTrue(label.contains("2022") && label.contains("The Copper Garden") && label.contains(firstReason),
                       "VoiceOver: \(label)")
         let second = element(app, "candidate:1")
-        if second.exists { XCTAssertTrue(second.label.contains("2009"), "VoiceOver kandidat:1: \(second.label)") }
+        if second.exists { XCTAssertTrue(second.label.contains("2009"), "VoiceOver candidate:1: \(second.label)") }
         // State as in the catalog for later tests
         let back = try await onServer(data, "tit-2006", ["status": "suggestion", "tmdb_id": NSNull(), "locked": false])
         XCTAssertEqual(back, 200)

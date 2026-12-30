@@ -51,20 +51,20 @@ final class ProfileMacTests: XCTestCase {
                              "-control-port", String(port), "-control-token", "t", "-profile-picker", "on"]
         a.launch()
         a.activate()
-        XCTAssertTrue(element(a, "profile:per-1").waitForExistence(timeout: 20), "Who's watching? card")
-        XCTAssertTrue(element(a, "profile:per-2").exists)
+        XCTAssertTrue(element(a, "profile:pro-1").waitForExistence(timeout: 20), "Who's watching? card")
+        XCTAssertTrue(element(a, "profile:pro-2").exists)
         // Esc: card closed, Familie stays
         a.typeKey(.escape, modifierFlags: [])
-        XCTAssertTrue(element(a, "profile:per-1").waitForNonExistence(timeout: 5), "Esc closes the card")
+        XCTAssertTrue(element(a, "profile:pro-1").waitForNonExistence(timeout: 5), "Esc closes the card")
         XCTAssertEqual(try app("/profile")["active"] as? String, "pro-1")
         Thread.sleep(forTimeInterval: 2)
         let family = try tiles()
 
         // Reopen (control API), click Kinder
         _ = try request("http://127.0.0.1:\(port)", "/profile", token: "t", method: "PUT", body: #"{"show_card":true}"#, api: "/api/v2")
-        XCTAssertTrue(element(a, "profile:per-2").waitForExistence(timeout: 5))
-        element(a, "profile:per-2").click()
-        XCTAssertTrue(element(a, "profile:per-2").waitForNonExistence(timeout: 8), "Card closed after the choice")
+        XCTAssertTrue(element(a, "profile:pro-2").waitForExistence(timeout: 5))
+        element(a, "profile:pro-2").click()
+        XCTAssertTrue(element(a, "profile:pro-2").waitForNonExistence(timeout: 8), "Card closed after the choice")
         XCTAssertEqual(try app("/profile")["active"] as? String, "pro-2")
         Thread.sleep(forTimeInterval: 3)
         let children = try tiles()

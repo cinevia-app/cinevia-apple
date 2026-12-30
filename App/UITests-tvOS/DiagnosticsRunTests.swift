@@ -47,7 +47,7 @@ final class DiagnosticsRunTests: XCTestCase {
         print("LAST-RUN \(z)")
         XCTAssertEqual(z["result"] as? String, "ok")
         XCTAssertEqual(z["title_id"] as? String, "tit-2001")
-        XCTAssertEqual(z["mode"] as? String, "own")
+        XCTAssertEqual(z["method"] as? String, "own")
         XCTAssertEqual(z["path_reason"] as? String, "app.hls_disc_image off")
         XCTAssertGreaterThanOrEqual(z["seconds"] as? Int ?? 0, 2, "Measured seconds")
         XCTAssertNotNil(z["frame_lead_s"] as? [String: Any])
@@ -55,7 +55,7 @@ final class DiagnosticsRunTests: XCTestCase {
         XCTAssertEqual(z["phase"] as? String, "done")
         XCTAssertGreaterThanOrEqual(z["images"] as? Int ?? 0, 2)
 
-        let name = try XCTUnwrap(z["protocol"] as? String)
+        let name = try XCTUnwrap(z["proto"] as? String)
         let lines = try String(contentsOf: folder.appendingPathComponent(name), encoding: .utf8).split(separator: "\n")
             .compactMap { try? JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: Any] }
         XCTAssertEqual(lines.first?["kind"] as? String, "header", "Header first")

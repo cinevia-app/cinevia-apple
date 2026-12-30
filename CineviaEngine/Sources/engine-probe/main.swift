@@ -11,6 +11,9 @@ import AVFoundation
 //                                          PlaybackEngine without a window: play, seek, switch audio track
 //   engine-probe throughput <file|url> [s] [from-s]
 //                                          demuxer only, as fast as possible: MB/s, ms per MB without network waits (Engine 52)
+//   engine-probe vc1 <file|url> [from-s] [frames]
+//                                          the engine's VC-1 path without renderer: order and spacing of the frames, speed;
+//                                          VC1_MD5=<file> writes the MD5 of every frame (yuv420p, like ffmpeg -f framemd5)
 //   engine-probe playlists <bdmv-folder>   all MPLS with duration, items, chapters; main playlist marked
 //   engine-probe pgs <file|url|bdmv> [track] [until-s]
 //                                          decode PGS display sets (time, images, size, coverage)
@@ -1077,6 +1080,8 @@ do {
                        after: args.count > 5 ? Double(args[5]) ?? 1.5 : 1.5)
     case ("audio_pts", 3...5):
         try await audioPTS(args[2], track: args.count > 3 ? UInt64(args[3]) : nil, seconds: args.count > 4 ? Double(args[4]) ?? 60 : 60)
+    case ("vc1", 3...5):
+        try await vc1Path(args[2], fromPoint: args.count > 3 ? Double(args[3]) ?? 0 : 0, count: args.count > 4 ? Int(args[4]) ?? 1000 : 1000)
     case ("playlists", 3): try await playlists(args[2])
     case ("disc_image", 3), ("disc_image", 4): try await discImage(args[2], args.count > 3 ? args[3] : nil)
     case ("dts", 3), ("dts", 4): try dtsProbe(args[2], reference: args.count > 3 ? args[3] : nil)

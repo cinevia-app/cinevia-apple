@@ -21,10 +21,19 @@ public struct ControlConfiguration: Sendable {
     /// Allowed `Origin` values (browser). Empty: every request with an origin is rejected (403).
     public var allowedOrigins: [String]
     public var limits: Limits
+    /// Only paired remote controls (role `remote`) and pairing one: no MCP, no description, no other access grants.
+    /// This is how the app listens as delivered, while "API & MCP" is off.
+    public var remoteOnly = false
+    /// Pairing and access grants with the role `remote` are accepted (setting "Allow remote control …")
+    public var remoteAllowed = true
+    /// tvos, ios, macos; in the TXT record, so that a remote control can tell what it has found
+    public var platform = ""
     /// Pages the service itself serves under `/cockpit/` (file name -> content); empty: there is no `/cockpit/`. The app
     /// fills this only in test mode (build 12, cockpit in the browser). With pages, the own origin of the addressed
     /// address counts as allowed, otherwise the page could not call its own interface.
     public var pages: [String: ControlPage] = [:]
+    /// Takes an invitation from an iPhone while its QR code is shown
+    public var receiver = InvitationReceiver()
 
     public static let defaultLoopbackPort: UInt16 = 47811
     public static let defaultLanPort: UInt16 = 47812
@@ -152,6 +161,9 @@ public final class ControlService: @unchecked Sendable {
             }
         }
 
+        if configuration.remoteOnly, path == "/mcp" || path.hasPrefix("/cockpit") || path == "/api/v2/openapi.json" || path == "/api/v2/docs" {
+            return Response.problem(404, "not_found", "Not available.")
+        }
         if path == "/mcp" {
             switch register(a, h) {
             case .rejected(let response): return response
@@ -163,6 +175,11 @@ public final class ControlService: @unchecked Sendable {
             if let open = await publicRoute(a, under, h) { return open }
             switch register(a, h) {
             case .rejected(let response): return response
+            case .ok(let z) where !configuration.remoteAllowed && z.role == .remote:
+                return Response.problem(403, "remote_off", "Remote control is off on this device.")
+            case .ok(let z) where configuration.remoteOnly && z.role != .remote:
+                Audit.warningText("403 \(z.name): only remote controls while the control API is off")
+                return Response.problem(403, "role_missing", "The control API is off.")
             case .ok(let z): return await rest(a, under, Caller(access: z, address: h.address, method: "rest"))
             }
         }
@@ -245,10 +262,14 @@ public final class ControlService: @unchecked Sendable {
         case ("GET", "/docs"):
             return HTTPResponse(status: 200, header: [("Content-Type", "text/html; charset=utf-8")],
                                content: .data(Data(OpenAPI.redocHTML(title: configuration.productName).utf8)))
+        case ("POST", "/handover") where h.tls:
+            return await configuration.receiver.receive(a.body)
         case ("POST", "/pairing"):
+            let asRemote = configuration.remoteOnly || Self.query(a.path).contains { $0 == ("scope", "remote") }
+            if asRemote, !configuration.remoteAllowed { return Response.problem(403, "remote_off", "Remote control is off on this device.") }
             do {
                 let request = try JSONDecoder().decode(PairingRequest.self, from: a.body)
-                let v = try pairing.requests(request, address: h.address)
+                let v = try pairing.requests(request, address: h.address, role: asRemote ? .remote : nil)
                 return Response.json(201, try JSONValue.off(v))
             } catch let f as ControlError {
                 return Response.problem(f.status, f.code, f.message)
@@ -264,6 +285,10 @@ public final class ControlService: @unchecked Sendable {
         if parts.count == 2, a.method == "GET" {
             guard let v = pairing.status(id) else { return Response.problem(404, "not_found", "Pairing \(id) does not exist.") }
             return Response.json(200, (try? JSONValue.off(v)) ?? .null)
+        }
+        if parts.count == 2, a.method == "DELETE" {
+            guard pairing.withdraw(id) else { return Response.problem(404, "not_found", "Pairing \(id) is not waiting.") }
+            return Response.json(200, ["status": "discarded"])
         }
         if parts.count == 3, parts[2] == "confirm", a.method == "POST" {
             do {
@@ -399,7 +424,7 @@ public final class ControlService: @unchecked Sendable {
             sec_protocol_options_set_min_tls_protocol_version(options.securityProtocolOptions, .TLSv12)
             let p = NWParameters(tls: options, tcp: NWProtocolTCP.Options())
             p.allowLocalEndpointReuse = true
-            let l = try NWListener(using: p, on: NWEndpoint.Port(rawValue: port) ?? .any)
+            let l = try NWListener(using: p, on: port == 0 ? .any : NWEndpoint.Port(rawValue: port) ?? .any)
             l.service = NWListener.Service(name: configuration.deviceName, type: configuration.bonjourType, domain: nil,
                                            txtRecord: NWTXTRecord(bonjourTXT()))
             new.append((l, true))
@@ -443,7 +468,8 @@ public final class ControlService: @unchecked Sendable {
     }
 
     public func bonjourTXT() -> [String: String] {
-        var t = ["path": "/mcp", "api": "/api/v2", "version": configuration.version, "id": deviceID]
+        var t = ["path": "/mcp", "api": "/api/v2", "version": configuration.version, "id": deviceID, "platform": configuration.platform]
+        if configuration.remoteAllowed { t["remote"] = "1" }
         if let fp = tls?.info.fingerprint {
             t["tls"] = "1"
             t["fingerprint"] = fp

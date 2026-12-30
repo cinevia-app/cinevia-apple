@@ -1,6 +1,24 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "NSCameraUsageDescription" : {
+      "comment" : "iPhone and iPad: QR code of the Apple TV (Set Up an Apple TV)",
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zum Scannen des Codes, den ein Apple TV zeigt, um es mit einer Einladung einzurichten. Es wird nichts aufgenommen."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "For scanning the code an Apple TV shows, to set it up with an invitation. Nothing is recorded."
+          }
+        }
+      }
+    },
     "NSLocalNetworkUsageDescription" : {
       "comment" : "Explanation for local network access (find the server via Bonjour, load movies, control via API and MCP)",
       "extractionState" : "manual",
@@ -8,13 +26,13 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Die App findet den Mediathek-Server im Heimnetz, spielt Filme von dort ab und lässt sich auf Wunsch per API und MCP steuern."
+            "value" : "Die App findet den Mediathek-Server im Heimnetz, spielt Filme von dort ab und verbindet sich mit Cinevia auf deinen anderen Geräten, damit eines das andere steuern kann."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The app finds the library server on your home network, plays movies from it and, if enabled, can be controlled via API and MCP."
+            "value" : "The app finds the library server on your home network, plays movies from it and connects to Cinevia on your other devices so that one can control the other."
           }
         }
       }

@@ -15,6 +15,10 @@ public final class Throttle: @unchecked Sendable {
 
     public static let search = ThrottleClass(distance: 0.150, burst: 2)
     public static let state = ThrottleClass(distance: 1, burst: 2)
+    /// State for a paired remote control, which shows the position and answers to every press
+    public static let remoteState = ThrottleClass(distance: 0.250, burst: 4)
+    /// Invitations from a remote control: each one puts a question on this screen
+    public static let remoteLink = ThrottleClass(distance: 30, burst: 2)
     public static let otherwise = ThrottleClass(distance: 0.050, burst: 20)
     public static let shared = Throttle()
 
@@ -34,9 +38,13 @@ public final class Throttle: @unchecked Sendable {
     }
 
     /// Takes a token; without a token the waiting time in seconds until the next one.
-    public func take(access: String, tool: String) -> TimeInterval? {
+    public func take(access: String, tool: String, remote: Bool = false) -> TimeInterval? {
         guard active else { return nil }
-        let k = Self.throttleClass(tool)
+        let k = switch (remote, tool) {
+        case (true, "get_state"): Self.remoteState
+        case (true, "open_link"): Self.remoteLink
+        default: Self.throttleClass(tool)
+        }
         let key = access + "|" + (k == Self.otherwise ? "*" : tool)
         return lock.withLock {
             let t = now()
@@ -54,7 +62,7 @@ public final class Throttle: @unchecked Sendable {
 
     /// Throws `InHouseCode.rateLimited` when the caller is too fast.
     func check(_ who: Caller, _ tool: String) throws {
-        guard who.method != "server", let waitFor = take(access: who.access.id, tool: tool) else { return }
+        guard who.method != "server", let waitFor = take(access: who.access.id, tool: tool, remote: who.access.role == .remote) else { return }
         let ms = Int((waitFor * 1000).rounded(.up))
         Audit.warningText("\(who.method) \(tool) from \(who.access.name) throttled, wait \(ms) ms")
         throw RPCError(code: InHouseCode.rateLimited, message: "Too many calls of \(tool), try again in \(ms) ms",

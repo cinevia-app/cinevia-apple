@@ -41,6 +41,26 @@ final class MediaLibraryTests: XCTestCase {
         return e
     }
 
+    /// The search field is there in every section: in Movies a show used to be "Nothing found". Emptying the field leads back.
+    func testSearchInMoviesFindsShow() throws {
+        guard let demo = env["CINEVIA_DEMO"] else { throw XCTSkip("CINEVIA_DEMO missing (demo-server.sh)") }
+        let app = XCUIApplication()
+        app.launchArguments = ["-app.home", "movies", "-server", demo, "-server-token", "demo", "-setup-hints", "off", "-restore", "off"]
+        app.launch()
+        // A movie of the first row: the grid builds only what is visible
+        let show = element(app, "series:ser-n-hafenamt-lindholm"), movie = element(app, "title:tit-2003")
+        XCTAssertTrue(movie.waitForExistence(timeout: 30), "Movies")
+        XCTAssertFalse(show.exists, "no shows in Movies")
+        let field = app.searchFields.firstMatch
+        for _ in 0..<3 where !field.isHittable { app.swipeDown() }
+        field.tap()
+        field.typeText("Hafenamt")
+        XCTAssertTrue(show.waitForExistence(timeout: 15), "Show found from Movies")
+        field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 8))
+        XCTAssertTrue(show.waitForNonExistence(timeout: 15), "without shows as before")
+        XCTAssertTrue(movie.waitForExistence(timeout: 15), "Movies again, search field: \(field.exists ? String(describing: field.value) : "gone")")
+    }
+
     var isIPad: Bool { UIDevice.current.userInterfaceIdiom == .pad }
 
     func testFirstLaunchWithoutPairing() throws {
@@ -114,7 +134,7 @@ final class MediaLibraryTests: XCTestCase {
         first.tap()
         // Detail page: versions to play or (DVD without MPEG-2, on the Pi Akte X) the "Convert" card;
         // the card stays untouched (do not create a job against the Pi)
-        let page = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'play:' OR identifier == 'umwandeln'"))
+        let page = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'play:' OR identifier == 'convert'"))
             .firstMatch
         XCTAssertTrue(page.waitForExistence(timeout: 15), "Episode detail page")
         XCTAssertTrue(element(app, "meta:episode").exists, "Episode in the detail page header")

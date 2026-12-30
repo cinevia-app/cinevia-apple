@@ -71,6 +71,7 @@ extension Role {
         case .read: String(localized: "read", comment: "Role of a control access grant")
         case .control: String(localized: "control", comment: "Role of a control access grant")
         case .manage: String(localized: "manage", comment: "Role of a control access grant")
+        case .remote: String(localized: "remote control", comment: "Role of a control access grant")
         }
     }
 }

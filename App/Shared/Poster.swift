@@ -287,7 +287,7 @@ final class PosterCache {
         return "\(h) fitted \(t(f.image)) in \(t(f.frame)) pt"
     }
 
-    /// All fitted images currently shown at a place, sorted by title: "tit-2006 kandidat fitted …"
+    /// All fitted images currently shown at a place, sorted by title: "tit-2006 candidate fitted …"
     func fittings(_ place: String) -> [String] {
         surfaces.keys.filter { $0.hasPrefix(place + ":") }.sorted().compactMap { k in
             let title = String(k.dropFirst(place.count + 1))

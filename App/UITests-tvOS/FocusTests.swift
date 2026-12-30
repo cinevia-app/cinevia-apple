@@ -104,7 +104,7 @@ final class FocusTests: XCTestCase {
 
         // Detail page: focus on Continue Watching or Play
         pressButton(app, .select)
-        let buttonNode = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'play:' OR identifier BEGINSWITH 'next:'")).firstMatch
+        let buttonNode = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'play:' OR identifier BEGINSWITH 'continue:'")).firstMatch
         XCTAssertTrue(buttonNode.waitForExistence(timeout: 20), "detail page with Play")
         Thread.sleep(forTimeInterval: 1)
         let d = focus(app)
@@ -137,7 +137,7 @@ final class FocusTests: XCTestCase {
             // "next: S01E02" (in any language: ends with the episode, without time) is an episode without progress
             if value.range(of: #"S\d+E\d+$"#, options: .regularExpression) != nil { f = pressButton(app, .right); continue }
             pressButton(app, .select)
-            let buttonNode = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'next:'")).firstMatch
+            let buttonNode = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'continue:'")).firstMatch
             // DVD without converted version (progress was on a conversion deleted since): card instead of button
             let map = app.descendants(matching: .any)["convert"]
             let to = Date().addingTimeInterval(20)
@@ -327,7 +327,7 @@ final class FocusTests: XCTestCase {
         let app = try withServer(startPage: "search")
         searchAndOpen(app, search, title)
         // The review list loads in the background (860 entries on the Pi); count only once candidates are there
-        XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'kandidat:'")).firstMatch
+        XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'candidate:'")).firstMatch
             .waitForExistence(timeout: 30), "candidates loaded")
         Thread.sleep(forTimeInterval: 1)
         var method: [String] = [focus(app)]
@@ -376,7 +376,7 @@ final class FocusTests: XCTestCase {
         }
         try check("library")
         pressButton(app, .select)
-        _ = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'play:' OR identifier BEGINSWITH 'next:' OR identifier BEGINSWITH 'episode:'")).firstMatch
+        _ = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'play:' OR identifier BEGINSWITH 'continue:' OR identifier BEGINSWITH 'episode:'")).firstMatch
             .waitForExistence(timeout: 20)
         try check("detail")
     }

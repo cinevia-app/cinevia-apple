@@ -13,7 +13,7 @@ import XCTest
 /// only in `get_view`).
 ///
 /// Checked with numbers from `get_view`: for each fitted image the app reports how large it is in which frame
-/// ("kandidat fitted 234×91 in 250×375 pt"). Fully visible means: the image is not larger than the frame and has the
+/// ("candidate fitted 234×91 in 250×375 pt"). Fully visible means: the image is not larger than the frame and has the
 /// aspect ratio of the pixels (cropped it would be 2:3).
 ///
 ///     DEMO_POSTER_ORIGIN=1 DEMO_PORT=8788 scripts/demo-server.sh --background
@@ -76,7 +76,7 @@ final class PosterOriginTests: XCTestCase {
         try await elements().first { $0["id"] as? String == id }?["text"] as? String
     }
 
-    /// "… kandidat fitted 234×91 in 250×375 pt …" -> origin, image and frame in points
+    /// "… candidate fitted 234×91 in 250×375 pt …" -> origin, image and frame in points
     static func fitting(_ s: String) -> (origin: String, image: CGSize, frame: CGSize)? {
         guard let m = s.firstMatch(of: /([a-z_]+) fitted (\d+)×(\d+) in (\d+)×(\d+) pt/),
               let b = Double(m.2), let h = Double(m.3), let rb = Double(m.4), let rh = Double(m.5) else { return nil }
@@ -137,7 +137,7 @@ final class PosterOriginTests: XCTestCase {
         }
         XCTAssertTrue(present, "Library with tiles")
         try await control("POST", "/view", ["search": "Kupfergarten"])
-        let tile = try await details("poster_fitted") { $0.contains("tit-2006 kandidat fitted") && !$0.contains("tit-2006 kandidat fitted 0×0") }
+        let tile = try await details("poster_fitted") { $0.contains("tit-2006 candidate fitted") && !$0.contains("tit-2006 candidate fitted 0×0") }
         let line = try XCTUnwrap(tile, "Tile tit-2006 reports a fitted image").split(separator: "; ").first { $0.hasPrefix("tit-2006 ") }
         checkFitted(String(line ?? ""), origin: "candidate", pixel: CGSize(width: 500, height: 194), disk: true, "Tile tit-2006")
         // the second Kupfergarten (tit-2008) has a movie poster: not in the list of fitted ones
@@ -150,7 +150,7 @@ final class PosterOriginTests: XCTestCase {
         XCTAssertTrue(try XCTUnwrap(p6, "Poster tit-2006 fitted").contains("present (500×194 px)"), "Image in full resolution: \(p6 ?? "")")
         checkFitted(p6 ?? "", origin: "candidate", pixel: CGSize(width: 500, height: 194), disk: true, "Detail tit-2006")
         let n6 = try await details("image_credits") { !$0.isEmpty }
-        XCTAssertEqual(n6, "origin kandidat · source commons · urheber Mara Beispiel · lizenz CC BY-SA 4.0 · "
+        XCTAssertEqual(n6, "origin candidate · source commons · urheber Mara Beispiel · lizenz CC BY-SA 4.0 · "
                        + "license_url https://creativecommons.org/licenses/by-sa/4.0 · "
                        + "page https://commons.wikimedia.org/wiki/File:Kupfergarten%20Logo.png")
         let t6 = try await text("image_credits") ?? ""
@@ -169,19 +169,19 @@ final class PosterOriginTests: XCTestCase {
         checkFitted(try XCTUnwrap(p3, "Poster tit-2003 fitted"), origin: "candidate", pixel: CGSize(width: 500, height: 281),
                          disk: false, "Detail tit-2003")
         let n3 = try await details("image_credits") { !$0.isEmpty }
-        XCTAssertEqual(n3, "origin kandidat · source commons")
+        XCTAssertEqual(n3, "origin candidate · source commons")
         let t3 = try await text("image_credits") ?? ""
         XCTAssertTrue(t3.contains("Wikimedia Commons"), "without details the credit names the source: \(t3)")
 
         // 4. Movie poster from matching: fills the frame as before, no credit without the server providing one
         try await openItem("tit-2001")
         let p1 = try await details("poster") { $0.hasPrefix("present (") }
-        XCTAssertTrue(try XCTUnwrap(p1, "Poster tit-2001 loaded").hasSuffix("origin abgleich"), "Movie poster: \(p1 ?? "")")
+        XCTAssertTrue(try XCTUnwrap(p1, "Poster tit-2001 loaded").hasSuffix("origin lookup"), "Movie poster: \(p1 ?? "")")
         XCTAssertFalse(p1?.contains("fitted") ?? true)
         let noEvidence1 = try await elements().contains { $0["id"] as? String == "image_credits" }
         XCTAssertFalse(noEvidence1, "no image credit without poster_attribution")
 
-        // 5. Image from the film (vorschaubild, demo server fa8a8ae): fitted without plate, credit "Image from the film"
+        // 5. Image from the film (thumbnail, demo server fa8a8ae): fitted without plate, credit "Image from the film"
         try await openItem("tit-2004")
         let p4 = try await details("poster") { $0.contains("fitted") && !$0.contains("fitted 0×0") }
         // iOS shrinks to tile size (630×354), tvOS does not: only the 16:9 landscape format counts
@@ -190,7 +190,7 @@ final class PosterOriginTests: XCTestCase {
         XCTAssertEqual(aspect4, 16.0 / 9.0, accuracy: 0.03, "Image from the film in landscape: \(p4 ?? "")")
         checkFitted(p4 ?? "", origin: "thumbnail", pixel: CGSize(width: 640, height: 360), disk: false, "Detail tit-2004")
         let n4 = try await details("image_credits") { !$0.isEmpty }
-        XCTAssertEqual(n4, "origin vorschaubild · source transcoder")
+        XCTAssertEqual(n4, "origin thumbnail · source converter")
         let t4 = try await text("image_credits") ?? ""
         XCTAssertTrue(["Image from the film", "Image from the film"].contains(t4), "Converter credit: \(t4)")
 
@@ -198,7 +198,7 @@ final class PosterOriginTests: XCTestCase {
         try await openItem("tit-2005")
         // Even if a movie poster is still on disk (shared server ID of the demo servers: tit-2005 has one there),
         // the app asks again and shows the placeholder
-        let p5 = try await details("poster") { $0.contains("grund ") && !$0.hasPrefix("present (") }
+        let p5 = try await details("poster") { $0.contains("reason ") && !$0.hasPrefix("present (") }
         XCTAssertTrue(try XCTUnwrap(p5, "Poster tit-2005 with reason, without image").hasSuffix("reason image_photo"), "poster_reason: \(p5 ?? "")")
         let noEvidence5 = try await elements().contains { $0["id"] as? String == "image_credits" }
         XCTAssertFalse(noEvidence5, "no image credit without poster")

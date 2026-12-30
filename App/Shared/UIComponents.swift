@@ -101,15 +101,16 @@ enum AppFont {
 enum TechBadges {
     /// Format class of a version: 4K UHD (from 3000 pixels width or 2000 height), Blu-ray (HD: from 1200 x 700), DVD (SD,
     /// MPEG-2 or VIDEO_TS). Name as in the design ("4K UHD", "Blu-ray"); for an HD file that does not come from a disc,
-    /// "Blu-ray" still stands for the HD class (design, Owner 11.12.).
+    /// "Blu-ray" still stands for the HD class (design, Owner 11.12.). HD DVD only if the server says so (`tech.disc_format`).
     enum Format: String, CaseIterable, Comparable {
-        case dvd, bd, uhd
+        case dvd, hddvd, bd, uhd
 
-        /// Server value in `TitleSummary.formats` (uhd, bluray, dvd); the app skips unknown values
+        /// Server value in `TitleSummary.formats` (uhd, bluray, hddvd, dvd); the app skips unknown values
         init?(server: String) {
             switch server.lowercased() {
             case "uhd", "4k", "uhd_bluray", "uhd-bluray": self = .uhd
             case "bluray", "blu-ray", "bd": self = .bd
+            case "hddvd": self = .hddvd
             case "dvd": self = .dvd
             default: return nil
             }
@@ -118,6 +119,7 @@ enum TechBadges {
             switch self {
             case .uhd: "4K"
             case .bd: "BD"
+            case .hddvd: "HD DVD"
             case .dvd: "DVD"
             }
         }
@@ -125,20 +127,21 @@ enum TechBadges {
             switch self {
             case .uhd: "4K UHD"
             case .bd: "Blu-ray"
+            case .hddvd: "HD DVD"
             case .dvd: "DVD"
             }
         }
         /// Identifier of the chips (`format:4k`)
         var identifier: String { self == .uhd ? "4k" : rawValue }
         static func < (a: Self, b: Self) -> Bool { a.rank < b.rank }
-        private var rank: Int { self == .dvd ? 0 : self == .bd ? 1 : 2 }
+        private var rank: Int { Self.allCases.firstIndex(of: self) ?? 0 }
     }
 
     static func format(_ d: File) -> Format? {
         if d.kind == .videoTsFolder || d.tech.container == .mpegPs { return .dvd }
         guard let v = d.tech.video else { return nil }
         if v.width >= 3000 || v.height >= 2000 { return .uhd }
-        if v.width >= 1200 || v.height >= 700 { return .bd }
+        if v.width >= 1200 || v.height >= 700 { return d.tech.discFormat == .hddvd ? .hddvd : .bd }
         return .dvd
     }
 
@@ -340,7 +343,7 @@ struct BadgeRow: View {
     }
 }
 
-/// Format badge at the top right of the poster ("4K", "BD", "DVD"): dark background 72 %
+/// Format badge at the top right of the poster ("4K", "BD", "HD DVD", "DVD"): dark background 72 %
 struct FormatBadge: View {
     let format: TechBadges.Format
 
@@ -515,11 +518,10 @@ struct AppButtonStyle: ButtonStyle {
             #else
             let bright = kind == .white
             #endif
-            configuration.label
+            label
                 .font(AppFont.buttonNode)
                 .labelStyle(.titleAndIcon)
                 .lineLimit(1)
-                .fixedSize(horizontal: true, vertical: false)
                 .foregroundStyle(bright ? Palette.surface : Palette.text)
                 .padding(Mass.buttonPadding)
                 .background(RoundedRectangle(cornerRadius: Mass.buttonRadius, style: .continuous)
@@ -537,6 +539,19 @@ struct AppButtonStyle: ButtonStyle {
                 .onHover { isHovered = $0 }
                 .contentShape(RoundedRectangle(cornerRadius: Mass.buttonRadius))
                 #endif
+        }
+
+        /// Full width; on a narrow iPhone smaller type instead of being cut off at the edge (the German "Resume S01E02" next to
+        /// the poster in the series header was)
+        @ViewBuilder private var label: some View {
+            #if os(tvOS)
+            configuration.label.fixedSize(horizontal: true, vertical: false)
+            #else
+            ViewThatFits(in: .horizontal) {
+                configuration.label.fixedSize(horizontal: true, vertical: false)
+                configuration.label.minimumScaleFactor(0.7)
+            }
+            #endif
         }
     }
 }
@@ -799,7 +814,7 @@ enum BlurredImage {
 
 
 /// The only place that reads the format field of the title list: `TitleSummary.formats` (server 2d73f82, task 68; values
-/// `uhd`, `bluray`, `dvd`, best first; missing without a version with video and for older servers: then as before).
+/// `uhd`, `bluray`, `hddvd`, `dvd`, best first; missing without a version with video and for older servers: then as before).
 enum ListFormat {
     static func values(_ k: TitleSummary) -> [String]? { k.formats }
 }

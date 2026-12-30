@@ -126,7 +126,8 @@ enum PlaybackKeys {
     static func esc(_ engine: PlaybackEngine, _ session: AppSession, _ o: AppUI) -> String {
         if o.nextEpisode.map != nil { o.nextEpisode.cancel(); return "next episode canceled" }
         if o.areTracksVisible { o.areTracksVisible = false; return "list closed" }
-        if o.chaptersVisible { withAnimation { o.chaptersVisible = false }; return "chapter bar closed" }
+        if engine.pendingJump != nil { engine.cancelJump(); return "jump canceled" }
+        if o.isPanelOpen { withAnimation { _ = o.panelBack() }; return "panel back" }
         #if os(macOS)
         if let w = primaryWindow, w.styleMask.contains(.fullScreen) { w.toggleFullScreen(nil); return "left full screen" }
         #endif
@@ -251,7 +252,7 @@ struct PlaybackCommands: Commands {
     let facade: AppFacade
 
     private var playing: Bool { session.playing }
-    private var isListOpen: Bool { ui.areTracksVisible || ui.chaptersVisible }
+    private var isListOpen: Bool { ui.areTracksVisible || ui.isPanelOpen }
     private var step: Int { settings.skipStep }
 
     var body: some Commands {
@@ -285,7 +286,7 @@ struct PlaybackCommands: Commands {
             }
             .keyboardShortcut(onlyDuringPlayback("t", .command))
             .disabled(!playing)
-            Button("Chapter bar") { withAnimation { ui.chaptersVisible.toggle() } }
+            Button("Chapter bar") { withAnimation { if ui.isPanelOpen { ui.closePanel() } else { ui.openPanel(.chapters) } } }
                 .keyboardShortcut(onlyDuringPlayback("k", .command))
                 .disabled(!playing || engine.chapters.isEmpty)
             if engine.angleCount > 1 {
@@ -406,7 +407,7 @@ struct PlaybackCommands: Commands {
         let starts = engine.chapters.map(\.start.seconds)
         // Back: start of the current chapter if more than 3 s into it, otherwise the one before (like Apple)
         let target: Double? = r > 0 ? starts.first { $0 > now + 0.5 } : (starts.last { $0 < now - 3 } ?? starts.first)
-        if let target { ui.input(); engine.seek(to: target) }
+        if let target { ui.input(); engine.jump(to: target) }
     }
 
     /// Esc: first close lists, then (Mac) exit full screen, then stop playback

@@ -199,7 +199,7 @@ final class TranscoderStore {
         if f.status == 403 {
             server.rememberPermissions(without: "maintain")
             return ControlError("no_access", "This access lacks the permission pflegen (\(f.message)).", status: 403, serverMessage: f.serverMessage,
-                                display: String(localized: "Converting requires the permission pflegen (maintain)."))
+                                display: String(localized: "Converting requires the permission maintain."))
         }
         if f.status == 404 {
             return ControlError("not_supported", "The server does not support POST /jobs/enqueue.", status: 404,

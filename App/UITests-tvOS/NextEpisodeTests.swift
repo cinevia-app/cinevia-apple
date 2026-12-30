@@ -50,6 +50,22 @@ final class NextEpisodeTests: XCTestCase {
         return try XCTUnwrap(data.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] })
     }
 
+    /// A film starts without the control bar: ask the app instead of waiting for a button
+    func waitUntilPlaying() throws {
+        for _ in 0..<30 {
+            Thread.sleep(forTimeInterval: 1.1)
+            var r = URLRequest(url: URL(string: "http://127.0.0.1:47894/api/v2/state")!, timeoutInterval: 10)
+            r.setValue("Bearer t", forHTTPHeaderField: "Authorization")
+            var data: Data?
+            let done = expectation(description: "state")
+            URLSession.shared.dataTask(with: r) { d, _, _ in data = d; done.fulfill() }.resume()
+            wait(for: [done], timeout: 15)
+            let z = data.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }
+            if z?["status"] as? String == "playing" { return }
+        }
+        XCTFail("Playback")
+    }
+
     /// Texts of the card from a snapshot: the remaining time counts down every second; elements queried one by one
     /// (`allElementsBoundByIndex`) could disappear between counting and reading ("No matches found for Element at
     /// index 4", tvOS UI suite Engine 28).
@@ -104,7 +120,7 @@ final class NextEpisodeTests: XCTestCase {
         print("NEXT_EPISODE after cancel: \(n)")
         XCTAssertEqual(n["canceled"] as? Bool, true, "Cancel button")
         // Afterwards the bar (end) is shown with focus on a button, arrows move it
-        XCTAssertTrue(element(app, "back").waitForExistence(timeout: 3), "Bar at the end")
+        XCTAssertTrue(element(app, "play_pause").waitForExistence(timeout: 3), "Bar at the end")
         Thread.sleep(forTimeInterval: 0.6)
         let f1 = focus(app)
         remote.press(.right)
@@ -126,17 +142,17 @@ final class NextEpisodeTests: XCTestCase {
         remote.press(.menu)
         XCTAssertTrue(map.waitForNonExistence(timeout: 5), "Menu closes the card")
         XCTAssertEqual(try nextEpisode()["canceled"] as? Bool, true, "Menu button cancels")
-        XCTAssertTrue(element(app, "back").exists, "Playback stays open")
+        XCTAssertTrue(element(app, "play_pause").exists, "Playback stays open")
     }
 
     func testLastOfSeasonAndSettingOff() throws {
         let app = try start("tit-2103")
-        XCTAssertTrue(element(app, "back").waitForExistence(timeout: 30), "Playback")
+        try waitUntilPlaying()
         Thread.sleep(forTimeInterval: 16)
         XCTAssertFalse(element(app, "next_episode").exists, "S01E03 is the last of the season: no card")
         app.terminate()
         let off = try start("tit-2101", ["-app.next_episode", "NO"])
-        XCTAssertTrue(element(off, "back").waitForExistence(timeout: 30), "Playback")
+        try waitUntilPlaying()
         Thread.sleep(forTimeInterval: 16)
         XCTAssertFalse(element(off, "next_episode").exists, "Setting off: no card")
     }

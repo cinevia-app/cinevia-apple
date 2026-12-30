@@ -42,6 +42,9 @@ on to the demo server (videos with range too):
   `stream_404`). With `"stream_only": true` only the file is missing (list and negotiation do not know yet, like between
   two ingests). `POST /mock/back` (`{"title_id": ...}`, without: all) brings it back; id, progress and watchlist stay
   because the demo server keeps them. `GET /mock/status` shows the vanished titles and the 404s per file.
+- Damaged files (server 2.1.0): `POST /mock/damaged` with `{"title_id": "tit-2001", "damage": [{"from": 60, "to": 95, "bytes": 1000}]}`
+  (or `?title=tit-2001`) marks the title in the list (`damaged`), its first variant (`integrity`) and `GET /titles?damaged=true`; the overview then
+  names `integrity` (812 of 1540 checked). `/mock/reset` clears it.
 - Failed jobs (task Engine 11, item 2): `POST /mock/failed` adds four foreign ones: job-90 `error` with
   `result_inconsistent` and details of the self-check, job-91 `space_low`, job-92 `dvd_unreadable`, job-93 `canceled`.
   `POST /jobs/{id}/retry` (permission maintain; --without-maintain 403) creates a new waiting job after `error` or
@@ -89,6 +92,7 @@ STATE = {"transcoded": False, "next": 3}
 # job-92 and hid the fixed failed one, app session check Engine 23)
 FIXED = {"job-1", "job-2", "job-90", "job-91", "job-92", "job-93"}
 GONE = {}           # unavailable titles: title_id -> {"reason", "files"} (POST /mock/gone, /mock/back)
+DAMAGED = {}        # damaged files: title_id -> places [{from, to, bytes}] (POST /mock/damaged; empty body: none)
 RETRIED = []        # ids that POST /jobs/{id}/retry created anew
 PREVIEW = {}        # poster fallback: title_id -> {"state": "without"|"present", "since", "requests"} (/mock/without-poster, /mock/thumbnail)
 STREAM_404 = {}     # file_id -> number of stream requests that got 404 file_missing
@@ -506,6 +510,8 @@ class Forward(BaseHTTPRequestHandler):
             v = PREVIEW.get(e.get("id"))
             if v:
                 e["poster"] = "/api/v2/titles/%s/images/poster" % e["id"] if v["state"] == "present" else None
+            if e.get("id") in DAMAGED:
+                e["damaged"] = True
             w = GONE.get(e.get("id"))
             if w and not w.get("stream_only"):
                 e["available"] = False
@@ -560,6 +566,10 @@ class Forward(BaseHTTPRequestHandler):
     def title_list(self):
         """GET /titles: with conversion= filtered from the DVD title and the episode DVDs, otherwise passed on and marked"""
         q = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
+        if "damaged" in q:
+            wanted = q["damaged"][0] == "true"
+            hits = [e for e in self.mark(self.all_titles()) if e.get("damaged", False) == wanted]
+            return self.json(200, {"items": hits, "next": None, "total": len(hits)})
         if "available" in q and "conversion" not in q:
             # The demo server has everything available; the mock filters itself
             wanted = q["available"][0] == "true"
@@ -690,7 +700,7 @@ class Forward(BaseHTTPRequestHandler):
                 skipped.append({"title_id": f["id"], "reason": "Job %s is open (%s)" % (job_id, u),
                                 "reason_code": "skipped_job_open", "reason_values": {"job_id": job_id, "status": u}})
         skipped += [
-            {"source_id": "src-demo", "path": "Harbor Office Lindholm S02E01-E04.iso", "episodes": 4,
+            {"source_id": "qu-demo", "path": "Harbor Office Lindholm S02E01-E04.iso", "episodes": 4,
              "reason": "Disc image missing, only the sidecar is there (moved or deleted)", "reason_code": "skipped_disc_image_missing",
              "reason_values": {}},
             {"source_id": "src-archive", "path": "archive/The Last Ferry.iso",
@@ -749,7 +759,7 @@ class Forward(BaseHTTPRequestHandler):
         e = self.settings()
         o = {"count": count, "video": video, "started_today": 1, "movie_seconds": film, "measured": 2, "speed": 2.8,
              "remaining_time": round(film / 2.8), "used": 3123468628, "used_video": 3123468628, "space_estimated": int(film * 950000),
-             "free": [{"source_id": "src-demo", "free": 1200000000000}]}
+             "free": [{"source_id": "qu-demo", "free": 1200000000000}]}
         if e.get("conversion_night_window"):
             o["night_window"], o["night_window_open"] = e["conversion_night_window"], False
         per_day = e.get("conversion_per_day")
@@ -777,6 +787,8 @@ class Forward(BaseHTTPRequestHandler):
                  message_code="jobs_overview_time",
                  message_values={"waiting": w, "running": la, "done": fe, "hours": st, "speed": 2.8,
                                  "compute_hours": int(round(film / 2.8 / 3600))})
+        if DAMAGED:
+            o["integrity"] = {"checked": 812, "total": 1540, "damaged": len(DAMAGED), "automatic": True}
         if STATE.get("without_ffmpeg"):
             o["converter"] = [{"name": "converter-pi", "converter": {"name": "cinevia-converter", "version": "0.3.0"},
                                "last": iso(now - 40), "kinds": [], "missing": ["ffmpeg"]}]
@@ -793,11 +805,30 @@ class Forward(BaseHTTPRequestHandler):
                 PREVIEW.clear()
                 STATE["error"] = False
                 STREAM_404.clear()
+                DAMAGED.clear()
                 STATE["transcoded"] = ARGS.converted
                 STATE["without_ffmpeg"] = ARGS.without_ffmpeg
                 ARGS.hold = q.get("hold", ["0"])[0] == "1" or ARGS.hold_at_start
             print("MOCK reset", flush=True)
             return self.json(200, {"reset": True})
+        if path == "/mock/damaged" and self.command == "POST":
+            e = json.loads(self.body() or b"{}")
+            q = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
+            tid = e.get("title_id") or q.get("title", ["tit-2001"])[0]
+            DAMAGED[tid] = e.get("damage", [{"from": 2741, "to": 3318, "bytes": 3400000000}])
+            print("MOCK damaged: %s" % tid, flush=True)
+            return self.json(200, {"damaged": sorted(DAMAGED)})
+        m = re.fullmatch(r"/api/v2/titles/([^/]+)", path)
+        if m and m.group(1) in DAMAGED and self.command == "GET":
+            st, dd, content_type = self.fetch("GET", self.path)
+            if st != 200:
+                return self.respond(st, dd, content_type)
+            t = json.loads(dd)
+            places = DAMAGED[m.group(1)]
+            for f in t.get("variants", [])[:1]:
+                f["integrity"] = {"state": "damaged", "checked_at": "2026-12-25T11:00:00Z",
+                                  "lost_bytes": sum(p["bytes"] for p in places), "damage": places}
+            return self.json(200, t)
         if path in ("/mock/gone", "/mock/back") and self.command == "POST":
             return self.gone(self.body(), path.endswith("/back"))
         if path == "/mock/status" and self.command == "GET":

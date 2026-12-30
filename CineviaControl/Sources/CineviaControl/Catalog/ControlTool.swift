@@ -130,7 +130,13 @@ public struct ControlTool: Sendable {
         guard let who else {
             throw RPCError(code: InHouseCode.roleMissing, message: "No authenticated caller")
         }
-        guard who.access.role >= role else {
+        if who.access.role == .remote {
+            guard RemoteScope.allows(name, arguments) else {
+                Audit.warningText("\(who.method) \(name) rejected: \(who.access.name) is a remote control")
+                throw RPCError(code: InHouseCode.roleMissing, message: "A remote control may only control playback",
+                               data: ["required": .text(role.rawValue), "has": .text(who.access.role.rawValue)])
+            }
+        } else if who.access.role < role {
             Audit.warningText("\(who.method) \(name) rejected: \(who.access.name) has role \(who.access.role.rawValue), needs \(role.rawValue)")
             throw RPCError(code: InHouseCode.roleMissing, message: "Role \(role.rawValue) required, access grant has \(who.access.role.rawValue)",
                             data: ["required": .text(role.rawValue), "has": .text(who.access.role.rawValue)])
@@ -142,6 +148,8 @@ public struct ControlTool: Sendable {
             let d = (ContinuousClock.now - start).components
             let ms = d.seconds * 1000 + d.attoseconds / 1_000_000_000_000_000
             Audit.info("\(who.method) \(name) by \(who.access.name) (\(who.address ?? "?")) -> \(e.isError ? "error: " + e.text : "ok") \(ms) ms")
+            // The answer describes the screen, which a remote control may not read
+            if who.access.role == .remote, name == "open_link", !e.isError { return ToolResult(structure: .object([:]), text: "Asked.") }
             return e
         } catch let f as ControlError {
             Audit.info("\(who.method) \(name) by \(who.access.name) -> \(f.code): \(f.message)")

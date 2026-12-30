@@ -37,7 +37,7 @@ public enum AnnexB {
     public static func toLengthPrefixed(_ b: [UInt8], codec: DecoderConfiguration.Codec) -> (data: Data, isKeyframe: Bool) {
         var out = Data()
         out.reserveCapacity(b.count + 16)
-        var key = false
+        var key = false, hasSPS = false, intra: Bool?
         for r in split(b) {
             let t = nalType(b[r.lowerBound], codec: codec)
             switch codec {
@@ -47,12 +47,26 @@ public enum AnnexB {
             case .avc:
                 if t == 9 || t == 12 { continue }
                 if t == 5 { key = true }
+                if t == 7 { hasSPS = true }
+                // The first slice decides: with two fields in one access unit the second one may be a P field
+                if t == 1, intra == nil { intra = isIntraSlice(b[r]) }
             }
             let len = UInt32(r.count)
             out.append(contentsOf: [UInt8(len >> 24), UInt8((len >> 16) & 0xFF), UInt8((len >> 8) & 0xFF), UInt8(len & 0xFF)])
             out.append(contentsOf: b[r])
         }
+        // H.264 on Blu-ray: entry points are often no IDR pictures but I pictures with their own SPS (open GOP). Only
+        // waiting for IDR left the screen still for seconds after a jump (Drive).
+        if hasSPS, intra == true { key = true }
         return (out, key)
+    }
+
+    /// H.264 slice header: first_mb_in_slice, slice_type (2 and 7: I)
+    static func isIntraSlice(_ nal: ArraySlice<UInt8>) -> Bool {
+        var r = BitReader(SEIHDRInfo.removeEmulationPrevention(Array(nal.dropFirst().prefix(12))))
+        _ = r.ue()
+        let type = r.ue()
+        return !r.overrun && (type == 2 || type == 7)
     }
 
     /// Parameter sets (type, NAL with header) from an access unit.

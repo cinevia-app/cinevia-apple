@@ -112,7 +112,7 @@ extension TaskStore {
             return try await create(JobCreation(kind: .recognizeSubtitles, titleId: nil, fileId: file, parameter: p), server: server)
         } catch let f as ControlError where f.status == 403 {
             throw ControlError(f.code, f.message, status: 403, serverMessage: f.serverMessage,
-                               display: String(localized: "Recognising subtitles requires the permission pflegen (maintain)."))
+                               display: String(localized: "Recognising subtitles requires the permission maintain."))
         }
     }
 }

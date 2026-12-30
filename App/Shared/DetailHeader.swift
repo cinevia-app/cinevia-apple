@@ -13,6 +13,7 @@ struct DetailHeader: View {
     @Environment(AppUI.self) private var ui
     #if os(iOS)
     @Environment(\.horizontalSizeClass) private var width
+    @Environment(RemoteHandset.self) private var remote
     #endif
     let snapshot: TitleState
     let title: Title
@@ -117,7 +118,8 @@ struct DetailHeader: View {
             }
             #endif
             if let f {
-                ForEach(Playability(f.tech).reasons, id: \.self) {
+                // The encrypted image has its own hint with the other discs (LibraryView.headerHints)
+                ForEach(Playability(f.tech).reasons.filter { $0 != EncryptedDisc.text }, id: \.self) {
                     Text($0).font(AppFont.sideLine).foregroundStyle(Color.warningText)
                 }
             }
@@ -143,6 +145,12 @@ struct DetailHeader: View {
                             .buttonStyle(AppButtonStyle(kind: .white))
                             .focused(focus, equals: "play:\(f.id)")
                             .identifier("play:\(f.id)")
+                    } else if sp.needsConversion, s.convert != nil {
+                        // Not a dead end: leads to the card below, which starts the conversion or shows its progress
+                        Button { focus.wrappedValue = "transcode_create" } label: { Label("Convert before playing", systemImage: "gearshape.2") }
+                            .buttonStyle(AppButtonStyle(kind: .glass))
+                            .focused(focus, equals: "play:\(f.id)")
+                            .identifier("play:\(f.id)")
                     } else {
                         // Stay focusable (tvOS): without focus the page could not be scrolled; the warning color says why
                         Button {} label: { Label("Not playable on this device", systemImage: "exclamationmark.triangle") }
@@ -151,6 +159,16 @@ struct DetailHeader: View {
                             .focused(focus, equals: "play:\(f.id)")
                             .identifier("play:\(f.id)")
                     }
+                    #if os(iOS)
+                    // Starts over there, nothing here; same mint as the remote card
+                    if let p = remote.available {
+                        Button { Task { await remote.playThere(title.id, position: s.resumePosition(f.id)) } } label: {
+                            Label("Play on \(p.name)", systemImage: "tv")
+                        }
+                        .buttonStyle(RemoteButton(there: true))
+                        .identifier("remote:play_there")
+                    }
+                    #endif
                     if !(s.chapters[f.id] ?? []).isEmpty {
                         Button("Chapters") { showChapters(f.id) }
                             .buttonStyle(AppButtonStyle(kind: .glass))

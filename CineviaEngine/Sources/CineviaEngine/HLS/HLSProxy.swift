@@ -21,6 +21,14 @@ public final class HLSProxy: @unchecked Sendable {
     public private(set) var requests = 0
     public private(set) var failure = 0
     public private(set) var bytes: Int64 = 0
+    /// Last requests for the diagnostics if HLS fails: file name without query (it carries the access), status, bytes
+    private var last: [String] = []
+    var trail: String { lock.withLock { last.joined(separator: ", ") } }
+
+    private func note(_ path: String, _ result: String) {
+        let name = path.split(separator: "?").first?.split(separator: "/").last.map(String.init) ?? "?"
+        lock.withLock { last.append("\(name) \(result)"); if last.count > 12 { last.removeFirst() } }
+    }
 
     /// `target`: base of the server (scheme, host, port), e.g. `https://cinevia-pi.local:48443`
     public init(target: URL, header: [String: String], session: URLSession?) throws {
@@ -154,10 +162,16 @@ public final class HLSProxy: @unchecked Sendable {
                 if let v = h?.value(forHTTPHeaderField: name) { k[name] = v }
             }
             lock.withLock { bytes += Int64(d.count) }
+            note(a.path, "\(h?.statusCode ?? 0) \(d.count) B")
+            // What the server announces (codecs, HDR, resolution): the system rejects a stream by these alone
+            if a.path.contains("master.m3u8"), let v = String(decoding: d, as: UTF8.self).components(separatedBy: "\n").first(where: { $0.hasPrefix("#EXT-X-STREAM-INF:") }) {
+                note("offer", String(v.dropFirst(18)))
+            }
             sendMessage(c, status: h?.statusCode ?? 502, header: k, data: a.method == "HEAD" ? Data() : d, length: d.count)
         } catch {
             counter.requestEnd(requested: 0, preserved: 0, ns: DispatchTime.now().uptimeNanoseconds - beginning)
             lock.withLock { failure += 1 }
+            note(a.path, "failed (\((error as NSError).domain) \((error as NSError).code))")
             sendMessage(c, status: 502, header: ["Content-Type": "text/plain"], data: Data("\(error)".utf8))
         }
     }

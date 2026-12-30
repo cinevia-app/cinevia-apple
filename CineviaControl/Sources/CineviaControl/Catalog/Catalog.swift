@@ -315,15 +315,15 @@ extension ControlCatalog {
 
         w.append(ControlTool(
             name: "navigate", title: "Guide view",
-            description: "Guides the user interface like a human. In this order: screen (selection, server = server choice and connecting, library, playback, settings, control, jobs, not_playable, server_state = Settings > Server status with sources and links (source_links:<id> expands them), server_choice = paired servers with traffic light, switching and removing, back = one step back), title_id (open a title of the server), address (address field), search (library), reveal/hide (controls, tracks, chapters), load_more (next page), select (highlight element), focus (tvOS: set focus), activate (like a click). Ids from get_view. Returns the new view.",
+            description: "Guides the user interface like a human. In this order: screen (selection, server = server choice and connecting, library, playback, settings, control, jobs, not_playable, damaged = files with unreadable places, server_state = Settings > Server status with sources and links (source_links:<id> expands them), server_choice = paired servers with traffic light, switching and removing, back = one step back), title_id (open a title of the server), address (address field), search (library), reveal/hide (controls, tracks, chapters, scenes, sound), load_more (next page), select (highlight element), focus (tvOS: set focus), activate (like a click). Ids from get_view. Returns the new view.",
             level: .interaction,
             input: S.object([
-                "screen": S.text(enumeration: ["selection", "server", "library", "playback", "settings", "control", "jobs", "not_playable", "server_state", "server_choice", "back"]),
+                "screen": S.text(enumeration: ["selection", "server", "library", "playback", "settings", "control", "jobs", "not_playable", "damaged", "server_state", "server_choice", "back"]),
                 "title_id": S.text("Open a title of the server (from get_view, search or the library)"),
                 "address": S.text("Text for the address field of the start screen"),
                 "search": S.text("Search text of the library, empty = all"),
-                "reveal": S.list(S.text(enumeration: ["controls", "tracks", "chapters"])),
-                "hide": S.list(S.text(enumeration: ["controls", "tracks", "chapters"])),
+                "reveal": S.list(S.text(enumeration: ["controls", "tracks", "chapters", "scenes", "sound"])),
+                "hide": S.list(S.text(enumeration: ["controls", "tracks", "chapters", "scenes", "sound"])),
                 "load_more": S.bool("Load the next page of the library"),
                 "select": S.text("Highlight element id without activating it"),
                 "focus": S.text("Focus element id (tvOS: focus engine)"),

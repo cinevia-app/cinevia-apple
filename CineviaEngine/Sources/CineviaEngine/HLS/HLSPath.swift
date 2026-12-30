@@ -75,12 +75,22 @@ final class HLSPath {
         while true {
             switch item.status {
             case .readyToPlay: return
-            case .failed: throw HLSError.item(item.error.map { "\($0)" } ?? "unknown")
+            case .failed: throw HLSError.item((item.error.map { "\($0)" } ?? "unknown") + (await details()))
             default: break
             }
             if ProcessInfo.processInfo.systemUptime - beginning > limit { throw HLSError.timeLimit(limit) }
             try await Task.sleep(for: .milliseconds(50))
         }
+    }
+
+    /// What the system's error leaves out: its error log and what the server answered
+    private func details() async -> String {
+        // Never on the main thread: the first query waits in VideoToolbox
+        let hdr = await Task.detached { AVPlayer.eligibleForHDRPlayback }.value
+        let log = (item.errorLog()?.events ?? []).suffix(4).map { e in
+            "\(e.errorDomain) \(e.errorStatusCode) \(e.errorComment ?? "") \(e.uri?.split(separator: "?").first?.split(separator: "/").last ?? "")"
+        }
+        return "; hdr \(hdr ? "possible" : "not possible"); log: [\(log.joined(separator: "; "))]; requests: [\(proxy.trail)]"
     }
 
     /// Audio tracks from the system's selection group as engine tracks
@@ -89,17 +99,28 @@ final class HLSPath {
         var out: [TrackSummary] = []
         audioOptions = [:]
         companionAudioOptions = []
+        let languages = g.options.map { LanguageCodeTable.threeLetter($0.extendedLanguageTag ?? $0.locale?.identifier ?? "und") }
+        let companions = HLSAudioChoice.companions(zip(languages, g.options.map(\.displayName)).map { ($0, $1) },
+                                                   companionLanguages: target.companionAudioLanguages)
         for (i, o) in g.options.enumerated() {
             let n = Self.audioBase + UInt64(i)
             audioOptions[n] = o
-            let language = LanguageCodeTable.threeLetter(o.extendedLanguageTag ?? o.locale?.identifier ?? "und")
-            let companionAudio = target.companionAudioLanguages.contains(language)
+            let language = languages[i]
+            let companionAudio = companions.contains(i)
             out.append(TrackSummary(number: n, kind: "audio", codec: companionAudio ? "E-AC-3" : "HLS", language: language,
                                     name: o.displayName, isDefault: g.defaultOption == o, isPlayable: true,
                                     detail: o.displayName + (companionAudio ? " (HLS) · Companion audio" : " (HLS)")))
             if companionAudio { companionAudioOptions.insert(n); out[out.count - 1].isCompanion = true }
         }
         return out
+    }
+
+    /// After loading: if the system chose another track of a language that has companion audio, switch to the companion
+    /// audio (the other one is not equivalent, otherwise the server would not have made companion audio)
+    func preferCompanionAudio(_ tracks: [TrackSummary]) async {
+        guard let n = selectedAudio(), !companionAudioOptions.contains(n), let now = tracks.first(where: { $0.number == n }),
+              let better = tracks.first(where: { companionAudioOptions.contains($0.number) && $0.language == now.language }) else { return }
+        await selectAudioOption(better.number)
     }
 
     func selectAudioOption(_ n: UInt64) async {
@@ -170,6 +191,20 @@ enum HLSError: Error, CustomStringConvertible {
 }
 
 /// The system's language tag ("de", "de-DE", "deu") as a three-letter code like the engine's tracks ("ger")
+/// Which HLS renditions are companion audio. The system only shows language and name; the server's name carries the
+/// codec, "de (eac3)", and companion audio is always E-AC-3.
+enum HLSAudioChoice {
+    static func companions(_ options: [(language: String, name: String)], companionLanguages: Set<String>) -> Set<Int> {
+        var r = Set<Int>()
+        for l in companionLanguages {
+            let same = options.indices.filter { options[$0].language == l }
+            let named = same.filter { options[$0].name.lowercased().contains("eac3") }
+            if same.count == 1 { r.insert(same[0]) } else if let first = named.first { r.insert(first) }
+        }
+        return r
+    }
+}
+
 enum LanguageCodeTable {
     static func threeLetter(_ s: String) -> String {
         let base = s.split(separator: "-").first.map(String.init)?.lowercased() ?? s

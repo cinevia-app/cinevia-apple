@@ -118,7 +118,7 @@ final class PathTests: XCTestCase {
         let me = try await server(address, serverToken, "PATCH", "/me", ["profile_id": other])
         XCTAssertEqual(me["profile_id"] as? String, other, "\(me)")
         // A title that the other profile sees too
-        let list = try await server(address, serverToken, "GET", "/titles?limit=5&kind=film")
+        let list = try await server(address, serverToken, "GET", "/titles?limit=5&kind=movie")
         let title = try XCTUnwrap((list["items"] as? [[String: Any]])?.first?["id"] as? String, "\(list)")
 
         // 3. New launch, open the detail page right away: the profile sync comes afterwards

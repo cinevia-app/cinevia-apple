@@ -638,7 +638,7 @@ struct MatchingSection: View {
             if waiting {
                 Text("Checking permissions …").font(.caption).foregroundStyle(.secondaryText).identifier("rights_check")
             } else if !may {
-                Text("Changes need the permission pflegen (maintain).").font(.caption).foregroundStyle(.secondaryText)
+                Text("Changes need the permission maintain.").font(.caption).foregroundStyle(.secondaryText)
             }
             if let m = snapshot.matchingNotice { Text(m).font(.caption).foregroundStyle(Color.warningText) }
             if snapshot.matchingAwaitsSync {

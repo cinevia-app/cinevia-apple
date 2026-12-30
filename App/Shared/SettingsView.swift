@@ -19,10 +19,14 @@ struct SettingsView: View {
         NavigationStack(path: Binding(get: { SettingsDestination.path(ui) }, set: { SettingsDestination.set($0, ui) })) {
             Form {
                 ProfileLine()
+                InviteSection()
                 PlaybackSection()
                 SetupSection()
                 AgeRatingSection()
                 SubtitleSettings()
+                #if os(iOS)
+                RemoteSettings()
+                #endif
                 ControlSection()
                 ServerSection()
                 AccessGrantsSection()
@@ -46,6 +50,7 @@ struct SettingsView: View {
                 switch z {
                 case .jobs: TasksView()
                 case .unplayable: UnplayableView()
+                case .damaged: DamagedView()
                 case .serverPage: ServerPageView()
                 case .serverPicker: ServerPickerView()
                 }
@@ -66,7 +71,7 @@ struct SettingsView: View {
 /// `serverPage.open`, `serverPicker.open`; control and buttons still set only these); the path is built from them,
 /// and Back (swipe, arrow) resets the switch.
 enum SettingsDestination: Hashable {
-    case jobs, unplayable, serverPage, serverPicker
+    case jobs, unplayable, damaged, serverPage, serverPicker
 
     @MainActor static func path(_ o: AppUI) -> [SettingsDestination] {
         var p: [SettingsDestination] = []
@@ -74,12 +79,14 @@ enum SettingsDestination: Hashable {
         if o.serverPage.open { p.append(.serverPage) }
         if o.tasksOpen { p.append(.jobs) }
         if o.unplayable.open { p.append(.unplayable) }
+        if o.damaged.open { p.append(.damaged) }
         return p
     }
 
     @MainActor static func set(_ p: [SettingsDestination], _ o: AppUI) {
         if o.tasksOpen != p.contains(.jobs) { o.tasksOpen = p.contains(.jobs) }
         if o.unplayable.open != p.contains(.unplayable) { o.unplayable.open = p.contains(.unplayable) }
+        if o.damaged.open != p.contains(.damaged) { o.damaged.open = p.contains(.damaged) }
         if o.serverPage.open != p.contains(.serverPage) { o.serverPage.open = p.contains(.serverPage) }
         if o.serverPicker.open != p.contains(.serverPicker) { o.serverPicker.open = p.contains(.serverPicker) }
     }
@@ -298,6 +305,11 @@ private struct ControlSection: View {
     var body: some View {
         @Bindable var z = hub
         Section {
+            Toggle("Allow remote control from iPhone and iPad", isOn: $z.remote)
+                .identifier("control.remote")
+            if hub.remote, hub.active, !hub.lan {
+                Text("For this, “On the local network” has to be on.").font(.caption).foregroundStyle(Color.warningText)
+            }
             Toggle("Control via API and MCP", isOn: $z.active)
             Toggle("On the local network (HTTPS, Bonjour)", isOn: $z.lan)
             #if os(tvOS)
@@ -324,7 +336,7 @@ private struct ControlSection: View {
         .onAppear { portText = "\(hub.port)" }
         if let k = hub.pendingPairing {
             Section("Pairing") { PairingCard(open: k) }
-        } else if hub.state.lanPort != nil, let url = hub.pairingURL {
+        } else if hub.active, hub.state.lanPort != nil, let url = hub.pairingURL {
             Section("Pair") {
                 HStack(alignment: .top, spacing: 24) {
                     QRCode(text: url).frame(width: QRCode.size, height: QRCode.size)
@@ -385,6 +397,11 @@ private struct ServerSection: View {
                     .identifier("not_playable_open")
                     // Count once per launch (one request), afterwards when the page opens
                     .task { if ui.unplayable.snapshot == .unknown { await ui.unplayable.load(server) } }
+                    Button(ui.damaged.count.map { String(localized: "Read again (\($0)) …") } ?? String(localized: "Read again …")) {
+                        ui.damaged.open = true
+                    }
+                    .identifier("damaged_open")
+                    .task { if ui.damaged.snapshot == .unknown { await ui.damaged.load(server) } }
                 }
                 if server.isDemo {
                     // Demo mode (DemoMode.swift): back to first launch, connect your own server
@@ -438,12 +455,16 @@ private struct AccessGrantsSection: View {
                     HStack {
                         Text(z.name).font(.headline)
                         Spacer()
-                        Picker("Role", selection: Binding(get: { z.role }, set: { hub.setRole(z.id, $0) })) {
-                            ForEach(Role.allCases, id: \.self) { Text($0.display).tag($0) }
+                        if z.role == .remote {
+                            Text(z.role.display).foregroundStyle(.secondaryText)
+                        } else {
+                            Picker("Role", selection: Binding(get: { z.role }, set: { hub.setRole(z.id, $0) })) {
+                                ForEach(Role.allCases, id: \.self) { Text($0.display).tag($0) }
+                            }
+                            .labelsHidden()
+                            .fixedSize()
+                            .disabled(z.origin == "start")
                         }
-                        .labelsHidden()
-                        .fixedSize()
-                        .disabled(z.origin == "start")
                         Button("Revoke", role: .destructive) { revoke = z }
                             .disabled(z.origin == "start")
                     }
@@ -585,7 +606,9 @@ struct PairingCard: View {
 
     var body: some View {
         VStack(spacing: 16) {
-            Text("\(open.deviceName) (\(open.platform)) wants to control this device.")
+            // Says which kind of access the code gives
+            Text(open.role == .remote ? "\(open.deviceName) wants to be the remote control for this device."
+                 : "\(open.deviceName) (\(open.platform)) wants to control this device.")
                 .font(.headline)
                 .multilineTextAlignment(.center)
             Text(open.pin.map { String($0) }.joined(separator: " "))
@@ -599,7 +622,8 @@ struct PairingCard: View {
                     .font(.caption)
                     .monospacedDigit()
             }
-            if let f = hub.fingerprintDisplay {
+            // Playback only: the long fingerprint would be more confusing than useful here
+            if open.role != .remote, let f = hub.fingerprintDisplay {
                 Text("Fingerprint \(f)").font(.caption2).monospaced().multilineTextAlignment(.center)
             }
             Button("Cancel", role: .cancel) { hub.cancelPairing() }
@@ -620,6 +644,8 @@ struct PairingCard: View {
 /// QR code via CoreImage (no package).
 struct QRCode: View {
     let text: String
+    /// "L" for long texts on a screen: fewer, larger squares
+    var correction = "M"
 
     static var size: CGFloat {
         #if os(tvOS)
@@ -630,15 +656,15 @@ struct QRCode: View {
     }
 
     var body: some View {
-        if let image = Self.image(text) {
+        if let image = Self.image(text, correction: correction) {
             Image(decorative: image, scale: 1).interpolation(.none).resizable().scaledToFit()
         }
     }
 
-    static func image(_ text: String) -> CGImage? {
+    static func image(_ text: String, correction: String = "M") -> CGImage? {
         let f = CIFilter.qrCodeGenerator()
         f.message = Data(text.utf8)
-        f.correctionLevel = "M"
+        f.correctionLevel = correction
         guard let ci = f.outputImage else { return nil }
         return CIContext().createCGImage(ci, from: ci.extent)
     }

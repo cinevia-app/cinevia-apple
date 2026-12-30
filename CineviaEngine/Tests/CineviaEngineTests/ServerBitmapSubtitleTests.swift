@@ -215,7 +215,8 @@ struct ServerBitmapSubtitleTests {
         e.seek(to: 2.3)
         for _ in 0..<200 where e.isSeeking { try await Task.sleep(for: .milliseconds(20)) }
         e.play()
-        for _ in 0..<150 where e.subtitleImage == nil { try await Task.sleep(for: .milliseconds(20)) }
+        // The jump is only queued: until it starts, isSeeking is still false and the image of second 0 may be showing
+        for _ in 0..<150 where (e.subtitleImage?.time.seconds ?? 0) < 2 { try await Task.sleep(for: .milliseconds(20)) }
         let b = try #require(e.subtitleImage)
         // Engine time base: the image belongs to the current second
         #expect(abs(b.time.seconds - e.currentTime.rounded(.down)) <= 1)

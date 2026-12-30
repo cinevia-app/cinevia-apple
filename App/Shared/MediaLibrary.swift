@@ -144,7 +144,17 @@ struct Playability: Equatable {
     /// Like the engine's `AudioTrackChoice.needsConverter`, but in the app's language
     static var converter: String { String(localized: "not playable, needs the converter") }
 
+    /// DVD disc image: the server converts it to H.264 once (`Transcoding`)
+    static var convertible: String { String(localized: "plays here only after the server has converted this DVD once") }
+    /// Everything else: the server converts video only from DVD disc images (`convert_video_only_dvd`)
+    static var noConversion: String { String(localized: "not playable on this device, and the server cannot convert this format") }
+
+    /// Not playable here, but the server can convert it
+    let needsConversion: Bool
+
     init(_ t: Tech, capabilities f: Capabilities = AppFacade.capabilities) {
+        needsConversion = t.video.map { !f.video.contains($0.codec) } == true && DVDVersion.isDVDImage(t)
+        let videoHint = needsConversion ? Self.convertible : Self.noConversion
         var reasons: [String] = []
         let containerOK = f.container.contains(t.container)
         if !containerOK { reasons.append(String(localized: "Container \(t.container.rawValue): \(Self.converter)")) }
@@ -165,8 +175,8 @@ struct Playability: Equatable {
             }
             let unknownHDR = v.hdr.first { !allowed.contains($0) }
             video = MediaTrack(kind: "video", number: 0, text: text, language: nil, canPlay: ok,
-                         hint: ok ? unknownHDR.map { String(localized: "\($0.rawValue): base layer only") } : Self.converter)
-            if !ok { reasons.append(String(localized: "Video \(Self.name(v.codec)): \(Self.converter)")) }
+                         hint: ok ? unknownHDR.map { String(localized: "\($0.rawValue): base layer only") } : videoHint)
+            if !ok { reasons.append(String(localized: "Video \(Self.name(v.codec)): \(videoHint)")) }
         } else {
             video = nil
         }
@@ -185,7 +195,8 @@ struct Playability: Equatable {
             return MediaTrack(kind: "subtitles", number: u.track, text: u.format.rawValue.uppercased() + (u.forced == true ? " " + String(localized: "forced", comment: "Subtitles") : ""),
                         language: u.language, canPlay: ok, hint: ok ? nil : String(localized: "cannot be displayed"))
         }
-        variant = containerOK && (video?.canPlay ?? true)
+        if t.encrypted == true { reasons.append(EncryptedDisc.text) }
+        variant = containerOK && t.encrypted != true && (video?.canPlay ?? true)
         self.reasons = reasons
     }
 
@@ -257,6 +268,8 @@ final class ProgressReporter {
     /// After every reported state (Continue Watching is then considered stale)
     @ObservationIgnored var afterReport: (@MainActor () -> Void)?
 
+    nonisolated static func isWatched(_ position: Double, of duration: Double) -> Bool { position >= duration * 0.92 }
+
     struct Status: Equatable {
         var title: String
         var file: String?
@@ -301,10 +314,17 @@ final class ProgressReporter {
         }
     }
 
+    /// The app goes to the background: report the position right away, the loop above may not run again before that
+    func reportNow(server: ServerConnection, session: AppSession, engine: PlaybackEngine) async {
+        guard !Self.isIdle, let t = session.titleID, engine.currentTime > 0, engine.duration > 0 else { return }
+        await report(Status(title: t, file: session.fileID, position: engine.currentTime, duration: engine.duration,
+                            playing: engine.state == .playing), server)
+    }
+
     private func report(_ s: Status, _ server: ServerConnection) async {
         StutterLog.shared.work("progress", detail: s.playing ? "playing" : "stopped")
         let m = ProgressMessage(position: (s.position * 10).rounded() / 10, duration: s.duration, fileId: s.file,
-                                   watched: s.position >= s.duration * 0.92 ? true : nil, changedAt: AppFacade.now())
+                                   watched: Self.isWatched(s.position, of: s.duration) ? true : nil, changedAt: AppFacade.now())
         await sendMessage(s.title, m, server)
     }
 

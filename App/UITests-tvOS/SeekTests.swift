@@ -2,7 +2,7 @@ import XCTest
 
 /// Scrubbing with the touch surface (Siri Remote) on a 5-minute medium with 5 chapters (build/seek/long.mkv):
 /// click right/left +/-10 s, holding right scrubs with acceleration (preview); down opens the chapter bar, in it the
-/// arrows move the focus (current chapter first), click jumps, "up" leaves the bar open. Positions via the app's control API (get_state).
+/// arrows move the focus (current chapter first), Down leads to its sections, click jumps, Up closes. Positions via the app's control API (get_state).
 /// XCUIRemote cannot swipe; run X on the device checks that.
 ///
 ///     (see docs/device-test.md, run X: ffmpeg creates build/seek/long.mkv)
@@ -31,6 +31,15 @@ final class SeekTests: XCTestCase {
         return try XCTUnwrap(data.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }, path)
     }
 
+    /// A film starts without the control bar: ask the app instead of waiting for a button
+    func waitUntilPlaying() {
+        for _ in 0..<30 {
+            Thread.sleep(forTimeInterval: 1.1)
+            if (try? readInto("/state")["status"] as? String) == "playing" { return }
+        }
+        XCTFail("Playback")
+    }
+
     func position() throws -> Double {
         Thread.sleep(forTimeInterval: 1.1) // get_state is throttled to one call per second
         return try XCTUnwrap(readInto("/state")["position"] as? Double)
@@ -53,7 +62,7 @@ final class SeekTests: XCTestCase {
 
     /// Until the control bar disappears by itself (then the touch surface scrubs)
     func waitWithoutBar(_ app: XCUIApplication) {
-        XCTAssertTrue(element(app, "back").waitForNonExistence(timeout: 15), "Control bar fades out")
+        XCTAssertTrue(element(app, "play_pause").waitForNonExistence(timeout: 15), "Control bar fades out")
         Thread.sleep(forTimeInterval: 0.5)
     }
 
@@ -62,7 +71,7 @@ final class SeekTests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["-open", medium, "-control-port", String(port), "-control-token", "t", "-setup-hints", "off"]
         app.launch()
-        XCTAssertTrue(element(app, "back").waitForExistence(timeout: 30), "Playback")
+        waitUntilPlaying()
         waitWithoutBar(app)
         print("SCRUB touch surface: \(try touchSurface())")
 
@@ -72,11 +81,27 @@ final class SeekTests: XCTestCase {
         let p1 = try position()
         print("SCRUB click right: \(p0) -> \(p1), \(try touchSurface())")
         XCTAssertEqual(p1 - p0, 11, accuracy: 3, "Click right skips 10 s forward")
-        XCTAssertFalse(element(app, "back").exists, "Click does not bring up the bar")
+        XCTAssertFalse(element(app, "play_pause").exists, "Click does not bring up the bar")
         remote.press(.left)
         let p2 = try position()
         print("SCRUB click left: \(p1) -> \(p2)")
         XCTAssertEqual(p2 - p1, -9, accuracy: 3, "Click left skips 10 s back")
+
+        // The jump says where it leads, adds up, disappears by itself; no card with picture
+        XCTAssertTrue(element(app, "jump_indicator").waitForNonExistence(timeout: 5))
+        remote.press(.right)
+        remote.press(.right)
+        XCTAssertTrue(element(app, "jump_indicator").waitForExistence(timeout: 2), "Line with the target")
+        XCTAssertFalse(element(app, "jump_card").exists)
+        let line = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        line.name = "jump-indicator"
+        line.lifetime = .keepAlways
+        add(line)
+        XCTAssertTrue(element(app, "jump_indicator").label.contains("20"), element(app, "jump_indicator").label)
+        XCTAssertTrue(element(app, "jump_indicator").waitForNonExistence(timeout: 5), "gone once the film goes on")
+        remote.press(.left)
+        remote.press(.left)
+        XCTAssertTrue(element(app, "jump_indicator").waitForNonExistence(timeout: 6))
 
         // Hold right 3.5 s: 0.5 s until recognized, then 30/s, from 1.5 s 60/s, from 3 s 120/s -> a bit over 100 s
         remote.press(.right, forDuration: 3.5)
@@ -94,16 +119,30 @@ final class SeekTests: XCTestCase {
         remote.press(.right)
         Thread.sleep(forTimeInterval: 0.6)
         XCTAssertEqual(focus(app), "chapter:\(running + 1)", "Arrow right: next chapter in focus")
-        remote.press(.up)
+        // Down: the sections of this chapter, first one first; Back leads to the chapter, not out of the panel
+        remote.press(.down)
+        Thread.sleep(forTimeInterval: 0.8)
+        XCTAssertEqual(focus(app), "section:1", "Down: first section")
+        remote.press(.right)
         Thread.sleep(forTimeInterval: 0.6)
-        XCTAssertTrue(element(app, "chapter:1").exists, "up: chapter bar stays")
+        XCTAssertEqual(focus(app), "section:2")
+        remote.press(.menu)
+        Thread.sleep(forTimeInterval: 0.8)
+        XCTAssertEqual(focus(app), "chapter:\(running + 1)", "Back: the chapter the sections belong to")
         remote.press(.select)
         let p4 = try position()
         print("SCRUB chapter selected: \(p3) -> \(p4) (expected from \(running * 60))")
         XCTAssertEqual(p4, Double(running * 60) + 1.5, accuracy: 2.5, "Click jumps to the selected chapter")
         XCTAssertTrue(element(app, "chapter:1").waitForNonExistence(timeout: 3), "Chapter bar closed after the choice")
+        // Up closes the panel again, as Down opened it
+        XCTAssertTrue(element(app, "play_pause").waitForNonExistence(timeout: 15), "opened from the film: back in the film")
+        remote.press(.down)
+        XCTAssertTrue(element(app, "chapter:1").waitForExistence(timeout: 5), "Chapter bar again")
+        Thread.sleep(forTimeInterval: 0.6)
+        remote.press(.up)
+        XCTAssertTrue(element(app, "chapter:1").waitForNonExistence(timeout: 3), "Up closes")
         // Afterwards the touch surface has the focus again: click right scrubs
-        XCTAssertTrue(element(app, "back").waitForNonExistence(timeout: 15), "without bar")
+        XCTAssertTrue(element(app, "play_pause").waitForNonExistence(timeout: 15), "without bar")
         let p5 = try position()
         remote.press(.right)
         let p6 = try position()

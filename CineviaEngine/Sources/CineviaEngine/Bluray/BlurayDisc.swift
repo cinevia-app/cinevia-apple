@@ -174,4 +174,21 @@ public actor BlurayPlaylistDemuxer: MediaDemuxer {
         currentStats = await current!.ioStatistics
         return landed + offsets[index]
     }
+
+    /// Only inside the clip being read: another one has to be opened first anyway
+    public func entryPoint(near time: Nanoseconds, within: Nanoseconds, track: UInt64?) async -> Nanoseconds? {
+        let index = max(0, offsets.lastIndex { $0 <= time } ?? 0)
+        guard index == itemIndex, let c = current else { return nil }
+        let off = offsets[index], end = playlist.items[index].duration
+        guard let t = await c.entryPoint(near: time - off, within: within, track: track), t < end else { return nil }
+        return t + off
+    }
+
+    @discardableResult
+    public func preload(_ targets: [PreloadTarget], track: UInt64?) async -> Task<Void, Never>? {
+        guard let c = current else { return nil }
+        let index = itemIndex
+        return await c.preload(targets.filter { t in max(0, offsets.lastIndex { $0 <= t.time } ?? 0) == index }
+            .map { PreloadTarget($0.time - offsets[index], length: $0.length) }, track: track)
+    }
 }

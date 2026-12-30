@@ -89,7 +89,7 @@ final class MetadataTests: XCTestCase {
         let series = scrollTo(app, "series:ser-n-hafenamt-lindholm")
         XCTAssertTrue(series.waitForExistence(timeout: 30), "Hafenamt in the library")
         series.tap()
-        XCTAssertTrue(element(app, "episode-text:tit-2101").waitForExistence(timeout: 15), "Description of episode S01E01")
+        XCTAssertTrue(element(app, "episode_text:tit-2101").waitForExistence(timeout: 15), "Description of episode S01E01")
         element(app, "episode:tit-2101").tap()
         XCTAssertTrue(element(app, "meta:episode").waitForExistence(timeout: 15), "Episode with episode title in the header")
         XCTAssertTrue(element(app, "meta:fsk").exists, "Series FSK on the episode")
@@ -111,13 +111,13 @@ final class MetadataTests: XCTestCase {
     }
 
     func testAgeRating() throws {
-        let app = try start(["-app.age-rating", "12", "-age-rating-pin", "4711"])
+        let app = try start(["-app.age_rating", "12", "-age-rating-pin", "4711"])
         XCTAssertTrue(element(app, "genre:all").waitForExistence(timeout: 30), "Library loaded")
         Thread.sleep(forTimeInterval: 2)
         let watched = ids(app)
         print("AGERATING seen: \(watched.sorted())")
         XCTAssertTrue(watched.contains("title:tit-2002"), "FSK 12 visible")
-        for id in ["title:tit-2004", "title:tit-2005", "title:tit-2009", "continue-watching:tit-2004"] {
+        for id in ["title:tit-2004", "title:tit-2005", "title:tit-2009", "continue_watching:tit-2004"] {
             XCTAssertFalse(watched.contains(id), "\(id) hidden")
         }
         for _ in 0..<8 { app.swipeDown() }

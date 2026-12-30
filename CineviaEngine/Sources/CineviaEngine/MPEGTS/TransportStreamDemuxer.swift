@@ -1,5 +1,6 @@
 import DTSCore
 import Foundation
+import VC1Core
 
 /// MPEG-2 transport stream (ISO/IEC 13818-1), 188 bytes per packet, or M2TS (Blu-ray) with 192 bytes:
 /// a 4-byte TP_extra_header (2 bits copy protection, 30 bits arrival time ATS) before each TS packet.
@@ -65,6 +66,8 @@ public actor TransportStreamDemuxer: MediaDemuxer {
         var randomAccess = false
         /// after seeking: discard video up to the next keyframe
         var awaitKeyframe = false
+        /// PTS of the first picture after a jump, until the next key frame
+        var entryPTS: Int64?
         var started = false
         /// Dolby Vision enhancement layer: only the RPU is read
         var isEnhancementLayer = false
@@ -101,6 +104,7 @@ public actor TransportStreamDemuxer: MediaDemuxer {
         var firstFrames: [UInt16: Data] = [:]
         var minPTS: Int64?
         var mpeg2Header: [UInt16: [UInt8]] = [:]
+        var vc1Info: [UInt16: VC1StreamInfo] = [:]
         var trueHDCore: Set<UInt16> = []
         var lpcm: [UInt16: (channels: Int, rate: Double, bits: Int)] = [:]
     }
@@ -139,6 +143,9 @@ public actor TransportStreamDemuxer: MediaDemuxer {
                 } else if s.codecID == "V_MPEG2", let h = st.mpeg2Header[pid], h.count >= 8 {
                     v.pixelWidth = Int(h[4]) << 4 | Int(h[5]) >> 4
                     v.pixelHeight = (Int(h[5]) & 0x0F) << 8 | Int(h[6])
+                } else if let i = st.vc1Info[pid] {
+                    v.pixelWidth = i.width; v.pixelHeight = i.height
+                    t.codecPrivate = Data(i.headers)
                 }
                 t.video = v
                 if let dv = dolbyVision[pid] {
@@ -193,10 +200,18 @@ public actor TransportStreamDemuxer: MediaDemuxer {
         rpuStatistics = (0, 0)
     }
 
+    private func hasVideoHeaders(_ s: ElementaryStream, _ st: ProbeState) -> Bool {
+        switch s.codecID {
+        case "V_MPEG2": st.mpeg2Header[s.pid] != nil
+        case "V_VC1": st.vc1Info[s.pid] != nil
+        default: st.parameterSets[s.pid] != nil
+        }
+    }
+
     private func probeComplete(_ st: ProbeState) -> Bool {
         streams.values.allSatisfy { s in
             switch s.kind {
-            case .video: return (st.dts[s.pid]?.count ?? 0) >= 48 && (s.codecID == "V_MPEG2" ? st.mpeg2Header[s.pid] != nil : st.parameterSets[s.pid] != nil)
+            case .video: return (st.dts[s.pid]?.count ?? 0) >= 48 && hasVideoHeaders(s, st)
             case .audio: return st.firstFrames[s.pid] != nil || st.lpcm[s.pid] != nil || !AudioFormatFactory.isSupported(s.codecID == "A_TRUEHD" ? "A_AC3" : s.codecID)
             default: return true
             }
@@ -477,6 +492,22 @@ public actor TransportStreamDemuxer: MediaDemuxer {
 
     // MARK: - PES
 
+    /// Kind of data in a packet of a Blu-ray's TrueHD PID: 0x72 TrueHD, 0x76 its AC-3 core. nil without this field
+    static func streamIDExtension(_ b: some RandomAccessCollection<UInt8>) -> UInt8? {
+        let h = Array(b.prefix(64))
+        guard h.count > 9, h[7] & 0x01 != 0 else { return nil }
+        // Optional fields in this order: PTS/DTS, ESCR, ES rate, trick mode, copy info, CRC
+        var i = 9 + (h[7] >> 6 == 2 ? 5 : h[7] >> 6 == 3 ? 10 : 0)
+        for (bit, size) in [(0x20, 6), (0x10, 3), (0x08, 1), (0x04, 1), (0x02, 2)] where Int(h[7]) & bit != 0 { i += size }
+        guard i < h.count else { return nil }
+        let flags = Int(h[i])
+        i += 1
+        guard flags & 0x01 != 0, flags & 0x40 == 0 else { return nil }
+        for (bit, size) in [(0x80, 16), (0x20, 2), (0x10, 2)] where flags & bit != 0 { i += size }
+        guard i + 1 < h.count, h[i] & 0x7F > 0, h[i + 1] & 0x80 == 0 else { return nil }
+        return h[i + 1]
+    }
+
     private func emit(_ s: inout ElementaryStream, probe st: inout ProbeState) {
         let b = s.buffer
         guard b.count >= 9, b[0] == 0, b[1] == 0, b[2] == 1 else { return }
@@ -524,12 +555,23 @@ public actor TransportStreamDemuxer: MediaDemuxer {
                 }
                 frame = Data(payload)
                 key = key || Self.mpeg2IsIntra(payload)
+            case "V_VC1":
+                if st.vc1Info[s.pid] == nil { st.vc1Info[s.pid] = VC1StreamInfo(Array(payload.prefix(512))) }
+                frame = Data(payload)
+                // Entry points begin with a sequence header (Blu-ray).
+                key = key || payload.starts(with: [0, 0, 1, 0x0F])
             default:
                 frame = Data(payload)
             }
             if s.awaitKeyframe {
                 guard key else { return }
                 s.awaitKeyframe = false
+                s.entryPTS = pts
+            } else if let entry = s.entryPTS {
+                // Open GOP: these pictures come before the entry point on screen and need pictures from before the jump
+                if Self.unwrap(pts, from: entry) < 0 { return }
+                // From the next key frame on nothing refers back anymore
+                if key { s.entryPTS = nil }
             }
             lastVideoPTS = pts
             let packet = MediaPacket(track: UInt64(s.pid), timestamp: ptsNs, decodeTimestamp: dts.map(ptsToNs) ?? ptsNs,
@@ -544,6 +586,9 @@ public actor TransportStreamDemuxer: MediaDemuxer {
         case .audio:
             var frames: [Data] = []
             switch s.codecID {
+            case "A_TRUEHD" where Self.streamIDExtension(b) == 0x72:
+                // TrueHD itself; by chance its data also contains the sync word of AC-3 (Blade Runner: 5 times a minute).
+                return
             case "A_AC3", "A_EAC3", "A_TRUEHD":
                 frames = AC3Header.splitFrames(payload).map { Data(payload[$0]) }
                 if let f = frames.first {
@@ -623,7 +668,8 @@ public actor TransportStreamDemuxer: MediaDemuxer {
     // MARK: - Seeking
 
     public func seek(to time: Nanoseconds, track: UInt64?) async throws -> Nanoseconds {
-        let target = timeZero + time * 9 / 100_000
+        // Rounded up: `ptsToNs` rounds down, and the time of an entry point must lead back to it
+        let target = timeZero + (time * 9 + 99_999) / 100_000
         let videoPID = track.map { UInt16($0) } ?? streams.values.first { $0.kind == .video }?.pid
         var landed: Int64 = target
         if let pid = videoPID, let eps = options.entryPoints[pid], !eps.isEmpty {
@@ -643,8 +689,31 @@ public actor TransportStreamDemuxer: MediaDemuxer {
             streams[k]!.buffer = []
             streams[k]!.started = false
             streams[k]!.awaitKeyframe = streams[k]!.kind == .video
+            streams[k]!.entryPTS = nil
         }
         return ptsToNs(landed)
+    }
+
+    private func entryPoints(_ track: UInt64?) -> [(pts: Int64, offset: Int64)] {
+        let pid = track.map { UInt16(truncatingIfNeeded: $0) } ?? streams.values.first { $0.kind == .video }?.pid
+        return pid.flatMap { options.entryPoints[$0] } ?? []
+    }
+
+    public func entryPoint(near time: Nanoseconds, within: Nanoseconds, track: UInt64?) async -> Nanoseconds? {
+        entryPoints(track).map { ptsToNs($0.pts) }.filter { $0 >= 0 && abs($0 - time) <= within }.min { abs($0 - time) < abs($1 - time) }
+    }
+
+    @discardableResult
+    public func preload(_ targets: [PreloadTarget], track: UInt64?) async -> Task<Void, Never>? {
+        let eps = entryPoints(track)
+        guard !eps.isEmpty else { return nil }
+        return reader.hold(targets.map { t in
+            let target = timeZero + (t.time * 9 + 99_999) / 100_000
+            let i = eps.lastIndex { Self.unwrap($0.pts, from: target) <= 0 } ?? 0
+            let next = eps[i...].first { Self.unwrap($0.pts, from: eps[i].pts) >= t.length * 9 / 100_000 }
+            return t.bytes(from: eps[i].offset, to: next?.offset ?? length,
+                           lasting: next.map { Self.unwrap($0.pts, from: eps[i].pts) * 100_000 / 9 } ?? 0)
+        })
     }
 
     private func bisect(target: Int64, pid: UInt16?) async throws -> Int64 {

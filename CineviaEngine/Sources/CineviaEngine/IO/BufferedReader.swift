@@ -96,13 +96,23 @@ final class BufferedReader {
     private var inFlight: [Int64: Task<Data, Error>] = [:]
     /// Arrived blocks under `inFlight` not yet picked up (network buffer of the metrics); set by the read tasks
     private let arrived = OSAllocatedUnfairLock(initialState: Set<Int64>())
+    /// Slices held for likely jump targets (`hold`), outside the LRU list and the read-ahead window; their open requests
+    private var held: [Int64: HeldSlice] = [:]
+    private var open: [HeldRequest] = []
+    /// Request a read is waiting for right now
+    private var awaited: HeldRequest?
+    /// Slices no longer held, oldest first in `spareOrder`
+    private var spare: [Int64: Data] = [:]
+    private var spareOrder: [Int64] = []
+    /// Slice read last (`requestBehindHeld`)
+    private var lastSlice: Int64?
     private var lastIndex: Int64?
     private(set) var length: Int64?
     /// Statistics for diagnostics
     private(set) var sourceReads = 0
     private(set) var sourceBytes: Int64 = 0
 
-    init(source: any ByteSource, blockSize: Int? = nil, maxBlocks: Int = 16, readAhead: Int? = nil) async throws {
+    init(source: any ByteSource, blockSize: Int? = nil, maxBlocks: Int = 12, readAhead: Int? = nil) async throws {
         self.source = source
         let http = source.isRemote
         self.blockSize = blockSize ?? (http ? 4 << 20 : 1 << 20)
@@ -113,6 +123,168 @@ final class BufferedReader {
 
     deinit {
         for t in inFlight.values { t.cancel() }
+        for r in open { r.task.cancel() }
+    }
+
+    /// One request for likely jump targets: up to one block long, it fills several slices
+    private final class HeldRequest: Sendable {
+        struct State { var requested = false; var data: Data? }
+        let state: OSAllocatedUnfairLock<State>
+        let task: Task<Data, Error>
+        init(_ state: OSAllocatedUnfairLock<State>, _ task: Task<Data, Error>) { self.state = state; self.task = task }
+        var data: Data? { state.withLock { $0.data } }
+        /// On its way or here; otherwise it still waits for other requests
+        var requested: Bool { state.withLock { $0.requested } }
+    }
+    private struct HeldSlice { let request: HeldRequest; let offset: Int }
+
+    /// Slices that `hold` keeps at most (40 MiB with 4 MiB blocks), and slices no longer wanted that playback may still reach
+    static let maxHeld = 40, maxSpare = 32
+    /// `hold` works in quarters of a block: at 100 Mbit/s the first pictures of a target need far less than two blocks
+    private var sliceSize: Int { max(1, blockSize / 4) }
+
+    /// Slice from a block already read or from the spare ones
+    private func knownSlice(_ i: Int64) -> Data? {
+        if let d = spare[i] { return d }
+        guard let b = blocks[i / Int64(blockSize / sliceSize)] else { return nil }
+        let from = Int(i * Int64(sliceSize) % Int64(blockSize))
+        guard from < b.count else { return nil }
+        return b.subdata(in: (b.startIndex + from)..<(b.startIndex + min(b.count, from + sliceSize)))
+    }
+
+    private func keepSpare(_ i: Int64, _ d: Data) {
+        if spare.updateValue(d, forKey: i) == nil { spareOrder.append(i) }
+        while spareOrder.count > Self.maxSpare { spare.removeValue(forKey: spareOrder.removeFirst()) }
+    }
+
+    /// Fetch these byte ranges in the background, two requests at a time, and keep them until the next call. Data already
+    /// here is only kept. The task returned ends once the first range is there.
+    @discardableResult
+    func hold(_ ranges: [Range<Int64>]) -> Task<Void, Never>? {
+        guard source.isRemote else { return nil }
+        let size = Int64(sliceSize)
+        var wanted: [Int64] = [], known = Set<Int64>(), first = 0
+        for r in ranges where !r.isEmpty {
+            for i in (r.lowerBound / size)...((r.upperBound - 1) / size) where !known.contains(i) && known.count < Self.maxHeld {
+                if let length, i * size >= length { continue }
+                known.insert(i)
+                wanted.append(i)
+            }
+            if first == 0 { first = wanted.count }
+        }
+        for (i, h) in held where !known.contains(i) {
+            held[i] = nil
+            if let d = h.request.data, h.offset < d.count {
+                keepSpare(i, d.subdata(in: (d.startIndex + h.offset)..<(d.startIndex + min(d.count, h.offset + sliceSize))))
+            }
+        }
+        // Requests nobody wants any more; one a read is waiting for goes on
+        let used = Set(held.values.map { ObjectIdentifier($0.request) })
+        for r in open where !used.contains(ObjectIdentifier(r)) && r !== awaited { r.task.cancel() }
+        open.removeAll { $0.data != nil || !used.contains(ObjectIdentifier($0)) && $0 !== awaited }
+        // Each request waits for the last but one before it
+        var last: Task<Data, Error>?, lastButOne: Task<Data, Error>?
+        var n = 0
+        while n < wanted.count {
+            let i = wanted[n]
+            n += 1
+            if let h = held[i] {
+                if h.request.task != last { (lastButOne, last) = (last, h.request.task) }
+                continue
+            }
+            if let d = knownSlice(i) {
+                held[i] = HeldSlice(request: HeldRequest(.init(initialState: .init(requested: true, data: d)), Task { d }), offset: 0)
+                continue
+            }
+            var count = 1
+            while n < wanted.count, wanted[n] == i + Int64(count), count < blockSize / sliceSize, held[wanted[n]] == nil, knownSlice(wanted[n]) == nil {
+                count += 1
+                n += 1
+            }
+            let box = OSAllocatedUnfairLock(initialState: HeldRequest.State())
+            let source = self.source, bytes = count * sliceSize, before = lastButOne
+            let t = Task(priority: .utility) {
+                _ = try? await before?.value
+                try Task.checkCancellation()
+                box.withLock { $0.requested = true }
+                let d = try await source.read(at: i * size, count: bytes)
+                box.withLock { $0.data = d }
+                return d
+            }
+            let request = HeldRequest(box, t)
+            for k in 0..<count { held[i + Int64(k)] = HeldSlice(request: request, offset: k * sliceSize) }
+            open.append(request)
+            (lastButOne, last) = (last, t)
+        }
+        let awaitedFirst = wanted.prefix(first).compactMap { held[$0]?.request.task }
+        return Task { for t in awaitedFirst { _ = try? await t.value } }
+    }
+
+    /// Bytes from `offset` on out of the held or spare slices, at most to the end of the slice; nil: read the block
+    nonisolated(nonsending) private func heldBytes(at offset: Int64) async throws -> Data? {
+        let size = Int64(sliceSize), i = offset / size, from = Int(offset % size)
+        guard blocks[offset / Int64(blockSize)] == nil, held[i] != nil || spare[i] != nil else { return nil }
+        requestBehindHeld(i)
+        guard let h = held[i] else { return spare[i].flatMap { from < $0.count ? $0.dropFirst(from) : nil } }
+        var data = h.request.data
+        if data == nil {
+            guard h.request.requested else {
+                // Still queued behind others: needed now, so do not fetch it a second time later
+                for (k, x) in held where x.request === h.request { held[k] = nil }
+                h.request.task.cancel()
+                return nil
+            }
+            awaited = h.request
+            defer { awaited = nil }
+            let begin = DispatchTime.now().uptimeNanoseconds
+            do { data = try await Self.value(h.request.task) } catch {
+                if Task.isCancelled { throw error }
+                for (k, x) in held where x.request === h.request { held[k] = nil }
+                return nil
+            }
+            let waited = DispatchTime.now().uptimeNanoseconds - begin
+            IOMeter.shared.waited(waited)
+            PlaybackCounter.shared.addReadWait(waited)
+        }
+        guard let data, h.offset + from < data.count else { return nil }
+        return data[(data.startIndex + h.offset + from)..<(data.startIndex + min(data.count, h.offset + sliceSize))]
+    }
+
+    /// Playback runs into the held slices: request what follows them right away, not only when they are used up
+    private func requestBehindHeld(_ i: Int64) {
+        guard i != lastSlice else { return }
+        lastSlice = i
+        var end = i
+        while held[end] != nil || spare[end] != nil { end += 1 }
+        let next = end / Int64(blockSize / sliceSize)
+        lastIndex = next - 1
+        prefetch(after: next - 1)
+    }
+
+    /// Value of a request, or `CancellationError` as soon as the waiting task is cancelled. The request itself goes on:
+    /// after a jump its block is often still needed, and the jump does not have to wait for it.
+    nonisolated(nonsending) private static func value(_ request: Task<Data, Error>) async throws -> Data {
+        let waiter = OSAllocatedUnfairLock<(done: Bool, c: CheckedContinuation<Data, Error>?)>(initialState: (false, nil))
+        @Sendable func finish(_ r: Result<Data, Error>) {
+            let c = waiter.withLock { w -> CheckedContinuation<Data, Error>? in
+                defer { w = (true, nil) }
+                return w.c
+            }
+            c?.resume(with: r)
+        }
+        return try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { c in
+                let late = waiter.withLock { w -> Bool in
+                    if w.done { return true }
+                    w.c = c
+                    return false
+                }
+                if late { c.resume(throwing: CancellationError()); return }
+                Task { finish(await request.result) }
+            }
+        } onCancel: {
+            finish(.failure(CancellationError()))
+        }
     }
 
     /// Reads exactly `count` bytes, or fewer at the end of the source.
@@ -124,6 +296,12 @@ final class BufferedReader {
         var pos = offset
         let end = offset + Int64(count)
         while pos < end {
+            if !held.isEmpty || !spare.isEmpty, let d = try await heldBytes(at: pos) {
+                let take = min(d.count, Int(end - pos))
+                out.append(contentsOf: d.prefix(take))
+                pos += Int64(take)
+                continue
+            }
             let index = pos / Int64(blockSize)
             let block = try await block(index)
             let inBlock = Int(pos - index * Int64(blockSize))
@@ -167,8 +345,9 @@ final class BufferedReader {
         let begin = DispatchTime.now().uptimeNanoseconds
         let data: Data
         do {
-            data = try await task.value
+            data = try await Self.value(task)
         } catch {
+            if error is CancellationError, Task.isCancelled { throw error }
             inFlight[index] = nil
             throw error
         }
