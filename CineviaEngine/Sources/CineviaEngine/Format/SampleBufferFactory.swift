@@ -82,7 +82,7 @@ public enum SampleBufferFactory {
         guard st == noErr, let bb else { throw FormatError.coreMedia("CMBlockBufferCreateWithMemoryBlock", st) }
         var off = 0
         for f in frames {
-            st = f.withUnsafeBytes { CMBlockBufferReplaceDataBytes(with: $0.baseAddress!, blockBuffer: bb, offsetIntoDestination: off, dataLength: f.count) }
+            st = f.withUnsafeBytes { p in p.baseAddress.map { CMBlockBufferReplaceDataBytes(with: $0, blockBuffer: bb, offsetIntoDestination: off, dataLength: f.count) } ?? noErr }
             guard st == noErr else { throw FormatError.coreMedia("CMBlockBufferReplaceDataBytes", st) }
             off += f.count
         }

@@ -20,8 +20,7 @@ struct AudioRegulationTests {
 
     /// AC-3 of the test file via AudioToolbox: LPCM with 1536 samples per frame (after the first one, which carries the
     /// pre-roll), channel layout from the converter, no error
-    @Test func ac3DecodedOurselves() async throws {
-        guard TestData.present else { return }
+    @Test(.enabled(if: TestData.present)) func ac3DecodedOurselves() async throws {
         let d = try await Demuxers.open(ByteSources.make(for: TestData.url("hevc10_hdr10_ac3_aac_eac3.mkv")))
         let tracks = await d.tracks.filter { $0.kind == .audio }
         for codec in ["A_AC3", "A_EAC3"] {

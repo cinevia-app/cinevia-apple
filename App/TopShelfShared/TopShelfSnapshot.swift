@@ -45,22 +45,28 @@ struct TopShelfSnapshot: Codable, Equatable, Sendable {
         return c.appending(path: folderName, directoryHint: .isDirectory)
     }
 
-    static func readInto() -> TopShelfSnapshot? {
+    static func readInto(_ folder: URL? = Self.folder) -> TopShelfSnapshot? {
         guard let o = folder, let d = try? Data(contentsOf: o.appending(path: fileName)) else { return nil }
         let dec = JSONDecoder()
         dec.dateDecodingStrategy = .iso8601
         return try? dec.decode(TopShelfSnapshot.self, from: d)
     }
 
-    func writeFile() throws {
-        guard let o = Self.folder else { throw CocoaError(.fileNoSuchFile) }
+    /// Remove snapshot and posters (no server any more)
+    static func clear(_ folder: URL? = Self.folder) {
+        guard let o = folder else { return }
+        for f in (try? FileManager.default.contentsOfDirectory(atPath: o.path)) ?? [] { try? FileManager.default.removeItem(at: o.appending(path: f)) }
+    }
+
+    func writeFile(to folder: URL? = Self.folder) throws {
+        guard let o = folder else { throw CocoaError(.fileNoSuchFile) }
         try FileManager.default.createDirectory(at: o, withIntermediateDirectories: true)
         let enc = JSONEncoder()
         enc.dateEncodingStrategy = .iso8601
         enc.outputFormatting = [.prettyPrinted, .sortedKeys]
         try enc.encode(self).write(to: o.appending(path: Self.fileName), options: .atomic)
         // Remove posters nobody needs anymore
-        let keep = Set(items.compactMap(\.image) + [Self.fileName])
+        let keep = Set((items + (watchlist ?? [])).compactMap(\.image) + [Self.fileName])
         for f in (try? FileManager.default.contentsOfDirectory(atPath: o.path)) ?? [] where !keep.contains(f) {
             try? FileManager.default.removeItem(at: o.appending(path: f))
         }

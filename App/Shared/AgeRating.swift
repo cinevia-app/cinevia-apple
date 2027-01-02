@@ -36,6 +36,8 @@ final class AgeRating {
     private(set) var profileLimit: Int?
     private(set) var profileName: String?
     private(set) var profileWithoutFSK = false
+    /// A child's profile: the parents release single titles above the limit, so only the server can judge
+    private(set) var profileIsChild = false
     /// Show titles without a known FSK (default: hide)
     private(set) var showUnrated: Bool
     private(set) var pinSet: Bool
@@ -50,7 +52,8 @@ final class AgeRating {
     private(set) var message: String?
     /// Titles unlocked with the PIN for this launch
     private(set) var unlocked: Set<String> = []
-    /// Failed attempts in a row; from 5 the input waits (60 s, then twice as long)
+    /// Failed attempts in a row; from 5 the input waits (60 s, then twice as long, at most an hour). Stored, so that ending
+    /// the app does not end the wait
     private(set) var failedAttempts = 0
     private(set) var lockedTo: Date?
 
@@ -58,12 +61,21 @@ final class AgeRating {
     @ObservationIgnored private let store: any SecretStore
     @ObservationIgnored private var load: Task<Void, Never>?
 
-    init(defaults: UserDefaults = .standard) {
+    @ObservationIgnored private let now: () -> Date
+
+    /// `store` and `now`: unit tests
+    init(defaults: UserDefaults = .standard, store given: (any SecretStore)? = nil, now: @escaping () -> Date = { Date() }) {
         self.defaults = defaults
+        self.now = now
         // Launch arguments (-app.age_rating 12) come as text, stored values as a number
         let s = defaults.object(forKey: "app.age_rating") as? Int ?? defaults.string(forKey: "app.age_rating").flatMap { Int($0) }
-        level = s.flatMap { Self.levels.contains($0) ? $0 : nil }
+        let limit = s.flatMap { Self.levels.contains($0) ? $0 : nil }
+        level = limit
         showUnrated = defaults.bool(forKey: "app.age_rating_without_fsk")
+        let failed = defaults.integer(forKey: Self.failedKey)
+        failedAttempts = failed
+        // Not longer than the wait itself, in case the clock was set back
+        lockedTo = (defaults.object(forKey: Self.lockedKey) as? Date).map { min($0, now().addingTimeInterval(Self.wait(failed))) }
         #if DEBUG || TESTMODE
         // UI tests: known PIN only in memory (the keychain stays untouched)
         if let p = LaunchArguments.value("-age-rating-pin") {
@@ -71,14 +83,21 @@ final class AgeRating {
             a.write(Self.encrypted(p))
             store = a
         } else {
-            store = KeychainStore(service: (Bundle.main.bundleIdentifier ?? "app") + ".age_rating", account: "pin")
+            store = given ?? KeychainStore(service: (Bundle.main.bundleIdentifier ?? "app") + ".age_rating", account: "pin")
         }
         #else
-        store = KeychainStore(service: (Bundle.main.bundleIdentifier ?? "app") + ".age_rating", account: "pin")
+        store = given ?? KeychainStore(service: (Bundle.main.bundleIdentifier ?? "app") + ".age_rating", account: "pin")
         #endif
-        if case .found = store.read() { pinSet = true } else { pinSet = false }
-        // A limit without a PIN (e.g. after deleting the keychain) can no longer be changed: then off
-        if level != nil, !pinSet { level = nil; defaults.removeObject(forKey: "app.age_rating") }
+        switch store.read() {
+        case .found: pinSet = true
+        case .missing:
+            pinSet = false
+            // A limit without a PIN (e.g. after deleting the keychain) can no longer be changed: then off
+            if limit != nil { level = nil; defaults.removeObject(forKey: "app.age_rating") }
+        case .unreadable:
+            // Locked: says nothing about the PIN. There is no limit without one, so the limit stays
+            pinSet = limit != nil
+        }
         Self.shared = self
     }
 
@@ -95,6 +114,8 @@ final class AgeRating {
         // the same rule here, in case a server only filters the lists (sample server: stream not locked)
         if let g = f.profileLimit {
             let t = try await server.title(title)
+            // Answered for a child: allowed by rating or released by the parents; the server checks the stream as well
+            if f.profileIsChild { return try f.checkDevice(t) }
             let freeSpace = t.metadata?.fsk.map { $0 <= g } ?? f.profileWithoutFSK
             guard freeSpace else {
                 let text = ServerMessage.text(Message("age_rating", ["profile": .text(f.profileName ?? "")]))
@@ -102,10 +123,15 @@ final class AgeRating {
             }
         }
         guard f.active, !f.unlocked.contains(title) else { return }
-        let t = try await server.title(title)
-        let u = f.verdict(t)
-        guard f.shows(u) else {
-            throw ControlError("age_rating", "Locked by the age rating: \(f.reason(u, fsk: t.metadata?.fsk))", status: 403)
+        try f.checkDevice(try await server.title(title))
+    }
+
+    /// The device's own limit
+    private func checkDevice(_ t: Title) throws {
+        guard active, !unlocked.contains(t.id) else { return }
+        let u = verdict(t)
+        guard shows(u) else {
+            throw ControlError("age_rating", "Locked by the age rating: \(reason(u, fsk: t.metadata?.fsk))", status: 403)
         }
     }
 
@@ -215,21 +241,40 @@ final class AgeRating {
         return Data((s.base64EncodedString() + ":" + Data(h).base64EncodedString()).utf8)
     }
 
-    /// Check the PIN (with a waiting time after failed attempts). Throws `pin_locked` (429) or `pin_wrong` (403).
+    private static let failedKey = "app.age_rating_failed", lockedKey = "app.age_rating_locked_until"
+
+    private static func wait(_ failed: Int) -> TimeInterval { min(3600, 60 * pow(2, Double(max(0, failed - 5)))) }
+
+    private static var storageError: ControlError {
+        ControlError("storage_error", "The keychain cannot be used right now.", status: 409,
+                     display: String(localized: "The PIN cannot be read or saved right now. Please try again in a moment."))
+    }
+
+    /// Check the PIN (with a waiting time after failed attempts). Throws `pin_locked` (429), `pin_wrong` (403) or
+    /// `storage_error` (409, keychain locked: no PIN is accepted).
     func checkPin(_ pin: String?) throws {
-        if let b = lockedTo, b > Date() {
-            throw ControlError("pin_locked", "Too many wrong PINs; wait \(Int(b.timeIntervalSinceNow.rounded(.up))) s.", status: 429)
+        if let b = lockedTo, b > now() {
+            throw ControlError("pin_locked", "Too many wrong PINs; wait \(Int(b.timeIntervalSince(now()).rounded(.up))) s.", status: 429)
         }
-        guard case .found(let d) = store.read() else { return }
+        let d: Data
+        switch store.read() {
+        case .found(let x): d = x
+        case .missing: return
+        case .unreadable: throw Self.storageError
+        }
         let parts = String(decoding: d, as: UTF8.self).split(separator: ":").map(String.init)
         guard let pin, parts.count == 2, let salt = Data(base64Encoded: parts[0]),
               Self.encrypted(pin, salt: salt) == d else {
             failedAttempts += 1
-            if failedAttempts >= 5 { lockedTo = Date().addingTimeInterval(60 * pow(2, Double(failedAttempts - 5))) }
+            if failedAttempts >= 5 { lockedTo = now().addingTimeInterval(Self.wait(failedAttempts)) }
+            defaults.set(failedAttempts, forKey: Self.failedKey)
+            defaults.set(lockedTo, forKey: Self.lockedKey)
             throw ControlError("pin_wrong", pin == nil ? "PIN fehlt." : "PIN falsch.", status: 403)
         }
         failedAttempts = 0
         lockedTo = nil
+        defaults.removeObject(forKey: Self.failedKey)
+        defaults.removeObject(forKey: Self.lockedKey)
     }
 
     /// Change the setting. With a PIN set only with it; the first limit needs a new PIN (4 to 8 digits).
@@ -250,7 +295,7 @@ final class AgeRating {
             store.delete()
             pinSet = false
         } else if let p = newPin {
-            store.write(Self.encrypted(p))
+            guard store.write(Self.encrypted(p)) else { throw Self.storageError }
             pinSet = true
         }
         level = target
@@ -270,8 +315,9 @@ final class AgeRating {
     }
 
     /// Profile switched: remember the limit, rebuild the hide list (the server now shows other titles)
-    func profileChanged(limit: Int?, name: String?, unrated: Bool = false) {
+    func profileChanged(limit: Int?, name: String?, unrated: Bool = false, child: Bool = false) {
         profileLimit = limit
+        profileIsChild = child
         profileWithoutFSK = unrated
         profileName = name
         loadedFor = nil
@@ -288,7 +334,7 @@ final class AgeRating {
         if let m = metadata { o["metadata"] = .bool(m) }
         if loadedFor != nil { o["with_fsk"] = .whole(withAgeRating.count); o["free"] = .whole(allowed.count) }
         if let a = hiddenCount { o["hidden"] = .whole(a) }
-        if let b = lockedTo, b > Date() { o["pin_locked_s"] = .whole(Int(b.timeIntervalSinceNow.rounded(.up))) }
+        if let b = lockedTo, b > now() { o["pin_locked_s"] = .whole(Int(b.timeIntervalSince(now()).rounded(.up))) }
         if let m = message { o["message"] = .text(m) }
         return .object(o)
     }

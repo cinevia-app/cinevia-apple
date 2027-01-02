@@ -57,6 +57,10 @@ enum ServerKey {
             defaults.set(p, forKey: "app.profile." + new)
             defaults.removeObject(forKey: "app.profile." + old)
         }
+        if defaults.bool(forKey: ProfilesModel.childKey(old)) {
+            defaults.set(true, forKey: ProfilesModel.childKey(new))
+            defaults.removeObject(forKey: ProfilesModel.childKey(old))
+        }
         ProgressReporter.migrate(from: old, after: new, defaults: defaults)
         if legacyData, !defaults.bool(forKey: "server.legacy_matched") {
             defaults.set(true, forKey: "server.legacy_matched")
@@ -75,6 +79,7 @@ enum ServerKey {
         for k in Set([key, address]) {
             for u in items(k) { try? FileManager.default.removeItem(at: u) }
             defaults.removeObject(forKey: "app.profile." + k)
+            defaults.removeObject(forKey: ProfilesModel.childKey(k))
             defaults.removeObject(forKey: TaskStore.ownEntriesKey + "." + k)
             ProgressReporter.forget(k, defaults: defaults)
         }

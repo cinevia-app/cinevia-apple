@@ -5,16 +5,148 @@
       "comment" : "iPhone and iPad: QR code of the Apple TV (Set Up an Apple TV)",
       "extractionState" : "manual",
       "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "За сканиране на кода, който Apple TV показва, за да го настроите с покана. Нищо не се записва."
+          }
+        },
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pro naskenování kódu, který zobrazuje Apple TV, a její nastavení pomocí pozvánky. Nic se nenahrává."
+          }
+        },
+        "da" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Til at scanne den kode, et Apple TV viser, så det kan indstilles med en invitation. Intet bliver optaget."
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Zum Scannen des Codes, den ein Apple TV zeigt, um es mit einer Einladung einzurichten. Es wird nichts aufgenommen."
           }
         },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Για τη σάρωση του κωδικού που εμφανίζει ένα Apple TV, ώστε να διαμορφωθεί με πρόσκληση. Δεν καταγράφεται τίποτα."
+          }
+        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "For scanning the code an Apple TV shows, to set it up with an invitation. Nothing is recorded."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Para escanear el código que muestra un Apple TV y configurarlo con una invitación. No se graba nada."
+          }
+        },
+        "et" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apple TV kuvatava koodi skannimiseks, et see kutsega seadistada. Midagi ei salvestata."
+          }
+        },
+        "fi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apple TV:n näyttämän koodin skannaamiseen, jotta se voidaan ottaa käyttöön kutsulla. Mitään ei tallenneta."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pour scanner le code affiché par une Apple TV et la configurer avec une invitation. Rien n’est enregistré."
+          }
+        },
+        "ga" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chun an cód a thaispeánann Apple TV a scanadh, le go socrófar é le cuireadh. Ní thaifeadtar aon rud."
+          }
+        },
+        "hr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Za skeniranje koda koji prikazuje Apple TV kako biste ga podesili pozivnicom. Ništa se ne snima."
+          }
+        },
+        "hu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Az Apple TV-n megjelenő kód beolvasásához, hogy az Apple TV meghívóval beállítható legyen. Semmi sem kerül rögzítésre."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Per scansionare il codice mostrato da un’Apple TV e configurarla con un invito. Non viene registrato nulla."
+          }
+        },
+        "lt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Skirta „Apple TV“ rodomam kodui nuskaityti, kad jį būtų galima nustatyti su kvietimu. Niekas neįrašoma."
+          }
+        },
+        "lv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lai noskenētu Apple TV parādīto kodu un iestatītu to ar ielūgumu. Nekas netiek ierakstīts."
+          }
+        },
+        "mt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Biex tiskennja l-kodiċi li juri Apple TV, sabiex tissettjah bi stedina. Ma jiġi rrekordjat xejn."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Om de code te scannen die een Apple TV toont, zodat je die met een uitnodiging kunt instellen. Er wordt niets opgenomen."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Do skanowania kodu wyświetlanego przez Apple TV, aby skonfigurować go za pomocą zaproszenia. Nic nie jest nagrywane."
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Para ler o código apresentado por uma Apple TV e configurá-la com um convite. Nada é gravado."
+          }
+        },
+        "ro" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pentru scanarea codului afișat de un Apple TV, ca să îl configurați cu o invitație. Nu se înregistrează nimic."
+          }
+        },
+        "sk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Na naskenovanie kódu, ktorý zobrazuje Apple TV, a nastavenie Apple TV pomocou pozvánky. Nič sa nenahráva."
+          }
+        },
+        "sl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Za optično branje kode, ki jo prikaže Apple TV, da ga lahko nastavite s povabilom. Nič se ne posname."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "För att skanna koden som en Apple TV visar och ställa in den med en inbjudan. Inget spelas in."
           }
         }
       }
@@ -23,16 +155,148 @@
       "comment" : "Explanation for local network access (find the server via Bonjour, load movies, control via API and MCP)",
       "extractionState" : "manual",
       "localizations" : {
+        "bg" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Приложението намира сървъра на библиотеката в домашната мрежа, възпроизвежда филми от него и се свързва с Cinevia на другите ви устройства, за да могат да се управляват взаимно."
+          }
+        },
+        "cs" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aplikace najde v domácí síti server s knihovnou, přehrává z něj filmy a připojuje se k aplikaci Cinevia na vašich dalších zařízeních, aby se mohla navzájem ovládat."
+          }
+        },
+        "da" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Appen finder biblioteksserveren på dit hjemmenetværk, afspiller film derfra og opretter forbindelse til Cinevia på dine andre enheder, så den ene kan styre den anden."
+          }
+        },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Die App findet den Mediathek-Server im Heimnetz, spielt Filme von dort ab und verbindet sich mit Cinevia auf deinen anderen Geräten, damit eines das andere steuern kann."
           }
         },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Η εφαρμογή βρίσκει τον διακομιστή βιβλιοθήκης στο οικιακό σας δίκτυο, αναπαράγει ταινίες από αυτόν και συνδέεται με το Cinevia στις άλλες συσκευές σας, ώστε η μία να μπορεί να χειρίζεται την άλλη."
+          }
+        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "The app finds the library server on your home network, plays movies from it and connects to Cinevia on your other devices so that one can control the other."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La app encuentra el servidor de la biblioteca en tu red doméstica, reproduce películas desde él y se conecta con Cinevia en tus otros dispositivos para que uno pueda controlar otro."
+          }
+        },
+        "et" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rakendus leiab koduvõrgust meediakogu serveri, esitab sealt filme ja ühendub Cineviaga sinu teistes seadmetes, et üks saaks teist juhtida."
+          }
+        },
+        "fi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Appi löytää kirjastopalvelimen kotiverkostasi, toistaa elokuvia siltä ja yhdistää muiden laitteidesi Cineviaan, jotta yksi laite voi ohjata toista."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "L’app trouve le serveur de la bibliothèque sur votre réseau domestique, lit les films qu’il contient et se connecte à Cinevia sur vos autres appareils pour que l’un puisse contrôler l’autre."
+          }
+        },
+        "ga" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aimsíonn an aip freastalaí na leabharlainne ar do líonra baile, seinneann sí scannáin uaidh agus ceanglaíonn sí le Cinevia ar do ghléasanna eile ionas gur féidir le ceann acu an ceann eile a rialú."
+          }
+        },
+        "hr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aplikacija pronalazi poslužitelj medijateke na vašoj kućnoj mreži, reproducira filmove s njega i povezuje se s Cinevijom na vašim drugim uređajima kako bi jedan mogao upravljati drugim."
+          }
+        },
+        "hu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Az app megkeresi a könyvtárszervert az otthoni hálózaton, lejátssza róla a filmeket, és csatlakozik a többi eszközén lévő Cineviához, hogy az egyik vezérelhesse a másikat."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "L’app trova il server della libreria nella rete di casa, ne riproduce i film e si connette a Cinevia sugli altri tuoi dispositivi, così uno può controllare l’altro."
+          }
+        },
+        "lt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Programa namų tinkle randa bibliotekos serverį, leidžia iš jo filmus ir prisijungia prie „Cinevia“ kituose jūsų įrenginiuose, kad vienas galėtų valdyti kitą."
+          }
+        },
+        "lv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lietotne atrod bibliotēkas serveri jūsu mājas tīklā, atskaņo no tā filmas un savienojas ar Cinevia citās jūsu ierīcēs, lai viena varētu vadīt otru."
+          }
+        },
+        "mt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "L-app issib is-server tal-librerija fuq in-netwerk tad-dar tiegħek, tipplejja films minnu u taqbad ma’ Cinevia fuq l-apparati l-oħra tiegħek biex wieħed ikun jista’ jikkontrolla lill-ieħor."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "De app vindt de bibliotheekserver in je thuisnetwerk, speelt er films van af en maakt verbinding met Cinevia op je andere apparaten, zodat het ene het andere kan bedienen."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aplikacja znajduje serwer biblioteki w sieci domowej, odtwarza z niego filmy i łączy się z aplikacją Cinevia na Twoich innych urządzeniach, aby jedno mogło sterować drugim."
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A app encontra o servidor da biblioteca na sua rede doméstica, reproduz filmes a partir dele e liga-se ao Cinevia nos seus outros dispositivos, para que um possa controlar o outro."
+          }
+        },
+        "ro" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aplicația găsește serverul bibliotecii în rețeaua de domiciliu, redă filmele de pe el și se conectează la Cinevia de pe celelalte dispozitive ale dvs., astfel încât unul să îl poată controla pe celălalt."
+          }
+        },
+        "sk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apka nájde v domácej sieti server s knižnicou, prehráva z neho filmy a pripája sa k apke Cinevia na vašich ďalších zariadeniach, aby sa mohli navzájom ovládať."
+          }
+        },
+        "sl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aplikacija poišče strežnik knjižnice v domačem omrežju, predvaja filme iz njega in se poveže z aplikacijo Cinevia v vaših drugih napravah, da lahko ena upravlja drugo."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Appen hittar biblioteksservern i ditt hemnätverk, spelar filmer från den och ansluter till Cinevia på dina andra enheter så att den ena kan styra den andra."
           }
         }
       }

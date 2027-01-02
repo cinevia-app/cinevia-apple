@@ -137,31 +137,56 @@ struct StallTests {
 
     @Test func hangingCallDoesNotStopOutput() async throws {
         Timing.observe()
-        let images = try Self.h264(count: 96)
+        let images = try Self.h264(count: 240)
         // Hang only two calls after the first interpolated frame, i.e. after the startup. Formerly fixed at the 6th call:
         // under load (check run 52, evidence1-engine-3, load 51) the startup was still running, which passes source frames
         // through and has no emergency mode (overdue 0, emergency 0, 11 frames during the stall)
-        let mock = Mock(hangAt: nil)
+        // The call hangs until the test releases it: once the output has visibly gone on. With a fixed 3 s a busy machine
+        // did not get far enough in that time (pipeline 51489); an output that stands still never gets there and is red
+        let mock = Mock(hangAt: nil, hangS: 60)
         let w = try Self.converter(images, mock)
         // Not during the prewarm of a new startup: if nothing came for more than `coldAfterS` between two frames (under
         // load, evidence2-engine-2), a startup after the gap begins; without a running clock it waits for the prewarm
         // (intended, nothing is due), and if that call hangs, the output stands still (0 frames during the stall)
         mock.condition = { [weak w] in w?.statsSnapshot.warmup.firstInterpolatedFrameMs != nil }
         var output: [CMSampleBuffer] = []
+        var stalledAt: Date?
         var duringStall = 0
         var slowestAccessMs = 0.0
         var scharf = false
-        try await Self.drive(w, images, output: &output) { _ in
+        func look(_: Int) {
             if !scharf, w.statsSnapshot.warmup.firstInterpolatedFrameMs != nil {
                 scharf = true
                 mock.hangAt = mock.count + 2
             }
             guard mock.attached else { return }
+            if stalledAt == nil { stalledAt = Date() }
             duringStall += 1
             // Accesses as from the main thread (display, network) must not wait for the call
             slowestAccessMs = max(slowestAccessMs, Self.ms { _ = w.statsSnapshot }, Self.ms { _ = w.isReadyForMoreMediaData })
         }
-        // While the call hangs, everything submitted is already through (emergency mode); only wait afterwards
+        // Submit until the call hangs (under load the startup takes more frames), then 72 more behind it
+        var submitted = 0
+        while submitted < images.count - 72, !mock.attached {
+            try await Self.drive(w, images[submitted...submitted], output: &output, during: look)
+            submitted += 1
+            // Let the calls catch up with the frames
+            if submitted >= 24, !mock.attached { try await Task.sleep(for: .milliseconds(20)) }
+        }
+        try #require(mock.attached, "no call hangs after \(submitted) frames, \(mock.count) calls, \(Timing.loadText)")
+        try await Self.drive(w, images[submitted..<submitted + 72], output: &output, during: look)
+        submitted += 72
+        // While the call still hangs, the output goes on in emergency mode. It hangs for at least 3 s (far beyond the
+        // 500 ms of the watchdog)
+        let to = Date().addingTimeInterval(50)
+        while mock.attached, Date() < to {
+            while let o = w.dequeue() { output.append(o); look(output.count) }
+            if let s = stalledAt, Date().timeIntervalSince(s) >= 3, duringStall >= 40, w.statsSnapshot.emergencyPairs >= 20 { break }
+            try await Task.sleep(for: .milliseconds(2))
+        }
+        let stillStalled = mock.attached
+        let emergencyDuringStall = w.statsSnapshot.emergencyPairs
+        mock.release()
         let beforeEnd = output.count
         try await Self.complete(w, output: &output)
         let s = w.statsSnapshot
@@ -171,13 +196,14 @@ struct StallTests {
         #expect(mock.hasHung)
         #expect(s.overdueCalls == 1)
         #expect((s.lastOverdueCallMs ?? 0) >= 2900, "the late result came back and was discarded")
-        #expect(s.emergencyPairs >= 20, "the pairs behind the hanging call go out with source frames")
+        #expect(stillStalled, "everything up to here happened while the call was hanging")
+        #expect(emergencyDuringStall >= 20, "the pairs behind the hanging call go out with source frames")
         #expect(duringStall >= 40, "the output keeps running during the stall")
         // 100 ms, under load 1000 ms (below the 3 s of the stall, see `Zeitmessung.limit`)
         #expect(slowestAccessMs < Timing.limit(100, underLoad: 1000), "\(slowestAccessMs) ms, \(Timing.loadText)")
         #expect(Self.isMonotonic(output))
-        // 96 source frames to 59.94: 232 frames as without a stall (`gapAndPause`), no gap at the abandoned pair
-        #expect(output.count >= 230, "output \(output.count)")
+        // To 59.94, 2.5 per source frame (96 frames: 232) as without a stall (`gapAndPause`), no gap at the abandoned pair
+        #expect(output.count >= submitted * 5 / 2 - 10, "output \(output.count) from \(submitted) source frames")
         #expect(s.isInputActive && s.inputFrames > 0, "pool path of the compact input exercised")
     }
 

@@ -36,13 +36,28 @@ struct ChildSettings: View {
             Section {
                 Button("For Parents") {
                     ui.settings = false
-                    ui.profile.cardOpen = true
+                    ui.profile.forParents()
                 }
                 .identifier("kids_parents")
             } footer: {
                 Text("Settings are available in an adult profile.").foregroundStyle(.secondaryText)
             }
         }
+    }
+}
+
+/// In place of the server page: only the way out for the parents. Identifiers `child_server`, `kids_parents`.
+struct ChildServerPage: View {
+    @Environment(AppUI.self) private var ui
+
+    var body: some View {
+        VStack(spacing: 24) {
+            Text("Only parents can change the server.").multilineTextAlignment(.center).identifier("child_server")
+            Button("For Parents") { ui.profile.cardOpen = true }.identifier("kids_parents")
+        }
+        .padding()
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .navigationTitle("Server")
     }
 }
 
@@ -67,7 +82,7 @@ struct KidsPage: View {
     }
 }
 
-private extension View {
+extension View {
     @ViewBuilder func kidsForm() -> some View {
         #if os(macOS)
         formStyle(.grouped)
@@ -177,7 +192,7 @@ struct ChildSetup: View {
             case .done:
                 if let child {
                     Section {
-                        if let count { Text("\(child.name) can watch \(count) titles rated up to \(child.fsk ?? 0).").identifier("kids_result") } else { Text("\(child.name) is set up.") }
+                        if let count { Text("\(child.name) can watch \(count) films and shows rated up to \(child.fsk ?? 0).").identifier("kids_result") } else { Text("\(child.name) is set up.") }
                         Button("Start as \(child.name) on This Device") { use(child) }.focused($focus, equals: "start").identifier("kids_start")
                         Button("Not Now") { finish() }.identifier("kids_later")
                     } footer: {
@@ -262,6 +277,7 @@ private struct KidsList: View {
     @Environment(ServerConnection.self) private var server
     @State private var confirmOff = false
     @State private var message: String?
+    @AppStorage(KidsModel.pinAtStartKey) private var pinAtStart = false
 
     var body: some View {
         let children = ui.profile.children
@@ -287,10 +303,11 @@ private struct KidsList: View {
                 Text("Hidden from children until you release them.").foregroundStyle(.secondaryText)
             }
             Section {
+                Toggle("PIN at Every Start", isOn: $pinAtStart).identifier("kids_pin_at_start")
                 NavigationLink("Change Parent PIN…") { NewPinPage() }.identifier("kids_change_pin")
                 Button("Turn Off Kids", role: .destructive) { confirmOff = true }.identifier("kids_off")
             } footer: {
-                Text("Children and releases are kept for the next time.").foregroundStyle(.secondaryText)
+                Text("With “PIN at Every Start” this device opens adult profiles only with the parent PIN. Children and releases are kept when you turn kids off.").foregroundStyle(.secondaryText)
             }
             if let message { Text(message).foregroundStyle(Color.warningText).identifier("kids_message") }
         }
@@ -368,6 +385,11 @@ struct ChildPage: View {
                         .identifier("kids_fsk")
                     }
                     NavigationLink("Released and Hidden") { DecisionsPage(id: id) }.identifier("kids_decisions")
+                    // An older server names no times
+                    if let t = c.times {
+                        NavigationLink { KidsTimesPage(id: id) } label: { LabeledContent("Times", value: t.enabled ? String(localized: "On") : String(localized: "Off")) }
+                            .identifier("kids_times")
+                    }
                 } footer: {
                     Text("Release or hide a film or a show directly on its page.").foregroundStyle(.secondaryText)
                 }
@@ -473,6 +495,9 @@ private struct UnratedPage: View {
     @Environment(AppUI.self) private var ui
     @Environment(ServerConnection.self) private var server
     @State private var list: [UnratedEntry]?
+    @State private var isWorking = false
+    /// "<rule>:<key>" of the focused button
+    @FocusState private var focus: String?
     @State private var message: String?
 
     var body: some View {
@@ -488,8 +513,8 @@ private struct UnratedPage: View {
                             }
                         }
                         Spacer()
-                        Button("Release") { decide(e, .released) }.identifier("kids_release:\(e.key)").accessibilityLabel("Release \(e.name)").fixedSize()
-                        Button("Hide") { decide(e, .hidden) }.identifier("kids_hide:\(e.key)").accessibilityLabel("Hide \(e.name)").fixedSize()
+                        Button("Release") { decide(e, .released) }.focused($focus, equals: Self.button(.released, e)).identifier("kids_release:\(e.key)").accessibilityLabel("Release \(e.name)").fixedSize()
+                        Button("Hide") { decide(e, .hidden) }.focused($focus, equals: Self.button(.hidden, e)).identifier("kids_hide:\(e.key)").accessibilityLabel("Hide \(e.name)").fixedSize()
                     }
                     .buttonStyle(.bordered)
                     .lineLimit(2)
@@ -504,11 +529,25 @@ private struct UnratedPage: View {
         }
     }
 
+    private static func button(_ rule: ReleaseRule, _ e: UnratedEntry) -> String { "\(rule.rawValue):\(e.key)" }
+
     private func decide(_ e: UnratedEntry, _ rule: ReleaseRule) {
-        guard let item = KidsModel.Item(e) else { return }
+        // A second press while the first one is on its way must not decide about the next title
+        guard !isWorking, let item = KidsModel.Item(e) else { return }
+        isWorking = true
         Task {
+            defer { isWorking = false }
             do {
                 try await ui.profile.kids.decide(item, rule, server: server)
+                #if os(tvOS)
+                // Stay on the same button, one row on, before the row goes: left alone, the focus jumps from "Hide" to "Release"
+                if let l = list, let i = l.firstIndex(where: { $0.key == e.key }) {
+                    if let next = i + 1 < l.count ? l[i + 1] : i > 0 ? l[i - 1] : nil {
+                        focus = Self.button(rule, next)
+                        try? await Task.sleep(for: .milliseconds(100))
+                    }
+                }
+                #endif
                 list?.removeAll { $0.key == e.key }
                 message = nil
             } catch { message = ErrorText.display(error) }

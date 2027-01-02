@@ -10,7 +10,7 @@ import XCTest
 ///
 ///     scripts/demo-server.sh --background
 ///     TEST_RUNNER_CINEVIA_DEMO=http://127.0.0.1:8799 TEST_RUNNER_CINEVIA_DEMO_TOKEN=demo xcodebuild test … \
-///       -only-testing:Cinevia-tvOS-UITests/PfadTests
+///       -only-testing:Cinevia-tvOS-UITests/PathTests
 @MainActor
 final class PathTests: XCTestCase {
     var env: [String: String] { ProcessInfo.processInfo.environment }

@@ -30,7 +30,7 @@ public actor MatroskaDemuxer: MediaDemuxer {
         var timestamp: UInt64 = 0
     }
 
-    /// Upper limit for fully loaded elements (Cues of large movies are a few MB).
+    /// Upper limit for fully loaded elements (Cues of large movies are a few MB, a picture in UHD too).
     private static let maxLoadedElement: UInt64 = 64 << 20
 
     private init(reader: BufferedReader, description: String) {
@@ -84,6 +84,12 @@ public actor MatroskaDemuxer: MediaDemuxer {
         let start = offset + Int64(h.headerLength)
         let bytes = try await reader.read(at: start, count: Int(h.size))
         return EBMLBuffer(bytes, baseOffset: start)
+    }
+
+    /// Payload of a child element of a cluster. Its size is as unreliable as any other number in the file.
+    private func clusterChild(_ h: ElementHeader, at start: Int64, limit: UInt64 = MatroskaDemuxer.maxLoadedElement) async throws -> [UInt8] {
+        guard h.size <= limit else { throw EBMLError.elementTooLarge(id: h.id, size: h.size) }
+        return try await reader.read(at: start, count: Int(h.size))
     }
 
     private func readHeaders() async throws {
@@ -152,8 +158,7 @@ public actor MatroskaDemuxer: MediaDemuxer {
                     if e.id == MKV.seekID { id = UInt32(truncatingIfNeeded: buf.uint(e)) }
                     if e.id == MKV.seekPosition { pos = buf.uint(e) }
                 }
-                if let id, let pos {
-                    let absolute = segmentDataStart + Int64(pos)
+                if let id, let pos, let absolute = FileNumbers.position(segmentDataStart, plus: pos) {
                     if id == MKV.seekHead { if !seekHeadsRead.contains(absolute) { seekTargets[id] = absolute } }
                     else if seekTargets[id] == nil { seekTargets[id] = absolute }
                 }
@@ -166,7 +171,7 @@ public actor MatroskaDemuxer: MediaDemuxer {
             tracksByNumber = Dictionary(tracks.map { ($0.number, $0) }, uniquingKeysWith: { a, _ in a })
             parsed.insert(h.id)
         case MKV.cues:
-            cues = try Self.parseCues(try await loadPayload(h, at: offset), info: info, segmentDataStart: segmentDataStart)
+            cues = try Self.parseCues(try await loadPayload(h, at: offset), info: info, segmentDataStart: segmentDataStart, length: reader.length)
             parsed.insert(h.id)
         case MKV.chapters:
             editions = try Self.parseChapters(try await loadPayload(h, at: offset))
@@ -183,7 +188,10 @@ public actor MatroskaDemuxer: MediaDemuxer {
         var duration: Double?
         for e in try buf.children() {
             switch e.id {
-            case MKV.timestampScale: info.timestampScale = max(buf.uint(e), 1)
+            case MKV.timestampScale:
+                // 1 ns to 1 s per tick; anything else is damage, then the usual 1 ms
+                let v = buf.uint(e)
+                info.timestampScale = v > 0 && v <= 1_000_000_000 ? v : 1_000_000
             case MKV.duration: duration = buf.float(e)
             case MKV.title: info.title = buf.string(e)
             case MKV.muxingApp: info.muxingApp = buf.string(e)
@@ -191,7 +199,7 @@ public actor MatroskaDemuxer: MediaDemuxer {
             default: break
             }
         }
-        if let duration { info.duration = Nanoseconds(duration * Double(info.timestampScale)) }
+        if let duration, duration >= 0 { info.duration = FileNumbers.time(duration * Double(info.timestampScale)) }
         return info
     }
 
@@ -209,14 +217,14 @@ public actor MatroskaDemuxer: MediaDemuxer {
             case MKV.flagEnabled: t.isEnabled = buf.uint(e) != 0
             case MKV.flagDefault: t.isDefault = buf.uint(e) != 0
             case MKV.flagForced: t.isForced = buf.uint(e) != 0
-            case MKV.defaultDuration: t.defaultDuration = Nanoseconds(buf.uint(e))
+            case MKV.defaultDuration: t.defaultDuration = frameDuration(buf.uint(e))
             case MKV.name: t.name = buf.string(e)
             case MKV.language: t.language = buf.string(e)
             case MKV.languageBCP47: t.languageBCP47 = buf.string(e)
             case MKV.codecID: t.codecID = buf.string(e)
             case MKV.codecPrivate: t.codecPrivate = buf.data(e)
-            case MKV.codecDelay: t.codecDelay = Nanoseconds(buf.uint(e))
-            case MKV.seekPreRoll: t.seekPreRoll = Nanoseconds(buf.uint(e))
+            case MKV.codecDelay: t.codecDelay = FileNumbers.time(buf.uint(e)) ?? 0
+            case MKV.seekPreRoll: t.seekPreRoll = FileNumbers.time(buf.uint(e)) ?? 0
             case MKV.video: t.video = try parseVideo(buf, e)
             case MKV.audio: t.audio = try parseAudio(buf, e)
             case MKV.blockAdditionMapping:
@@ -238,14 +246,19 @@ public actor MatroskaDemuxer: MediaDemuxer {
         return t
     }
 
+    /// DefaultDuration: 1 µs to 1 day, otherwise as if it were missing
+    static func frameDuration(_ v: UInt64) -> Nanoseconds? {
+        FileNumbers.time(v).flatMap { (1_000...86_400_000_000_000).contains($0) ? $0 : nil }
+    }
+
     static func parseVideo(_ buf: EBMLBuffer, _ v: EBMLElement) throws -> VideoSettings {
         var s = VideoSettings()
         for e in try buf.children(in: v.payload) {
             switch e.id {
-            case MKV.pixelWidth: s.pixelWidth = Int(buf.uint(e))
-            case MKV.pixelHeight: s.pixelHeight = Int(buf.uint(e))
-            case MKV.displayWidth: s.displayWidth = Int(buf.uint(e))
-            case MKV.displayHeight: s.displayHeight = Int(buf.uint(e))
+            case MKV.pixelWidth: s.pixelWidth = FileNumbers.dimension(buf.uint(e))
+            case MKV.pixelHeight: s.pixelHeight = FileNumbers.dimension(buf.uint(e))
+            case MKV.displayWidth: s.displayWidth = FileNumbers.dimension(buf.uint(e))
+            case MKV.displayHeight: s.displayHeight = FileNumbers.dimension(buf.uint(e))
             case MKV.displayUnit: s.displayUnit = buf.uint(e)
             case MKV.flagInterlaced: s.interlaced = buf.uint(e)
             case MKV.colour: s.colour = try parseColour(buf, e)
@@ -285,10 +298,10 @@ public actor MatroskaDemuxer: MediaDemuxer {
         var s = AudioSettings()
         for e in try buf.children(in: a.payload) {
             switch e.id {
-            case MKV.samplingFrequency: s.samplingFrequency = buf.float(e)
-            case MKV.outputSamplingFrequency: s.outputSamplingFrequency = buf.float(e)
-            case MKV.channels: s.channels = Int(buf.uint(e))
-            case MKV.bitDepth: s.bitDepth = Int(buf.uint(e))
+            case MKV.samplingFrequency: s.samplingFrequency = FileNumbers.sampleRate(buf.float(e)) ?? s.samplingFrequency
+            case MKV.outputSamplingFrequency: s.outputSamplingFrequency = FileNumbers.sampleRate(buf.float(e))
+            case MKV.channels: s.channels = FileNumbers.channels(buf.uint(e))
+            case MKV.bitDepth: s.bitDepth = FileNumbers.bitDepth(buf.uint(e))
             default: break
             }
         }
@@ -323,7 +336,7 @@ public actor MatroskaDemuxer: MediaDemuxer {
         }
     }
 
-    static func parseCues(_ buf: EBMLBuffer, info: MediaInfo, segmentDataStart: Int64) throws -> [CuePoint] {
+    static func parseCues(_ buf: EBMLBuffer, info: MediaInfo, segmentDataStart: Int64, length: Int64? = nil) throws -> [CuePoint] {
         var out: [CuePoint] = []
         for cp in try buf.children() where cp.id == MKV.cuePoint {
             var time: UInt64 = 0
@@ -343,22 +356,24 @@ public actor MatroskaDemuxer: MediaDemuxer {
                     positions.append((track, cluster, rel))
                 }
             }
-            let ns = Nanoseconds(time) * Nanoseconds(info.timestampScale)
+            // An entry with an impossible time or position is left out: a jump there would end the film
+            guard let ns = FileNumbers.time(time, scale: info.timestampScale) else { continue }
             for p in positions {
-                out.append(CuePoint(time: ns, track: p.track, clusterOffset: segmentDataStart + Int64(p.cluster), relativePosition: p.rel))
+                guard let cluster = FileNumbers.position(segmentDataStart, plus: p.cluster), cluster < length ?? .max else { continue }
+                out.append(CuePoint(time: ns, track: p.track, clusterOffset: cluster, relativePosition: p.rel))
             }
         }
         return out.sorted { $0.time < $1.time }
     }
 
     static func parseChapters(_ buf: EBMLBuffer) throws -> [ChapterEdition] {
-        func atom(_ a: EBMLElement) throws -> Chapter {
+        func atom(_ a: EBMLElement, depth: Int) throws -> Chapter {
             var c = Chapter(uid: 0, start: 0)
             for e in try buf.children(in: a.payload) {
                 switch e.id {
                 case MKV.chapterUID: c.uid = buf.uint(e)
-                case MKV.chapterTimeStart: c.start = Nanoseconds(buf.uint(e))
-                case MKV.chapterTimeEnd: c.end = Nanoseconds(buf.uint(e))
+                case MKV.chapterTimeStart: c.start = FileNumbers.time(buf.uint(e)) ?? 0
+                case MKV.chapterTimeEnd: c.end = FileNumbers.time(buf.uint(e))
                 case MKV.chapterFlagHidden: c.isHidden = buf.uint(e) != 0
                 case MKV.chapterFlagEnabled: c.isEnabled = buf.uint(e) != 0
                 case MKV.chapterDisplay where c.title == nil:
@@ -366,7 +381,8 @@ public actor MatroskaDemuxer: MediaDemuxer {
                         if d.id == MKV.chapString { c.title = buf.string(d) }
                         if d.id == MKV.chapLanguage { c.language = buf.string(d) }
                     }
-                case MKV.chapterAtom: c.children.append(try atom(e))
+                // Nested without end only in a damaged file
+                case MKV.chapterAtom where depth < 16: c.children.append(try atom(e, depth: depth + 1))
                 default: break
                 }
             }
@@ -380,7 +396,7 @@ public actor MatroskaDemuxer: MediaDemuxer {
                 case MKV.editionUID: edition.uid = buf.uint(e)
                 case MKV.editionFlagDefault: edition.isDefault = buf.uint(e) != 0
                 case MKV.editionFlagOrdered: edition.isOrdered = buf.uint(e) != 0
-                case MKV.chapterAtom: edition.chapters.append(try atom(e))
+                case MKV.chapterAtom: edition.chapters.append(try atom(e, depth: 0))
                 default: break
                 }
             }
@@ -412,16 +428,16 @@ public actor MatroskaDemuxer: MediaDemuxer {
                 position = payloadStart + Int64(h.size)
                 switch h.id {
                 case MKV.timestamp:
-                    let b = try await reader.read(at: payloadStart, count: Int(h.size))
+                    let b = try await clusterChild(h, at: payloadStart, limit: 8)
                     c.timestamp = b.withUnsafeBytes { EBML.uint($0) }
                     cluster = c
                 case MKV.simpleBlock:
-                    let bytes = try await reader.read(at: payloadStart, count: Int(h.size))
+                    let bytes = try await clusterChild(h, at: payloadStart)
                     if let p = try makePacket(blockBytes: bytes, cluster: c, offset: elementStart, simple: true, duration: nil, isReference: false, additions: []) {
                         return p
                     }
                 case MKV.blockGroup:
-                    let bytes = try await reader.read(at: payloadStart, count: Int(h.size))
+                    let bytes = try await clusterChild(h, at: payloadStart)
                     if let p = try parseBlockGroup(bytes, cluster: c, offset: elementStart, payloadStart: payloadStart) {
                         return p
                     }
@@ -476,15 +492,17 @@ public actor MatroskaDemuxer: MediaDemuxer {
                             isReference: Bool, additions: [(UInt64, Data)]) throws -> MediaPacket? {
         let parsed = try MatroskaBlock.parse(blockBytes)
         guard let track = tracksByNumber[parsed.track] else { return nil }
-        let scale = Int64(info.timestampScale)
-        let ts = (Int64(cluster.timestamp) + Int64(parsed.relativeTimestamp)) * scale
+        // Without a usable time the block is left out. Limited to some large value it would play, and all audio after it
+        // would count as earlier and be dropped
+        guard let start = Int64(exactly: cluster.timestamp), start < .max - Int64(Int16.max),
+              let ts = FileNumbers.time(start + Int64(parsed.relativeTimestamp), scale: info.timestampScale) else { return nil }
         var frames: [Data] = parsed.frameRanges.map { r in
             blockBytes.withUnsafeBytes { Data(UnsafeRawBufferPointer(rebasing: $0[r])) }
         }
         if let prefix = track.strippedHeader, !prefix.isEmpty {
             frames = frames.map { prefix + $0 }
         }
-        let dur: Nanoseconds? = if let duration { Int64(duration) * scale }
+        let dur: Nanoseconds? = if let duration { FileNumbers.time(duration, scale: info.timestampScale) }
             else if let d = track.defaultDuration { d * Int64(frames.count) }
             else { nil }
         return MediaPacket(track: parsed.track, timestamp: ts, duration: dur,
@@ -534,17 +552,17 @@ public actor MatroskaDemuxer: MediaDemuxer {
     private func seekWithoutCues(to time: Nanoseconds) async throws -> Nanoseconds {
         var pos = firstClusterOffset ?? segmentDataStart
         var best: (Int64, Nanoseconds) = (pos, 0)
-        let scale = Int64(info.timestampScale)
         while let h = try await readHeader(at: pos) {
             if let end = segmentEnd, pos >= end { break }
             if h.id == MKV.cluster {
                 let payload = pos + Int64(h.headerLength)
                 // Timestamp is by specification the first child
                 if let t = try await readHeader(at: payload), t.id == MKV.timestamp {
-                    let b = try await reader.read(at: payload + Int64(t.headerLength), count: Int(t.size))
-                    let ts = Int64(b.withUnsafeBytes { EBML.uint($0) }) * scale
-                    if ts > time { break }
-                    best = (pos, ts)
+                    let b = try await clusterChild(t, at: payload + Int64(t.headerLength), limit: 8)
+                    if let ts = FileNumbers.time(b.withUnsafeBytes { EBML.uint($0) }, scale: info.timestampScale) {
+                        if ts > time { break }
+                        best = (pos, ts)
+                    }
                 }
                 guard !h.isUnknownSize else { break }
             } else if h.isUnknownSize { break }

@@ -32,6 +32,7 @@ enum CatalogLoad {
     /// A tile of the grid appears (onAppear)
     static func tileAppeared(list: TitleList) {
         tilesAppeared += 1
+        Speed.mark(.tile)
         guard firstTileMs == nil else { return }
         firstTileMs = processStart.map { (Date().timeIntervalSince($0) * 10_000).rounded() / 10 }
         firstTileFrom = list.measurement == nil && list.measurementOnDisk != nil ? "disk" : "server"

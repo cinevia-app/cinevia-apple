@@ -43,6 +43,7 @@ struct SettingsView: View {
                 KidsSection()
                 PlaybackSection()
                 SetupSection()
+                PerformanceSection()
                 // With the kids area the limit belongs to the child; an existing one of this device stays reachable
                 if ui.profile.kids.area == nil || ui.approval.pinSet { AgeRatingSection() }
                 SubtitleSettings()
@@ -76,6 +77,8 @@ struct SettingsView: View {
                 case .serverPage: ServerPageView()
                 case .serverPicker: ServerPickerView()
                 case .kids: KidsPage()
+                case .performance: PerformanceView()
+                case .performanceExport: PerformanceExportView()
                 }
             }
             .toolbar {
@@ -88,9 +91,11 @@ struct SettingsView: View {
 /// `serverPage.open`, `serverPicker.open`; control and buttons still set only these); the path is built from them,
 /// and Back (swipe, arrow) resets the switch.
 enum SettingsDestination: Hashable {
-    case jobs, unplayable, damaged, serverPage, serverPicker, kids
+    case jobs, unplayable, damaged, serverPage, serverPicker, kids, performance, performanceExport
 
     @MainActor static func path(_ o: AppUI) -> [SettingsDestination] {
+        // A child's settings have no pages below them
+        guard !o.profile.isChild else { return [] }
         var p: [SettingsDestination] = []
         if o.serverPicker.open { p.append(.serverPicker) }
         if o.serverPage.open { p.append(.serverPage) }
@@ -98,6 +103,8 @@ enum SettingsDestination: Hashable {
         if o.unplayable.open { p.append(.unplayable) }
         if o.damaged.open { p.append(.damaged) }
         if o.kidsOpen { p.append(.kids) }
+        if o.performance.open { p.append(.performance) }
+        if o.performance.open, o.performance.exportOpen { p.append(.performanceExport) }
         return p
     }
 
@@ -108,6 +115,8 @@ enum SettingsDestination: Hashable {
         if o.serverPage.open != p.contains(.serverPage) { o.serverPage.open = p.contains(.serverPage) }
         if o.serverPicker.open != p.contains(.serverPicker) { o.serverPicker.open = p.contains(.serverPicker) }
         if o.kidsOpen != p.contains(.kids) { o.kidsOpen = p.contains(.kids) }
+        if o.performance.open != p.contains(.performance) { o.performance.open = p.contains(.performance) }
+        if o.performance.exportOpen != p.contains(.performanceExport) { o.performance.exportOpen = p.contains(.performanceExport) }
     }
 }
 
@@ -584,6 +593,7 @@ private struct NewAccessSection: View {
 
 private struct CertificateSection: View {
     @Environment(ControlHub.self) private var hub
+    @State private var confirm = false
 
     var body: some View {
         if let f = hub.fingerprintDisplay {
@@ -594,7 +604,14 @@ private struct CertificateSection: View {
                     ShareLink("Share Certificate (PEM)", item: pem)
                 }
                 #endif
-                Button("Renew Certificate") { Task { await hub.renewCertificate() } }
+                Button("Renew Certificate") { confirm = true }
+                    .identifier("certificate_renew")
+                    .alert("Renew the certificate?", isPresented: $confirm) {
+                        Button("Renew", role: .destructive) { Task { await hub.renewCertificate() } }.identifier("certificate_renew_confirm")
+                        Button("Cancel", role: .cancel) {}
+                    } message: {
+                        Text("Remotes and control devices paired with this device have to be paired again. This cannot be undone.")
+                    }
             } header: {
                 Text("Certificate (SHA-256)")
             } footer: {
@@ -606,22 +623,35 @@ private struct CertificateSection: View {
 
 /// PIN shown large on screen while a pairing is pending; everywhere in the app.
 struct PairingHint: View {
+    #if os(tvOS)
+    @Environment(ControlHub.self) private var hub
+    #endif
     let open: Pairing.Open
 
     var body: some View {
         ZStack {
             Color.black.opacity(0.5).ignoresSafeArea()
-            PairingCard(open: open)
+            PairingCard(open: open, takesFocus: true)
                 .padding(40)
                 .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 24))
                 .padding()
         }
+        #if os(tvOS)
+        // The page behind is off meanwhile (MainView): the remote reaches Cancel, Menu does the same
+        .focusSection()
+        .onExitCommand { hub.cancelPairing() }
+        #endif
     }
 }
 
 struct PairingCard: View {
     @Environment(ControlHub.self) private var hub
     let open: Pairing.Open
+    /// Over the whole app; in the settings the card is one row among others
+    var takesFocus = false
+    #if os(tvOS)
+    @FocusState private var isCancelFocused: Bool
+    #endif
 
     var body: some View {
         VStack(spacing: 16) {
@@ -646,6 +676,11 @@ struct PairingCard: View {
                 Text("Fingerprint \(f)").font(.caption2).monospaced().multilineTextAlignment(.center)
             }
             Button("Cancel", role: .cancel) { hub.cancelPairing() }
+                .identifier("pairing_cancel")
+                #if os(tvOS)
+                .focused($isCancelFocused)
+                .task { if takesFocus { isCancelFocused = true } }
+                #endif
         }
     }
 

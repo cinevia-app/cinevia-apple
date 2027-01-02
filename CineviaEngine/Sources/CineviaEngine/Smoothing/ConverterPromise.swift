@@ -11,15 +11,18 @@ final class ConverterPreparation: @unchecked Sendable {
     private let lock = NSLock()
     private var _result: Result<FrameRateConverter, Error>?
     private var _duration: Double?
-    private var task: Task<Void, Never>?
+    private var isDismissed = false
 
+    /// The setup blocks its thread, possibly for good (the processor does not answer): therefore on a thread of its own and
+    /// not on one of the few that all tasks share
     init(mode: Smoothing, format: VideoFormat, setUp: @escaping @Sendable () throws -> FrameRateConverter) {
         self.mode = mode
         self.format = format
-        task = Task.detached(priority: .userInitiated) { [self] in
+        DispatchQueue.global(qos: .userInitiated).async { [self] in
             let r = Result { try setUp() }
             let now = ProcessInfo.processInfo.systemUptime
-            lock.withLock { _result = r; _duration = now - beginning }
+            let isLate = lock.withLock { _result = r; _duration = now - beginning; return isDismissed }
+            if isLate, case .success(let w) = r { w.invalidate() }
         }
     }
 
@@ -32,17 +35,14 @@ final class ConverterPreparation: @unchecked Sendable {
         self.mode == mode && CMFormatDescriptionEqual(format.formatDescription, otherFormatDescription: vf.formatDescription)
     }
 
-    /// Waits for the end (can only be cut short by the end of the setup itself; then returns immediately)
-    func waitFor() async -> Result<FrameRateConverter, Error> {
-        await task?.value
-        return result ?? .failure(SmoothingError.configuration("setup without result"))
-    }
+    /// Seconds since the beginning of the setup
+    var age: Double { ProcessInfo.processInfo.systemUptime - beginning }
 
-    /// Discard: release the converter after setup (does not wait)
+    /// Discard: release the converter, as soon as the setup is through (does not wait)
     func dismiss() {
-        Task.detached(priority: .utility) { [self] in
-            if case .success(let w) = await waitFor() { w.invalidate() }
-        }
+        let r = lock.withLock { isDismissed = true; return _result }
+        guard case .success(let w)? = r else { return }
+        DispatchQueue.global(qos: .utility).async { w.invalidate() }
     }
 }
 

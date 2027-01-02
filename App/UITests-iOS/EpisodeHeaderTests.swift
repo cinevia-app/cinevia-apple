@@ -8,7 +8,7 @@ import XCTest
 ///
 ///     scripts/demo-server.sh --background
 ///     TEST_RUNNER_CINEVIA_DEMO=http://127.0.0.1:8799 xcodebuild test -project Cinevia.xcodeproj -scheme Cinevia-iOS \
-///       -destination 'platform=iOS Simulator,name=iPhone 17' -only-testing:Cinevia-iOS-UITests/FolgenKopfTests
+///       -destination 'platform=iOS Simulator,name=iPhone 17' -only-testing:Cinevia-iOS-UITests/EpisodeHeaderTests
 @MainActor
 final class EpisodeHeaderTests: XCTestCase {
     let port = 47_911

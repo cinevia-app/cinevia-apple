@@ -41,7 +41,7 @@ def request(method, path, body=None, deadline=30):
 def main():
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     p.add_argument("--app", default=os.path.join(ROOT, "build", "dd-mac", "Build", "Products", "Debug", "Cinevia.app"))
-    p.add_argument("--dvd", default=os.path.join(ROOT, "TestData", "angle", "dvd-pal-angle"))
+    p.add_argument("--dvd", default=os.path.join(ROOT, "TestData", "angle", "dvd-pal-angles"))
     a = p.parse_args()
     if not os.path.isdir(a.dvd):
         sys.exit("Test medium missing: %s (copy it from the server repo's test media)" % a.dvd)

@@ -98,6 +98,9 @@ public struct SPSInfo: Sendable, Equatable {
 }
 
 public enum SPSParser {
+    /// Larger pictures do not exist; the number comes from a damaged stream
+    static let maxSize = 1 << 16
+
     public static func hevc(_ nal: Data) -> SPSInfo? {
         let rbsp = SEIHDRInfo.removeEmulationPrevention([UInt8](nal.dropFirst(2)))
         guard rbsp.count >= 15 else { return nil }
@@ -129,7 +132,7 @@ public enum SPSParser {
             h -= subH * (t + b)
         }
         let bdl = r.ue() + 8, bdc = r.ue() + 8
-        guard !r.overrun, w > 0, h > 0 else { return nil }
+        guard !r.overrun, w > 0, h > 0, w <= maxSize, h <= maxSize else { return nil }
         return SPSInfo(width: w, height: h, profileIDC: Int(ptl[0] & 0x1F), levelIDC: Int(ptl[11]), chromaFormat: chroma,
                        bitDepthLuma: bdl, bitDepthChroma: bdc, temporalLayers: maxSubLayersMinus1 + 1,
                        temporalIdNested: nested, hevcPTL: ptl)
@@ -165,7 +168,7 @@ public enum SPSParser {
         if pocType == 0 { _ = r.ue() }
         else if pocType == 1 {
             _ = r.bits(1); _ = r.se(); _ = r.se()
-            for _ in 0..<r.ue() { _ = r.se() }
+            for _ in 0..<min(r.ue(), 255) { _ = r.se() }
         }
         _ = r.ue(); _ = r.bits(1)
         let wmbs = r.ue() + 1, hmap = r.ue() + 1
@@ -180,7 +183,7 @@ public enum SPSParser {
             w -= cropX * (l + rr)
             h -= cropY * (t + b)
         }
-        guard !r.overrun, w > 0, h > 0 else { return nil }
+        guard !r.overrun, w > 0, h > 0, w <= maxSize, h <= maxSize else { return nil }
         return SPSInfo(width: w, height: h, profileIDC: profile, levelIDC: level, chromaFormat: chroma,
                        bitDepthLuma: bdl, bitDepthChroma: bdc, avcConstraints: constraints)
     }
@@ -203,7 +206,7 @@ public enum DecoderConfigurationRecord {
         let types: [UInt8] = [32, 33, 34, 39].filter { t in parameterSets.contains { $0.type == t } }
         d.append(UInt8(types.count))
         for t in types {
-            let units = uniqued(parameterSets.filter { $0.type == t }.map(\.data))
+            let units = uniqued(parameterSets.filter { $0.type == t }.map(\.data), limit: 0xFFFF)
             d.append(0x80 | t)
             d.append(contentsOf: [UInt8(units.count >> 8), UInt8(units.count & 0xFF)])
             for u in units {
@@ -216,8 +219,8 @@ public enum DecoderConfigurationRecord {
 
     /// avcC (ISO/IEC 14496-15, 5.3.3.1) from SPS and PPS, NAL length 4.
     public static func avcC(parameterSets: [(type: UInt8, data: Data)]) -> Data? {
-        let sps = uniqued(parameterSets.filter { $0.type == 7 }.map(\.data))
-        let pps = uniqued(parameterSets.filter { $0.type == 8 }.map(\.data))
+        let sps = uniqued(parameterSets.filter { $0.type == 7 }.map(\.data), limit: 31)
+        let pps = uniqued(parameterSets.filter { $0.type == 8 }.map(\.data), limit: 255)
         guard let first = sps.first, first.count >= 4, !pps.isEmpty, let info = SPSParser.avc(first) else { return nil }
         var d = Data([1, first[first.startIndex + 1], first[first.startIndex + 2], first[first.startIndex + 3], 0xFF, 0xE0 | UInt8(sps.count)])
         for s in sps { d.append(contentsOf: [UInt8(s.count >> 8), UInt8(s.count & 0xFF)]); d.append(s) }
@@ -230,8 +233,9 @@ public enum DecoderConfigurationRecord {
         return d
     }
 
-    private static func uniqued(_ list: [Data]) -> [Data] {
+    /// Different units, as many and as long as the fields of the record can hold (a damaged stream delivers more)
+    private static func uniqued(_ list: [Data], limit: Int) -> [Data] {
         var seen = Set<Data>()
-        return list.filter { seen.insert($0).inserted }
+        return Array(list.filter { $0.count <= 0xFFFF && seen.insert($0).inserted }.prefix(limit))
     }
 }

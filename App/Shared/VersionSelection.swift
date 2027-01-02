@@ -72,7 +72,7 @@ enum VersionSelection {
     }
 
     #if DEBUG || TESTMODE
-    /// Self-check for `-version-picker-check` (the app has no test target). Returns the errors, empty = good.
+    /// Self-check for `-version-picker-check` and App/UnitTests. Returns the errors, empty = good.
     static func selfCheck() -> [String] {
         func file(_ id: String, _ fps: Double) -> File {
             File(id: id, titleId: "tit-1", kind: .mkv, locations: [],

@@ -75,7 +75,7 @@ final class PlaybackKeysTests: XCTestCase {
         // Arrow right/left: +/- 10 s
         let p0 = try position()
         app.typeKey(.rightArrow, modifierFlags: [])
-        XCTAssertEqual(try sprung(), "+10 s Sprung per taste", "Skip indicator as with the double tap")
+        XCTAssertEqual(try sprung(), "+10 s Sprung per key", "Skip indicator as with the double tap")
         let p1 = try position()
         print("KEYS right: \(p0) -> \(p1)")
         XCTAssertEqual(p1 - p0, 11, accuracy: 3, "Arrow right +10 s")
@@ -86,7 +86,7 @@ final class PlaybackKeysTests: XCTestCase {
 
         // Shift+arrow: 60 s
         app.typeKey(.rightArrow, modifierFlags: .shift)
-        XCTAssertEqual(try sprung(), "+60 s Sprung per taste_umschalt", "Skip indicator with Shift")
+        XCTAssertEqual(try sprung(), "+60 s Sprung per key_shift", "Skip indicator with Shift")
         let p3 = try position()
         print("KEYS Shift right: \(p2) -> \(p3)")
         XCTAssertEqual(p3 - p2, 61, accuracy: 3, "Shift+arrow right +60 s")

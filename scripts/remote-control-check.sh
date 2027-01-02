@@ -42,8 +42,9 @@ for d in "$tv" "$phone"; do
 done
 
 xcrun simctl install "$tv" build/sim-tv/Build/Products/Debug-appletvsimulator/Cinevia.app
-xcrun simctl launch --terminate-running-process "$tv" $ID -without-server -setup-hints off -restore off -profile-picker off \
-  -control-port "$PORT" -control-token $TOKEN -control-lan -pairing-pin-file remote-pin >/dev/null
+app=$(xcrun simctl launch --terminate-running-process "$tv" $ID -without-server -setup-hints off -restore off -profile-picker off \
+  -control-port "$PORT" -control-token $TOKEN -control-lan -pairing-pin-file remote-pin)
+app=${app##*: }
 api="http://127.0.0.1:$PORT"
 for _ in $(seq 60); do curl -fs "$api/api/v2/health" >/dev/null && break; sleep 1; done
 curl -fsS -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -d '{"activate":"demo"}' "$api/api/v2/view" >/dev/null
@@ -52,7 +53,8 @@ rm -rf build/remote-control-check.xcresult
 code="$(xcrun simctl get_app_container "$tv" $ID data)/tmp/remote-pin"
 rm -f "$code.quit"
 # The test asks for the Apple TV side to go off
-(for _ in $(seq 600); do [ -e "$code.quit" ] && { xcrun simctl terminate "$tv" $ID; break; }; sleep 1; done) >/dev/null 2>&1 &
+# Directly: on a busy machine `simctl terminate` took 55 s to reach the app, longer than the test waits.
+(for _ in $(seq 600); do [ -e "$code.quit" ] && { kill -9 "$app"; break; }; sleep 1; done) >/dev/null 2>&1 &
 watcher=$!
 TEST_RUNNER_CINEVIA_REMOTE_CODE="$code" \
 TEST_RUNNER_CINEVIA_REMOTE_API="$api" TEST_RUNNER_CINEVIA_REMOTE_TOKEN=$TOKEN \

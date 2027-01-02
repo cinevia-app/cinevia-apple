@@ -278,4 +278,58 @@ struct ConverterSetupTests {
         e.smoothing = .off
         #expect(e.prewarm([SmoothingSource(width: 1280, height: 536, fps: 24)]).isEmpty)
     }
+
+    @Test("VID-008: a setup that never returns does not hold up the start; the film plays without smoothing")
+    @MainActor
+    func hangingSetupStartsWithoutSmoothing() async throws {
+        final class Gate: @unchecked Sendable {
+            let lock = NSLock()
+            var open = false, calls = 0
+            var late: FrameRateConverter?
+            var isOpen: Bool { get { lock.withLock { open } } set { lock.withLock { open = newValue } } }
+        }
+        let gate = Gate()
+        let e = PlaybackEngine()
+        e.converterSetupLimit = 1
+        e.volume = 0
+        e.smoothing = .lowLatency
+        e.makeConverter = { vf, mode, _ in
+            gate.lock.withLock { gate.calls += 1 }
+            let end = Date().addingTimeInterval(60)
+            while !gate.isOpen, Date() < end { Thread.sleep(forTimeInterval: 0.01) }
+            let w = try FrameRateConverter(format: vf, mode: mode, mock: { _, _, _, done in done(nil) })
+            gate.lock.withLock { gate.late = w }
+            return w
+        }
+        defer { gate.isOpen = true; e.close() }
+        // Opened and ready to play, at the latest after 15 s
+        func opened(_ name: String) async throws -> Bool {
+            e.open(url: TestData.url(name))
+            let begin = Date()
+            repeat { try await Task.sleep(for: .milliseconds(20)) } while (e.state != .paused || e.isSeeking) && Date().timeIntervalSince(begin) < 15
+            return e.state == .paused && !e.isSeeking
+        }
+        guard try await opened("cadence_25p.mkv") else {
+            Issue.record("the film does not start: \(e.state), seeking \(e.isSeeking)")
+            return
+        }
+        #expect(e.activeSmoothing == .off)
+        #expect(e.smoothingProblem?.contains("not finished") == true, "\(e.smoothingProblem ?? "-")")
+        e.play()
+        for _ in 0..<500 where e.currentTime < 0.2 { try await Task.sleep(for: .milliseconds(10)) }
+        #expect(e.state == .playing && e.currentTime >= 0.2, "the clock stands still")
+        // The next file does not start a second setup beside the one that hangs
+        #expect(try await opened("dvd_transcoded_169.mkv"))
+        #expect(e.activeSmoothing == .off && e.smoothingProblem?.contains("not finished") == true)
+        #expect(gate.lock.withLock { gate.calls } == 1)
+        // The setup finishes after all: the late converter is released, playback goes on as it is
+        gate.isOpen = true
+        for _ in 0..<200 where gate.lock.withLock({ gate.late?.statsSnapshot.finished }) != true { try await Task.sleep(for: .milliseconds(10)) }
+        #expect(gate.lock.withLock { gate.late?.statsSnapshot.finished } == true)
+        #expect(e.state == .paused && e.activeSmoothing == .off)
+        // Then smoothing is possible again
+        e.open(url: TestData.url("cadence_25p.mkv"))
+        for _ in 0..<500 where e.activeSmoothing != .lowLatency { try await Task.sleep(for: .milliseconds(10)) }
+        #expect(e.activeSmoothing == .lowLatency && e.smoothingProblem == nil)
+    }
 }

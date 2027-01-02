@@ -139,10 +139,18 @@ public final class HLSProxy: @unchecked Sendable {
         return Request(method: String(parts[0]), path: String(parts[1]), range: range)
     }
 
+    /// Address on the server for a request path; nil if it leads anywhere else. "//host/x" is a path here but an address with
+    /// a host for `URL`, and the access token would go there.
+    private func resolve(_ path: String) -> URL? {
+        guard !path.hasPrefix("//"), !path.contains("\\"), let url = URL(string: path, relativeTo: target)?.absoluteURL,
+              url.scheme == target.scheme, url.host == target.host, url.port == target.port, url.user == nil else { return nil }
+        return url
+    }
+
     private func respond(_ c: NWConnection, header: String) async {
         lock.withLock { requests += 1 }
         guard let a = Self.parse(header), a.method == "GET" || a.method == "HEAD",
-              let url = URL(string: a.path, relativeTo: target)?.absoluteURL else {
+              let url = resolve(a.path) else {
             sendMessage(c, status: 400, header: [:], data: Data())
             return
         }

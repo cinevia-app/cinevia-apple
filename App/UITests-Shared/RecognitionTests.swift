@@ -22,7 +22,7 @@ import XCTest
 ///     DEMO_WITHOUT_TESSERACT=1 DEMO_PORT=8786 scripts/demo-server.sh --background # 8786
 ///     scripts/image-sources-mock.py --port 8785 --target http://127.0.0.1:8799 & # or in front of 8786
 ///     TEST_RUNNER_CINEVIA_DEMO=http://127.0.0.1:8799 TEST_RUNNER_CINEVIA_DEMO_WITHOUT_TESSERACT=http://127.0.0.1:8786 \
-///     TEST_RUNNER_CINEVIA_FRAMES=http://127.0.0.1:8785 xcodebuild test … -only-testing:Cinevia-tvOS-UITests/ErkennenTests
+///     TEST_RUNNER_CINEVIA_FRAMES=http://127.0.0.1:8785 xcodebuild test … -only-testing:Cinevia-tvOS-UITests/RecognitionTests
 ///
 /// The demo server keeps recognized tracks in memory: restart it fresh before a repetition.
 @MainActor
@@ -201,7 +201,7 @@ final class RecognitionTests: XCTestCase {
         XCTAssertEqual(tracks.first { $0["number"] as? Int == 10003 }?["recognized"] as? Bool, nil, "Image track not recognized")
         try await control("POST", "/subtitles", ["language": "ger"])
         let afterLanguage = (try await control("GET", "/tracks"))["tracks"] as? [[String: Any]] ?? []
-        XCTAssertNotEqual(afterLanguage.first { $0["selected"] as? Bool == true && $0["kind"] as? String == "subtitle" }?["number"] as? Int, 10001,
+        XCTAssertNotEqual(afterLanguage.first { $0["selected"] as? Bool == true && $0["kind"] as? String == "subtitles" }?["number"] as? Int, 10001,
                           "by language not the recognized one")
         try await control("POST", "/subtitles", ["track": 10001])
         try await control("PATCH", "/diagnostics/overlay", ["on": true])

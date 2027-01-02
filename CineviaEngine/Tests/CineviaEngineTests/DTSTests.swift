@@ -142,9 +142,9 @@ struct DTSTestDataTests {
 
     /// Loud scene (Blade Runner 2049 from 1:40:00, German, 60 s; ffmpeg -ss 6000 -map 0:3 -c copy -t 60 -f dts):
     /// the estimated predictor built up (peak 3.8, audible as clicks). Now never above full scale.
-    @Test func loudSceneWithoutClipping() throws {
+    @Test(.enabled(if: FileManager.default.fileExists(atPath: DTSTestData.url(ExternalTestData.dtsHDLoud60s + ".dts").path)))
+    func loudSceneWithoutClipping() throws {
         let url = DTSTestData.url(ExternalTestData.dtsHDLoud60s + ".dts")
-        guard FileManager.default.fileExists(atPath: url.path) else { return }
         let dec = DTSCoreDecoder()
         var out: [Float] = []
         _ = dec.decode(try Data(contentsOf: url), into: &out)

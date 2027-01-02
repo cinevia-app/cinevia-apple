@@ -103,6 +103,11 @@ enum HDRCapability {
         if events.count > 20 { events.removeFirst(events.count - 20) }
     }
 
+    #if os(tvOS)
+    /// System setting "Match Content > Match Frame Rate"; nil without a window
+    var isMatchingAllowed: Bool? { (assignedWindow ?? window ?? Self.firstWindow())?.avDisplayManager.isDisplayCriteriaMatchingEnabled }
+    #endif
+
     /// Is an HDMI mode switch in progress right now? Meanwhile the app reads nothing from the screen and no
     /// pixels of the video layer (crash on the device with -hud). Without an end notification it counts as over after 15 s.
     var isSwitching: Bool {

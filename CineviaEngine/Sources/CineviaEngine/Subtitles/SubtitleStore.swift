@@ -86,11 +86,22 @@ public final class SubtitleStore: @unchecked Sendable {
         }
     }
 
-    /// After seeking: the PGS state (palettes, objects of the epoch) is no longer valid.
-    func resetDecoders() { lock.withLock { decoders = [:] } }
+    /// Reading goes on at another place. The PGS state (palettes, objects of the epoch) is no longer valid. The bitmaps held
+    /// only stay if `time` lies in the stretch they come from; otherwise what is between them and `time` was never read: the
+    /// last one before a jump forward would stay on screen, and after a jump back the window of the newest one would discard
+    /// everything new. `readUntil`: how far the tracks `reading` have been read (also without a subtitle there).
+    func jumped(to time: Nanoseconds, readUntil: Nanoseconds, reading: Set<UInt64>) {
+        lock.withLock {
+            decoders = [:]
+            pgs = pgs.filter { track, list in
+                guard let first = list.first?.time, let last = list.last?.time else { return false }
+                return first <= time && time <= (reading.contains(track) ? max(last, readUntil) : last)
+            }
+        }
+    }
 
     public func reset() {
-        lock.withLock { cues = [:]; pgs = [:]; decoders = [:]; pgsErrors = 0; pgsDecoded = 0 }
+        lock.withLock { cues = [:]; pgs = [:]; decoders = [:]; vobSub = [:]; pgsErrors = 0; pgsDecoded = 0 }
     }
 
     /// All text cues of a track visible at the time, joined line by line.

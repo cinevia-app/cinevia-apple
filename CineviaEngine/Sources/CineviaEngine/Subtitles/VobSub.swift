@@ -164,7 +164,9 @@ public enum VobSub {
         }
 
         var sets: [PGSDisplaySet] = []
-        if start != nil, let area, let fields, area.x2 >= area.x1, area.y2 >= area.y1 {
+        if start != nil, let area, let fields, area.x2 >= area.x1, area.y2 >= area.y1,
+           // A DVD has at most 720x576; without the limit a damaged area of 4096x4096 would be drawn for every change of the colors
+           area.x2 < 1920, area.y2 < 1088 {
             let w = area.x2 - area.x1 + 1, h = area.y2 - area.y1 + 1
             var indices = [UInt8](repeating: 0, count: w * h)
             var bad = 0

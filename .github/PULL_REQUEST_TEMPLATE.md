@@ -14,7 +14,7 @@
 ## Checklist
 
 - [ ] CI is green (tvOS, iOS, macOS build; package tests).
-- [ ] New strings in German and English (`Localizable.xcstrings`).
+- [ ] New strings in all 24 languages (`Localizable.xcstrings`), or a note which ones are missing.
 - [ ] One topic; no unrelated renames or reformatting.
 - [ ] No `Local.xcconfig`, team ID or signing data committed.
 - [ ] Screenshots (if any) use invented titles and own artwork.

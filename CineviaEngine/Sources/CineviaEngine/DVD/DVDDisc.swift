@@ -108,6 +108,8 @@ public struct DVDDisc: Sendable {
             }
         }
         let o = Self.options(title: t, record: record, total: source.total, angle: angle, ilvus: ilvus)
+        // Title without a cell that plays (damaged IFO)
+        guard o.segments?.isEmpty == false else { throw DVDError.noTitle }
         return try await ProgramStreamDemuxer.open(source, options: o)
     }
 

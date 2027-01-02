@@ -4,7 +4,7 @@ import XCTest
 /// (library shows fewer titles), Esc closes the card without switching; Familie again at the end.
 ///
 ///     scripts/demo-server.sh --background
-///     TEST_RUNNER_CINEVIA_DEMO=http://127.0.0.1:8799 xcodebuild test … -scheme Cinevia-macOS -only-testing:Cinevia-macOS-UITests/ProfilMacTests
+///     TEST_RUNNER_CINEVIA_DEMO=http://127.0.0.1:8799 xcodebuild test … -scheme Cinevia-macOS -only-testing:Cinevia-macOS-UITests/ProfileMacTests
 @MainActor
 final class ProfileMacTests: XCTestCase {
     var env: [String: String] { ProcessInfo.processInfo.environment }

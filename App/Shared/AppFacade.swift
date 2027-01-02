@@ -1217,6 +1217,9 @@ final class AppFacade: AppControl {
         case .title(let id, let file):
             // Right after the app starts the server is often not connected yet (finding: 502 after 12 s, 200 after 32 s)
             try await withServerConnection { try await AgeRating.checkPlayAllowed(id, server: self.server) }
+            // Time rules of a child: question and goodbye are on the screen, also for a start from outside
+            let start = KidsTime.Start(title: id, file: file, position: a.position)
+            try await KidsTime.beforeStart(start, server: server)
             // A language asked for explicitly is for this playback only
             if a.audioLanguage == nil, a.audioTrack == nil { series = await session.seriesOf(id) }
             let remembered = session.seriesTracks.choice(series)?.audio ?? ""
@@ -1235,6 +1238,7 @@ final class AppFacade: AppControl {
                 try? await openTitle(id)
                 throw f
             } catch {
+                await KidsTime.refused(error, start, server: server)
                 // Unavailable title (available_reason): 409 title_unavailable with the reason
                 throw Availability.message(error, title: id)
             }
@@ -1504,7 +1508,7 @@ final class AppFacade: AppControl {
         if ui.profile.cardOpen, !ui.settings, !session.playing { return "profile_picker" }
         if ui.restoration.map != nil, !ui.settings, !session.playing { return "restore" }
         if ui.settings {
-            return ui.tasksOpen ? "jobs" : ui.unplayable.open ? "not_playable" : ui.damaged.open ? "damaged"
+            return ui.tasksOpen ? "jobs" : ui.unplayable.open ? "not_playable" : ui.damaged.open ? "damaged" : ui.performance.open ? "performance"
                 : ui.serverPage.open ? "server_state" : ui.serverPicker.open ? "server_choice" : "settings"
         }
         if session.playing { return "playback" }
@@ -1671,6 +1675,10 @@ final class AppFacade: AppControl {
             if let p = DamagedStore.progress(ui.converter.overview?.integrity) {
                 e.append(.init(id: "damaged_progress", kind: "text", text: p, active: false))
             }
+        case "performance":
+            title = String(localized: "Performance")
+            e.append(.init(id: "back", kind: "button", text: "Back"))
+            e += ui.performance.exportOpen ? PerformanceExport.elements(ui.performance) : ui.performance.elements
         case "server_state":
             let l = ui.serverPage
             title = String(localized: "Server Status")
@@ -1851,6 +1859,7 @@ final class AppFacade: AppControl {
                 let n = ui.unplayable.count
                 e.append(.init(id: "not_playable_open", kind: "button", text: String(localized: "Not playable …"), details: n.map(String.init)))
                 e.append(.init(id: "damaged_open", kind: "button", text: String(localized: "Read again …"), details: ui.damaged.count.map(String.init)))
+                e.append(.init(id: "performance_open", kind: "button", text: String(localized: "Check Performance …")))
             }
             e.append(.init(id: "over_app_version", kind: "text", text: "\(Product.name) \(Product.version)", active: false))
             if let s = server.entered {
@@ -2573,6 +2582,7 @@ final class AppFacade: AppControl {
                 ui.tasksOpen = false
                 ui.unplayable.open = false
                 ui.damaged.open = false
+                ui.performance.open = false
                 ui.serverPage.open = false
                 ui.serverPicker.open = false
                 // About shows the server version: the view loads it when it appears; wait here so get_view has it
@@ -2583,6 +2593,7 @@ final class AppFacade: AppControl {
                 ui.tasksOpen = false
                 ui.unplayable.open = false
                 ui.damaged.open = false
+                ui.performance.open = false
                 ui.serverPicker.open = false
                 ui.serverPage.open = true
                 await ui.serverPage.load(server, converter: ui.converter)
@@ -2592,6 +2603,7 @@ final class AppFacade: AppControl {
                 ui.tasksOpen = false
                 ui.unplayable.open = false
                 ui.damaged.open = false
+                ui.performance.open = false
                 ui.serverPage.open = false
                 ui.serverPicker.open = true
                 await ui.serverPicker.check(server)
@@ -2602,6 +2614,7 @@ final class AppFacade: AppControl {
                 ui.serverPage.open = false
                 ui.serverPicker.open = false
                 ui.damaged.open = false
+                ui.performance.open = false
                 ui.unplayable.open = true
                 await ui.unplayable.load(server)
             case "damaged":
@@ -2613,12 +2626,23 @@ final class AppFacade: AppControl {
                 ui.serverPicker.open = false
                 ui.damaged.open = true
                 await ui.damaged.load(server)
+            case "performance":
+                guard server.paired else { throw ControlError("no_server", "No paired server.", status: 409) }
+                ui.settings = true
+                ui.tasksOpen = false
+                ui.unplayable.open = false
+                ui.damaged.open = false
+                ui.serverPage.open = false
+                ui.serverPicker.open = false
+                ui.performance.open = true
+                await ui.performance.load(server)
             case "jobs":
                 guard server.paired else { throw ControlError("no_server", "No paired server.", status: 409) }
                 ui.settings = true
                 ui.tasksOpen = true
                 ui.unplayable.open = false
                 ui.damaged.open = false
+                ui.performance.open = false
                 ui.serverPage.open = false
                 ui.serverPicker.open = false
                 await ui.jobs.load(server)
@@ -2696,6 +2720,8 @@ final class AppFacade: AppControl {
         if ui.settings, ui.tasksOpen { ui.tasksOpen = false }
         else if ui.settings, ui.unplayable.open { ui.unplayable.open = false }
         else if ui.settings, ui.damaged.open { ui.damaged.open = false }
+        else if ui.settings, ui.performance.exportOpen { ui.performance.exportOpen = false }
+        else if ui.settings, ui.performance.open { ui.performance.open = false }
         else if ui.settings, ui.serverPage.open { ui.serverPage.open = false }
         else if ui.settings, ui.serverPicker.open { ui.serverPicker.open = false }
         else if ui.settings { ui.settings = false }
@@ -2712,6 +2738,7 @@ final class AppFacade: AppControl {
         ui.settings = false
         ui.unplayable.open = false
         ui.damaged.open = false
+        ui.performance.open = false
         ui.serverPage.open = false
         ui.serverPicker.open = false
         if session.playing { session.closeNow(engine: engine) }
@@ -2911,6 +2938,22 @@ final class AppFacade: AppControl {
         case ("damaged_open", nil):
             ui.damaged.open = true
             await ui.damaged.load(server)
+        case ("performance_open", nil):
+            ui.performance.open = true
+        case ("performance_start", nil):
+            ui.performance.start(server, matchFrameRate: appSettings.matchFrameRate)
+        case ("performance_cancel", nil):
+            ui.performance.cancel()
+        case ("performance_export", nil):
+            ui.performance.open = true
+            ui.performance.exportOpen = true
+        case ("performance_scope", let s?):
+            guard ui.performance.exportOpen, let c = PerformanceExport.Scope(rawValue: s) else { throw ControlError("not_found", "No such selection.", status: 404) }
+            ui.performance.export.scope = c
+        case ("performance_anonymous", nil):
+            ui.performance.export.anonymous.toggle()
+        case ("performance_report", let id?):
+            ui.performance.selected = id
         case ("damaged_more", nil):
             await ui.damaged.load(server, new: false)
         case ("not_playable_more", nil):
@@ -3142,7 +3185,9 @@ final class AppFacade: AppControl {
         let points: CGSize
         let target: (Int, Int)
         #if os(macOS)
-        guard let window = NSApp.windows.first(where: { $0.isVisible && $0.contentView != nil }), let v = window.contentView else {
+        // An open sheet (settings) is what the user sees, as on iOS
+        let main = NSApp.windows.first { $0.isVisible && $0.contentView != nil && $0.sheetParent == nil } ?? NSApp.windows.first { $0.isVisible && $0.contentView != nil }
+        guard let window = main?.attachedSheet ?? main, let v = window.contentView else {
             throw ControlError("no_window", "No visible window.", status: 409)
         }
         points = v.bounds.size
@@ -3374,6 +3419,8 @@ final class AppFacade: AppControl {
                      description: "At the end of an episode start the next one of the same season after 10 s (card with cancel)"),
          Setting(name: "app.feedback_diagnostics", value: .bool(appSettings.feedbackDiagnostics), type: "boolean",
                      description: "Feedback & Support: diagnostics (last minute of playback, versions, device model) as a second message to the ticket"),
+         Setting(name: "app.playback_log", value: .bool(appSettings.playbackLog), type: "boolean",
+                     description: "After every playback a summary goes to the user's own server: played time, stalls and their cause (kept for 30 days)"),
          Setting(name: "app.seek_step", value: .whole(appSettings.skipStep), type: "integer", description: "Seconds for small seek steps (1 to 120)"),
          Setting(name: "app.audio_language", value: .text(appSettings.audioLang), type: "string",
                      description: "Preferred audio language as ISO 639-2/B (ger, eng …; de, deu, en-US are converted), empty = system language (now \(AppSettings.systemLanguage().nilIfEmpty ?? "none"))"),
@@ -3463,6 +3510,9 @@ final class AppFacade: AppControl {
         case "app.feedback_diagnostics":
             guard let b = value.bool else { throw ControlError("invalid_request", "\(name) is boolean.", status: 400) }
             appSettings.feedbackDiagnostics = b
+        case "app.playback_log":
+            guard let b = value.bool else { throw ControlError("invalid_request", "\(name) is boolean.", status: 400) }
+            appSettings.playbackLog = b
         case "app.seek_step":
             guard let i = value.whole, (1...120).contains(i) else { throw ControlError("invalid_request", "\(name): 1 to 120.", status: 400) }
             appSettings.skipStep = i

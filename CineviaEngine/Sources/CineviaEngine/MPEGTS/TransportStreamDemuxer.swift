@@ -42,6 +42,20 @@ public actor TransportStreamDemuxer: MediaDemuxer {
     private var psi: [UInt16: [UInt8]] = [:]
     private var lastVideoPTS: Int64?
     private var finished = false
+    /// Streams of which something inside IN_time to OUT_time was delivered, and those that have passed OUT_time
+    private var delivered: Set<UInt16> = [], passedEnd: Set<UInt16> = []
+    /// The packets follow each other; false: the sync has to be found first (start, jump, damaged spot)
+    private var isSynced = false
+    /// Where the search for the sync began
+    private var damageStart: Int64 = 0
+    /// A damaged spot of at least `maxLostPackets` lies before the next packet
+    private var afterDamage = false
+    /// Bytes without sync that are read one after the other; beyond that the reader skips ahead (`DeadSpots`)
+    static let maxDamageRead: Int64 = 4 << 20
+    /// A lost packet or two leave a hole in a picture, the rest of it still helps; beyond this the unfinished data unit ends
+    static let maxLostPackets = 16
+    /// Longest data unit of a stream (PES): a picture in UHD has some MB
+    static let maxUnit = 64 << 20
 
     // Dolby Vision with a second PID (UHD Blu-ray, profile 7): base layer (BL) and enhancement layer (EL) as separate
     // HEVC streams; the RPU (NAL 62) is in the EL. The engine attaches it to the BL frame with the same PTS, and the
@@ -191,7 +205,7 @@ public actor TransportStreamDemuxer: MediaDemuxer {
             info.duration = ptsToNs(last)
         }
         // Reset
-        position = 0
+        restart(at: 0)
         for k in streams.keys { streams[k]!.buffer = []; streams[k]!.started = false }
         ready = []
         psi = [:]
@@ -222,30 +236,44 @@ public actor TransportStreamDemuxer: MediaDemuxer {
     private func lastPTS() async throws -> Int64? {
         guard length != .max else { return nil }
         let videoPID = streams.values.first { $0.kind == .video }?.pid
-        let window = Int64(4 << 20)
-        var start = max(0, length - window)
-        start -= start % Int64(packetSize)
-        let bytes = try await reader.read(at: start, count: Int(length - start))
-        var best: Int64?
+        // The end can be damaged or never have arrived: then the last readable place counts
+        let window: Int64 = 4 << 20
+        return try await DeadSpots.last(of: Int64.self, before: length, from: 0, window: window) { start in
+            var best: Int64?
+            try await self.timestamps(at: start, count: Int(window), pid: videoPID) { pts, _ in
+                let rel = Self.unwrap(pts, from: self.timeZero)
+                if best == nil || rel > best! { best = rel }
+                return true
+            }
+            return best
+        }.map { $0.found + timeZero }
+    }
+
+    /// PTS of the data units that begin in the range (`pid` nil: any stream), at whatever distance the packets lie; `body`
+    /// returns false to stop
+    private func timestamps(at offset: Int64, count: Int, pid: UInt16?, _ body: (_ pts: Int64, _ offset: Int64) -> Bool) async throws {
+        let bytes = try await reader.read(at: offset, count: count)
+        let isLast = offset + Int64(bytes.count) >= length
         bytes.withUnsafeBytes { raw in
-            var i = 0
             let off = packetSize - 188
+            guard var i = sync(raw, from: 0, isLast: isLast) else { return }
             while i + packetSize <= raw.count {
                 let p = i + off
-                if raw[p] == 0x47, raw[p + 1] & 0x40 != 0 {
-                    let pid = UInt16(raw[p + 1] & 0x1F) << 8 | UInt16(raw[p + 2])
-                    if pid == videoPID || (videoPID == nil && streams[pid] != nil),
+                guard raw[p] == 0x47 else {
+                    guard let next = sync(raw, from: i + 1, isLast: isLast) else { return }
+                    i = next
+                    continue
+                }
+                if raw[p + 1] & 0x40 != 0 {
+                    let id = UInt16(raw[p + 1] & 0x1F) << 8 | UInt16(raw[p + 2])
+                    if id == pid || (pid == nil && streams[id] != nil),
                        let payload = Self.payloadStart(raw, p), payload + 14 <= p + 188,
-                       raw[payload] == 0, raw[payload + 1] == 0, raw[payload + 2] == 1, raw[payload + 7] & 0x80 != 0 {
-                        let pts = Self.timestamp(raw, payload + 9)
-                        let rel = Self.unwrap(pts, from: timeZero)
-                        if best == nil || rel > best! { best = rel }
-                    }
+                       raw[payload] == 0, raw[payload + 1] == 0, raw[payload + 2] == 1, raw[payload + 7] & 0x80 != 0,
+                       !body(Self.timestamp(raw, payload + 9), offset + Int64(i)) { return }
                 }
                 i += packetSize
             }
         }
-        return best.map { $0 + timeZero }
     }
 
     // MARK: - Reading
@@ -256,23 +284,55 @@ public actor TransportStreamDemuxer: MediaDemuxer {
         var pusi: Bool
         var randomAccess: Bool
         var payload: ArraySlice<UInt8>
+        /// First packet after a damaged spot: what was being assembled before it does not go on here
+        var afterDamage = false
+    }
+
+    private func restart(at offset: Int64) {
+        delivered = []
+        passedEnd = []
+        position = offset
+        isSynced = false
+        damageStart = offset
+        afterDamage = false
     }
 
     private func readChunk() async throws -> [RawPacket]? {
         guard position < length else { return nil }
+        if !isSynced, position - damageStart > Self.maxDamageRead {
+            // Large damaged spot: skip ahead instead of reading all of it
+            let window = Int64(256 << 10)
+            guard let next = try await DeadSpots.next(of: Int.self, from: position, before: length, window: window, start: damageStart, alive: { offset in
+                let b = try await self.reader.read(at: offset, count: Int(window))
+                return b.withUnsafeBytes { self.sync($0, from: 0, isLast: offset + Int64(b.count) >= self.length) }
+            }) else {
+                position = length
+                return nil
+            }
+            position = next.position + Int64(next.found)
+        }
         let count = packetSize * 512
         let bytes = try await reader.read(at: position, count: count)
         guard bytes.count >= packetSize else { return nil }
+        let isLast = bytes.count < count || position + Int64(bytes.count) >= length
         var out: [RawPacket] = []
         out.reserveCapacity(bytes.count / packetSize)
         var i = 0
         let off = packetSize - 188
         while i + packetSize <= bytes.count {
             let p = i + off
-            if bytes[p] != 0x47 {
-                // Sync lost: search for the next 0x47 at the packet interval
-                if let r = resync(bytes, from: i) { i = r; continue }
-                break
+            if !isSynced || bytes[p] != 0x47 {
+                // Sync lost: search for the place from which the packets follow each other again
+                if isSynced { isSynced = false; damageStart = position + Int64(i) }
+                guard let r = bytes.withUnsafeBytes({ sync($0, from: i, isLast: isLast) }) else {
+                    // Nothing here: go on behind it. What the search could not check for lack of following packets comes again
+                    i = isLast ? bytes.count : max(i + 1, bytes.count - Self.syncPackets * packetSize)
+                    break
+                }
+                i = r
+                isSynced = true
+                if position + Int64(i) - damageStart > Int64(Self.maxLostPackets * packetSize) { afterDamage = true }
+                continue
             }
             let b1 = bytes[p + 1], b3 = bytes[p + 3]
             let pid = UInt16(b1 & 0x1F) << 8 | UInt16(bytes[p + 2])
@@ -286,7 +346,8 @@ public actor TransportStreamDemuxer: MediaDemuxer {
             }
             if afc & 1 != 0, start < p + 188, b1 & 0x80 == 0 {
                 out.append(RawPacket(offset: position + Int64(i), pid: pid, pusi: b1 & 0x40 != 0, randomAccess: rai,
-                                     payload: bytes[start..<(p + 188)]))
+                                     payload: bytes[start..<(p + 188)], afterDamage: afterDamage))
+                afterDamage = false
             }
             i += packetSize
         }
@@ -294,11 +355,21 @@ public actor TransportStreamDemuxer: MediaDemuxer {
         return out
     }
 
-    private func resync(_ b: [UInt8], from: Int) -> Int? {
+    /// This many sync bytes at the packet distance count as sync (0x47 also occurs in the data)
+    static let syncPackets = 4
+
+    /// First place from `from` on where packets begin; nil if there is none, or it cannot be told for lack of following bytes.
+    /// `isLast`: the buffer ends with the source, then fewer packets are enough if they reach exactly to the end.
+    private func sync(_ b: UnsafeRawBufferPointer, from: Int, isLast: Bool) -> Int? {
+        guard let base = b.baseAddress else { return nil }
         let off = packetSize - 188
-        var i = from + 1
-        while i + 2 * packetSize + off < b.count {
-            if b[i + off] == 0x47, b[i + off + packetSize] == 0x47 { return i }
+        var i = from
+        while i + packetSize <= b.count, let q = memchr(base + i + off, 0x47, b.count - i - off) {
+            i = base.distance(to: UnsafeRawPointer(q)) - off
+            let packets = (b.count - i) / packetSize
+            guard packets >= Self.syncPackets || isLast && packets >= 1 else { return nil }
+            if packets >= Self.syncPackets || (b.count - i) % packetSize == 0,
+               (1..<max(2, min(packets, Self.syncPackets))).allSatisfy({ $0 >= packets || b[i + off + $0 * packetSize] == 0x47 }) { return i }
             i += 1
         }
         return nil
@@ -313,12 +384,24 @@ public actor TransportStreamDemuxer: MediaDemuxer {
                 finished = true
                 break
             }
-            for p in packets { try handle(packet: p, probe: &none) }
+            for p in packets where !finished { try handle(packet: p, probe: &none) }
+            if finished { releasePendingBL(force: true) }
         }
         return ready.isEmpty ? nil : ready.removeFirst()
     }
 
     private func handle(packet p: RawPacket, probe st: inout ProbeState) throws {
+        if p.afterDamage {
+            // Hand on what is there; the rest of these units is lost, the next ones begin on their own
+            for pid in streams.keys.sorted() {
+                guard var s = streams.removeValue(forKey: pid) else { continue }
+                if s.started, !s.buffer.isEmpty { emit(&s, probe: &st) }
+                s.buffer = []
+                s.started = false
+                streams[pid] = s
+            }
+            psi = [:]
+        }
         if p.pid == 0 || p.pid == pmtPID {
             assembleSection(p)
             return
@@ -335,7 +418,13 @@ public actor TransportStreamDemuxer: MediaDemuxer {
             s.randomAccess = p.randomAccess
             s.started = true
         } else if s.started {
-            s.buffer.append(contentsOf: p.payload)
+            if s.buffer.count + p.payload.count > Self.maxUnit {
+                // No stream has units this long: the start of the next ones is damaged
+                s.buffer = []
+                s.started = false
+            } else {
+                s.buffer.append(contentsOf: p.payload)
+            }
         }
         // Emit a PES with known length immediately, not only at the next PES of the same PID:
         // for subtitles that can be minutes later (the END segment of a clear would be left lying).
@@ -528,8 +617,14 @@ public actor TransportStreamDemuxer: MediaDemuxer {
         let ptsNs = ptsToNs(pts)
         if let end = options.timeEnd, Self.unwrap(pts, from: end) >= 0, s.kind != .subtitle {
             // after OUT_time: deliver nothing more
+            noteEnd(s, dts: dts ?? pts, end: end)
             return
         }
+        // Before IN_time: sound is left out (a frame that reaches into the clip stays). Pictures are decoded without being shown,
+        // the first ones of the clip refer to them.
+        let isBeforeStart = options.timeZero != nil && ptsNs < 0
+        if isBeforeStart, s.kind == .audio, ptsNs <= -32_000_000 { return }
+        if !isBeforeStart { delivered.insert(s.pid) }
         if s.isEnhancementLayer {
             collectRPU(payload, pts: pts, dts: dts ?? pts)
             return
@@ -575,7 +670,7 @@ public actor TransportStreamDemuxer: MediaDemuxer {
             }
             lastVideoPTS = pts
             let packet = MediaPacket(track: UInt64(s.pid), timestamp: ptsNs, decodeTimestamp: dts.map(ptsToNs) ?? ptsNs,
-                                     duration: nil, isKeyframe: key, isInvisible: false, isDiscardable: false,
+                                     duration: nil, isKeyframe: key, isInvisible: isBeforeStart, isDiscardable: false,
                                      frames: [frame], offset: s.bufferOffset, fromBlockGroup: false)
             if enhancementLayerPID != nil, s.pid == baseLayerPID {
                 pendingBL.append((pts, dts ?? pts, packet))
@@ -624,6 +719,23 @@ public actor TransportStreamDemuxer: MediaDemuxer {
         }
     }
 
+    /// The clip is over once the pictures (in decoding order) and all sound have passed OUT_time: the rest of the file, often
+    /// gigabytes, belongs to other titles. A sound stream without data does not hold that up for more than 2 s.
+    private func noteEnd(_ s: ElementaryStream, dts: Int64, end: Int64) {
+        let past = Self.unwrap(dts, from: end)
+        guard past >= 0 else { return }
+        passedEnd.insert(s.pid)
+        guard !delivered.isEmpty else { return }
+        // The stream being handled is not in `streams` at this point. The smallest PID is the film, others are picture in picture
+        let video = (streams.values.filter { $0.kind == .video }.map(\.pid) + (s.kind == .video ? [s.pid] : [])).min()
+        let isSoundOver = streams.values.allSatisfy { $0.kind != .audio || passedEnd.contains($0.pid) }
+        if let video {
+            finished = finished || passedEnd.contains(video) && (isSoundOver || s.pid == video && past >= 2 * 90_000)
+        } else {
+            finished = finished || isSoundOver
+        }
+    }
+
     // MARK: - Dolby Vision from the EL
 
     private func collectRPU(_ payload: [UInt8], pts: Int64, dts: Int64) {
@@ -669,17 +781,18 @@ public actor TransportStreamDemuxer: MediaDemuxer {
 
     public func seek(to time: Nanoseconds, track: UInt64?) async throws -> Nanoseconds {
         // Rounded up: `ptsToNs` rounds down, and the time of an entry point must lead back to it
-        let target = timeZero + (time * 9 + 99_999) / 100_000
-        let videoPID = track.map { UInt16($0) } ?? streams.values.first { $0.kind == .video }?.pid
+        let target = timeZero + (min(max(time, -FileNumbers.maxTime / 2), FileNumbers.maxTime / 2) * 9 + 99_999) / 100_000
+        let videoPID = track.map { UInt16(truncatingIfNeeded: $0) } ?? streams.values.first { $0.kind == .video }?.pid
         var landed: Int64 = target
         if let pid = videoPID, let eps = options.entryPoints[pid], !eps.isEmpty {
             let ep = eps.last { Self.unwrap($0.pts, from: target) <= 0 } ?? eps[0]
-            position = ep.offset - ep.offset % Int64(packetSize)
+            restart(at: ep.offset - ep.offset % Int64(packetSize))
             landed = ep.pts
         } else {
             // Without an index: bisection over the file by video PTS, 3 s lead for the next keyframe
-            position = try await bisect(target: target - 3 * 90_000, pid: videoPID)
-            landed = try await firstPTS(at: position, pid: videoPID) ?? timeZero
+            let start = try await bisect(target: target - 3 * 90_000, pid: videoPID)
+            restart(at: start)
+            landed = try await firstPTS(from: start, before: length, pid: videoPID)?.pts ?? timeZero
         }
         ready = []
         finished = false
@@ -722,30 +835,24 @@ public actor TransportStreamDemuxer: MediaDemuxer {
         let ps = Int64(packetSize)
         for _ in 0..<40 where hi - lo > 2 << 20 {
             let mid = (lo + hi) / 2 / ps * ps
-            guard let pts = try await firstPTS(at: mid, pid: pid) else { hi = mid; continue }
-            if Self.unwrap(pts, from: target) <= 0 { lo = mid } else { hi = mid }
+            // In a damaged spot the first picture behind it decides, and the jump lands there if it is early enough
+            guard let p = try await firstPTS(from: mid, before: hi, pid: pid) else { hi = mid; continue }
+            if Self.unwrap(p.pts, from: target) <= 0 { lo = p.offset } else { hi = mid }
         }
         return lo
     }
 
-    private func firstPTS(at offset: Int64, pid: UInt16?) async throws -> Int64? {
-        let bytes = try await reader.read(at: offset, count: 1 << 20)
-        return bytes.withUnsafeBytes { raw -> Int64? in
-            var i = 0
-            let off = packetSize - 188
-            while i + packetSize <= raw.count {
-                let p = i + off
-                if raw[p] == 0x47, raw[p + 1] & 0x40 != 0 {
-                    let id = UInt16(raw[p + 1] & 0x1F) << 8 | UInt16(raw[p + 2])
-                    if (pid == nil && streams[id] != nil) || id == pid, let pl = Self.payloadStart(raw, p), pl + 14 <= p + 188,
-                       raw[pl] == 0, raw[pl + 1] == 0, raw[pl + 2] == 1, raw[pl + 7] & 0x80 != 0 {
-                        return Self.timestamp(raw, pl + 9)
-                    }
-                }
-                i += packetSize
+    /// First PTS of the stream from `from` on and the position of its packet
+    private func firstPTS(from: Int64, before end: Int64, pid: UInt16?) async throws -> (pts: Int64, offset: Int64)? {
+        let window: Int64 = 1 << 20
+        return try await DeadSpots.next(of: (pts: Int64, offset: Int64).self, from: from, before: end, window: window) { offset in
+            var first: (pts: Int64, offset: Int64)?
+            try await self.timestamps(at: offset, count: Int(window), pid: pid) { pts, at in
+                first = (pts, at)
+                return false
             }
-            return nil
-        }
+            return first
+        }?.found
     }
 
     // MARK: - Helpers

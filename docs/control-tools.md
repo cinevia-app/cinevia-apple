@@ -255,7 +255,7 @@ Moves the focus by one element to the left, right, up or down: the replacement f
 
 ## navigate
 
-Guides the user interface like a human. In this order: screen (selection, server = server choice and connecting, library, playback, settings, control, jobs, not_playable, damaged = files with unreadable places, server_state = Settings > Server status with sources and links (source_links:<id> expands them), server_choice = paired servers with traffic light, switching and removing, back = one step back), title_id (open a title of the server), address (address field), search (library), reveal/hide (controls, tracks, chapters, scenes, sound), load_more (next page), select (highlight element), focus (tvOS: set focus), activate (like a click). Ids from get_view. Returns the new view.
+Guides the user interface like a human. In this order: screen (selection, server = server choice and connecting, library, playback, settings, control, jobs, not_playable, damaged = files with unreadable places, performance = performance check with results and playback log (performance_start runs it, about a minute; performance_report:<id> shows an earlier check; performance_export opens the export, there performance_scope:shown/checks/playbacks/all and performance_anonymous; on Apple TV performance_export_link is the address of the files in the home network, open as long as the page), server_state = Settings > Server status with sources and links (source_links:<id> expands them), server_choice = paired servers with traffic light, switching and removing, back = one step back), title_id (open a title of the server), address (address field), search (library), reveal/hide (controls, tracks, chapters, scenes, sound), load_more (next page), select (highlight element), focus (tvOS: set focus), activate (like a click). Ids from get_view. Returns the new view.
 
 - Tier `interaction`, role `control`, REST `POST /api/v2/view`
 - Input:
@@ -265,7 +265,7 @@ Guides the user interface like a human. In this order: screen (selection, server
   - `hide`: array
   - `load_more`: boolean – Load the next page of the library
   - `reveal`: array
-  - `screen`: string (selection, server, library, playback, settings, control, jobs, not_playable, damaged, server_state, server_choice, back)
+  - `screen`: string (selection, server, library, playback, settings, control, jobs, not_playable, damaged, performance, server_state, server_choice, back)
   - `scroll`: number – Scroll the library grid evenly (measurement; Mac, iPhone, iPad): points per second, negative upwards, 0 stops. Returns at once; end in diagnose library_last.scroll
   - `scroll_seconds`: number – How long to scroll (default 10, at most 120)
   - `search`: string – Search text of the library, empty = all

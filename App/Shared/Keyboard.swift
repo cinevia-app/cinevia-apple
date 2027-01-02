@@ -358,13 +358,23 @@ struct PlaybackCommands: Commands {
                 ui.openFile = true
             }
             .keyboardShortcut("o", modifiers: .command)
+            .disabled(ui.profile.isChild)
             Button("Switch Server…") {
                 if playing { session.closeNow(engine: engine) }
                 ui.settings = false
                 ui.path = [.server]
                 server.startSearch()
             }
+            .disabled(ui.profile.isChild)
         }
+        #if os(macOS)
+        // iPadOS gives the search field this shortcut by itself
+        CommandGroup(after: .textEditing) {
+            Button("Find") { ui.find() }
+                .keyboardShortcut("f", modifiers: .command)
+                .disabled(playing || !server.paired)
+        }
+        #endif
         CommandGroup(after: .windowArrangement) {
             if PictureInPicture.supported {
                 Button(pictureInPicture.active ? "Exit Picture in Picture" : "Picture in Picture") {

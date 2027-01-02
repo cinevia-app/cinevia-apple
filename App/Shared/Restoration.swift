@@ -177,6 +177,13 @@ final class Restoration {
 
     // MARK: Launch
 
+    /// Section `atStart` will restore, known before the first picture: otherwise the start page was built first and the section after it
+    var sectionAtLaunch: AppUI.LibrarySection? {
+        guard !done, automatic, Date().timeIntervalSince(snapshot.saved) < Self.maxAge, snapshot.server == nil || snapshot.server == ServerKey.active,
+              let m = snapshot.library, !m.empty else { return nil }
+        return m.range.flatMap(AppUI.LibrarySection.init(rawValue:))
+    }
+
     /// At launch: restore the path and, with interrupted playback, show the card. Once per launch.
     /// If the state belongs to another paired server (server choice), `switchOver` switches there first (stage B; no
     /// playback runs at launch, so without asking); if it is no longer paired, the registered one stays without

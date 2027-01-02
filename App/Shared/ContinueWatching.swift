@@ -117,6 +117,24 @@ final class ContinueWatchingList {
         if running == t { running = nil }
     }
 
+    /// The row as it last was, right away at launch or without the server; `load` then replaces it
+    func showStored(_ server: ServerConnection, list titleList: TitleList) {
+        guard items.isEmpty, !loaded else { return }
+        readStored(server, titleList)
+    }
+
+    private func readStored(_ server: ServerConnection, _ titleList: TitleList) {
+        guard let disk = ResponseDisk.forValue(server, profile: titleList.profile),
+              let list = disk.readFile([PlaybackProgress].self, "continue_watching") else { return }
+        let known = titleList.items
+        var catalog = disk.readFile([String: TitleSummary].self, "continue-watching-title") ?? [:]
+        for t in known { catalog[t.id] = t }
+        var st: [String: PlaybackProgress] = [:]
+        for x in list where st[x.titleId] == nil { st[x.titleId] = x }
+        statuses = st
+        items = withoutHidden(Self.row(list, catalog: catalog, statuses: st, known: known + Array(catalog.values)), list, catalog, server, titleList.profile)
+    }
+
     private func loadNow(_ server: ServerConnection, list titleList: TitleList) async {
         let beginning = Date()
         var known = titleList.items
@@ -129,6 +147,13 @@ final class ContinueWatchingList {
                 return
             }
             var catalog: [String: TitleSummary] = lookedUp
+            // Episodes are not in the catalog; those of the last launch are on disk. Up to thirty single requests at every launch ran
+            // into the server's request limit. Only of series that are still there; their episodes come fresh below.
+            if server.isChild?() != true, let disk = ResponseDisk.forValue(server, profile: titleList.profile) {
+                for (id, t) in disk.readFile([String: TitleSummary].self, "continue-watching-title") ?? [:] where catalog[id] == nil {
+                    if let s = t.series, titleList.series(Series.key(s)) != nil { catalog[id] = t }
+                }
+            }
             for t in known { catalog[t.id] = t }
             // Look up unknown titles (list not loaded yet); at most 30, shared cache
             var watched = Set<String>()
@@ -163,15 +188,7 @@ final class ContinueWatchingList {
         } catch let f as ControlError where f.isConnectionError {
             guard nr == query else { return }
             // Server gone: the row stays as it is; if it is empty (launch without server), it comes from disk
-            if items.isEmpty, let disk = ResponseDisk.forValue(server, profile: titleList.profile),
-               let list = disk.readFile([PlaybackProgress].self, "continue_watching") {
-                var catalog = disk.readFile([String: TitleSummary].self, "continue-watching-title") ?? [:]
-                for t in known { catalog[t.id] = t }
-                var st: [String: PlaybackProgress] = [:]
-                for x in list where st[x.titleId] == nil { st[x.titleId] = x }
-                statuses = st
-                items = withoutHidden(Self.row(list, catalog: catalog, statuses: st, known: known + Array(catalog.values)), list, catalog, server, titleList.profile)
-            }
+            if items.isEmpty { readStored(server, titleList) }
             message = items.isEmpty ? ErrorText.display(f) : nil
             loaded = true
         } catch {

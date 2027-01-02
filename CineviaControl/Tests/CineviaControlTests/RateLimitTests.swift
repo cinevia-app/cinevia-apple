@@ -69,6 +69,24 @@ struct RateLimitTests {
         #expect(Date().timeIntervalSince(t0) < 0.35)
     }
 
+    /// What somebody waits for does not queue behind paced background requests
+    @Test func urgentOvertakesThePace() async throws {
+        await RequestLimit.shared.reset()
+        let m = try MockLibrary()
+        try await m.start()
+        defer { m.stop() }
+        m.limit(1, retryAfter: "0.3")
+        let c = LibraryClient(address: m.address, fingerprint: m.fingerprint)
+        _ = try await c.sendMessage("GET", "/server")                  // one 429, now paced
+        let background = (0..<6).map { _ in Task { _ = try await c.sendMessage("GET", "/server") } }
+        try await Task.sleep(for: .milliseconds(50))
+        let t0 = Date()
+        _ = try await RequestLimit.$urgent.withValue(true) { try await c.sendMessage("GET", "/server") }
+        #expect(Date().timeIntervalSince(t0) < 1)                      // the sixth in the queue waits over 2 s
+        for b in background { try await b.value }
+        await RequestLimit.shared.reset()
+    }
+
     @Test func atMostThreeAttempts() async throws {
         await RequestLimit.shared.reset()
         let m = try MockLibrary()

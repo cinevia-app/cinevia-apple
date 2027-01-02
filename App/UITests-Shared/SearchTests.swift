@@ -75,7 +75,7 @@ final class SearchTests: XCTestCase {
 
     /// A word of an original title that does not occur in the title (at least five letters)
     func searchTerm(_ data: ServerData) -> String? {
-        for e in data.items("/titles?kind=film&limit=500") {
+        for e in data.items("/titles?kind=movie&limit=500") {
             guard let o = e["original_title"] as? String, let t = e["title"] as? String else { continue }
             let inTitle = Set(Self.words(t))
             // No title word that starts with the word or contains it (otherwise the title itself would match)

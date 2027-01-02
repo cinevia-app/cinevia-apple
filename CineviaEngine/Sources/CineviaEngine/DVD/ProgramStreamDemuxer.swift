@@ -82,6 +82,10 @@ public actor ProgramStreamDemuxer: MediaDemuxer {
     private var ready: [MediaPacket] = []
     private var finished = false
     private var probing = false
+    /// Start of the damaged spot the reader is in (no pack header since then)
+    private var damageStart: Int64?
+    /// Bytes without a pack header that are read one after the other; beyond that the reader skips ahead
+    static let maxDamageRead: Int64 = 4 << 20
     private var probe = Probe()
 
     private struct Probe {
@@ -103,6 +107,7 @@ public actor ProgramStreamDemuxer: MediaDemuxer {
     }
 
     public static func open(_ source: any ByteSource, options: Options = Options()) async throws -> ProgramStreamDemuxer {
+        guard options.segments?.isEmpty != true else { throw PSError.noPackHeader }
         let reader = try await BufferedReader(source: source)
         let head = try await reader.read(at: options.segments?.first?.start ?? 0, count: 4)
         guard head.count == 4, head[0] == 0, head[1] == 0, head[2] == 1, head[3] == 0xBA else { throw PSError.noPackHeader }
@@ -228,8 +233,16 @@ public actor ProgramStreamDemuxer: MediaDemuxer {
     /// Duration of a file without navigation: last PTS in the last 2 MB
     private func lastTime() async throws -> Nanoseconds? {
         guard let length = reader.length, length > 0 else { return nil }
-        let start = max(0, length - (2 << 20))
-        let b = try await reader.read(at: start, count: Int(length - start))
+        // The end can be damaged or never have arrived: then the last readable place counts
+        let window: Int64 = 2 << 20
+        guard let best = try await DeadSpots.last(of: Int64.self, before: length, from: 0, window: window, alive: { start in
+            Self.lastPTS(try await self.reader.read(at: start, count: Int(window)))
+        })?.found, let first = firstPTS[0] else { return nil }
+        return TransportStreamDemuxer.unwrap(best, from: first) * 100_000 / 9
+    }
+
+    /// Largest video PTS in the bytes
+    private static func lastPTS(_ b: [UInt8]) -> Int64? {
         var best: Int64?
         var i = 0
         while i + 14 < b.count {
@@ -239,8 +252,7 @@ public actor ProgramStreamDemuxer: MediaDemuxer {
             }
             i += 1
         }
-        guard let best, let first = firstPTS[0] else { return nil }
-        return TransportStreamDemuxer.unwrap(best, from: first) * 100_000 / 9
+        return best
     }
 
     // MARK: - Reading
@@ -259,8 +271,16 @@ public actor ProgramStreamDemuxer: MediaDemuxer {
         let count = Int(min(Int64(64 * 2048), seg.end - position))
         let b = try await reader.read(at: position, count: count)
         if b.isEmpty { try await nextSegment(); return }
-        let used = parse(b, base: position, atEnd: position + Int64(b.count) >= seg.end)
+        let used = parse(b, base: position, atEnd: position + Int64(b.count) >= seg.end || b.count < count)
         position += Int64(max(used, 1))
+        // Large damaged spot: skip ahead instead of reading all of it
+        if let start = damageStart, position - start > Self.maxDamageRead {
+            let window: Int64 = 256 << 10
+            position = try await DeadSpots.next(of: Int64.self, from: position, before: seg.end, window: window, start: start) { offset in
+                try await self.packStart(near: offset, within: Int(window))
+            }?.found ?? seg.end
+            damageStart = nil
+        }
     }
 
     private func nextSegment() async throws {
@@ -284,7 +304,11 @@ public actor ProgramStreamDemuxer: MediaDemuxer {
                 // Sync lost: search for the next pack header
                 var k = i + 1
                 while k + 4 <= n, !(b[k] == 0 && b[k + 1] == 0 && b[k + 2] == 1 && b[k + 3] == 0xBA) { k += 1 }
-                if k + 4 > n { return atEnd ? n : max(i, n - 3) }
+                if k + 4 > n {
+                    if damageStart == nil { damageStart = base + Int64(i) }
+                    return atEnd ? n : max(i, n - 3)
+                }
+                damageStart = nil
                 i = k
                 continue
             }
@@ -331,9 +355,10 @@ public actor ProgramStreamDemuxer: MediaDemuxer {
             case 0x80...0x8F: skip = 4
             case 0xA0...0xA7:
                 skip = 7
-                if probing, probe.lpcm[key] == nil, payload.count > 6 {
+                // Sample size 3 is reserved: damaged packet, the next one tells
+                if probing, probe.lpcm[key] == nil, payload.count > 6, payload[payload.startIndex + 5] >> 6 < 3 {
                     let p = payload.startIndex, f = payload[p + 5]
-                    probe.lpcm[key] = (Int(f & 7) + 1, (f >> 4) & 3 == 1 ? 96000 : 48000, [16, 20, 24, 0][Int(f >> 6)])
+                    probe.lpcm[key] = (Int(f & 7) + 1, (f >> 4) & 3 == 1 ? 96000 : 48000, [16, 20, 24][Int(f >> 6)])
                 }
             default: return
             }
@@ -574,12 +599,17 @@ public actor ProgramStreamDemuxer: MediaDemuxer {
         s.gop.append(unit)
     }
 
+    private static let ntscFrame = Nanoseconds((1e9 * 1001 / 30000).rounded())
+
     /// Assign times for a GOP: the anchor is the I-frame, the interval from the anchor of the next GOP
     private func finishGOP(_ s: inout Stream, next: VideoUnit?) {
         let units = s.gop
         s.gop = []
         guard let first = units.first else { return }
-        let nominal = tracks.first { $0.number == s.key }?.defaultDuration ?? s.frameDuration
+        // A title that begins as 3:2 film can go on as video (episodes, extras): the repeated fields of each GOP decide
+        let fields = units.reduce(0) { $0 + $1.fields }
+        let isFilm = softTelecine && abs(Double(fields) - 2.5 * Double(units.count)) <= 1
+        let nominal = softTelecine && !isFilm ? Self.ntscFrame : tracks.first { $0.number == s.key }?.defaultDuration ?? s.frameDuration
         let k = first.tr
         // Anchor: PTS of the I-frame; if missing (repackaged streams), the end of the previous GOP or the first frame with a PTS
         let timed = units.first { $0.time != nil }
@@ -597,7 +627,7 @@ public actor ProgramStreamDemuxer: MediaDemuxer {
         }
         // 24p film: continue the fixed grid. The PTS of the I-frames lie on the 3:2 grid of the fields and deviate from it
         // by up to one field; a new start happens only on a real jump (seeking, cell change).
-        if softTelecine {
+        if isFilm {
             dur = nominal
             if let g = s.gopEnd, first.time != nil, abs(g + Nanoseconds(k) * nominal - anchor) < nominal {
                 anchor = g + Nanoseconds(k) * nominal
@@ -605,7 +635,7 @@ public actor ProgramStreamDemuxer: MediaDemuxer {
         }
         s.frameDuration = dur
         // Repeated fields without 3:2 film (mixed material): times from the fields, not uniform
-        if !softTelecine, units.contains(where: { $0.fields != 2 }) {
+        if !isFilm, units.contains(where: { $0.fields != 2 }) {
             let half = nominal / 2
             var fields = [Int: Int]()
             for u in units { fields[u.tr] = u.fields }
@@ -735,6 +765,7 @@ public actor ProgramStreamDemuxer: MediaDemuxer {
     private func reposition(segment: Int, offset: Int64) async throws {
         segmentIndex = segment
         position = offset
+        damageStart = nil
         ready = []
         finished = false
         if firstPTS[segment] == nil, let ptm = try await navPTM(at: segments[segment].start) { firstPTS[segment] = ptm }
@@ -776,15 +807,20 @@ public actor ProgramStreamDemuxer: MediaDemuxer {
         guard let seg = segments.lastIndex(where: { $0.time <= target }) else { return segments[0].start }
         var lo = segments[seg].start, hi = segments[seg].end
         for _ in 0..<40 where hi - lo > 1 << 20 {
-            let mid = (lo + hi) / 2 / 2048 * 2048
-            guard let at = try await packStart(near: mid), let t = try await navTime(at: at) else { hi = mid; continue }
+            let mid = (lo + (hi - lo) / 2) / 2048 * 2048
+            // In a damaged spot the first pack behind it decides
+            let window: Int64 = 64 << 10
+            guard let (at, t) = try await DeadSpots.next(of: (Int64, Nanoseconds).self, from: mid, before: hi, window: window, alive: { offset -> (Int64, Nanoseconds)? in
+                guard let at = try await self.packStart(near: offset, within: Int(window)), let t = try await self.navTime(at: at) else { return nil }
+                return (at, t)
+            })?.found else { hi = mid; continue }
             if t <= target { lo = at } else { hi = mid }
         }
-        return try await packStart(near: lo) ?? lo
+        return try await packStart(near: lo, within: 64 << 10) ?? lo
     }
 
-    private func packStart(near offset: Int64) async throws -> Int64? {
-        let b = try await reader.read(at: offset, count: 64 << 10)
+    private func packStart(near offset: Int64, within count: Int) async throws -> Int64? {
+        let b = try await reader.read(at: offset, count: count)
         var i = 0
         while i + 4 < b.count {
             if b[i] == 0, b[i + 1] == 0, b[i + 2] == 1, b[i + 3] == 0xBA { return offset + Int64(i) }

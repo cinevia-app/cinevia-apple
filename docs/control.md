@@ -294,10 +294,11 @@ a hint on what is searched (`search_empty`). Older servers without `match_reason
 | jobs | `job:<id>` (kind, title, status, progress with queue position and remaining time, message), `job_detail:<id>:<n>` (findings of the self-check for `result_inconsistent`), `job_cancel:<id>` for own waiting or running jobs, `job_retry:<id>` for `error` or `canceled` (right `maintain`) |
 | not_playable | `not_playable:<title_id>` (title, details: reason), `not_playable_more` (next page), `not_playable_empty`; activate opens the detail page |
 | damaged | `damaged:<title_id>` (title, details: year), `damaged_more` (next page), `damaged_empty`, `damaged_progress` (how many files the server has checked); activate opens the detail page |
+| performance | `performance_start`, during the check `performance_state` (step, details: Mbit/s) and `performance_cancel`; afterwards `performance_result` (the bottleneck or that everything is fast enough; details: code, measured value, advice), `performance_finding:<code>`, `performance_playable:<dvd\|bluray\|uhd>`; `performance_report:<id>` (history: checks and played films with stalls and causes), `performance_unsupported` (server too old). Deleting the history asks on the screen; `performance_report:<id>` shows an earlier check; `performance_export` opens the export with `performance_scope:<shown, checks, playbacks, all>`, `performance_anonymous` and, on Apple TV, `performance_export_link` (address of the files in the home network, valid while the page is open) |
 | setup | `hint:<id>` (heading, details: why), `hint_measured` (when only one switch was missing during a playback), `hint_step:1` to `:4`, `hint_frame` (image of the settings page), `hint_settings` (opens the device settings), `hint_later`; after returning with success briefly `hint_done` |
 
 `navigate` executes in this order:
-1. `screen` (`selection`, `server`, `library`, `playback`, `settings`, `jobs`, `not_playable`, `damaged`; `back` goes back one step like the Menu button);
+1. `screen` (`selection`, `server`, `library`, `playback`, `settings`, `jobs`, `not_playable`, `damaged`, `performance`; `back` goes back one step like the Menu button);
 2. `title_id` (open the title; waits until the versions are loaded);
 3. `address`;
 4. `search` (library; waits for the server's answer);
@@ -778,6 +779,7 @@ section). The app (`App/Shared/TextRecognition.swift`):
 |---|---|---|
 | `app.autoplay` | boolean | play immediately after opening |
 | `app.seek_step` | integer | 1 to 120 s |
+| `app.playback_log` | boolean | on by default: after every playback a summary goes to the own server (played time, stalls and their cause, kept for 30 days) |
 | `app.audio_language` | string | ISO 639-2/B (`ger`, `eng`, `fre` …); `de`, `deu`, `de-AT` become `ger`. Empty = system language (the description names it, for example "now ger"); it goes into negotiation as `languages` and selects the audio track |
 | `app.subtitle_language` | string | ISO 639-2/B; empty = off (the engine still shows forced ones); `system` = subtitles in the system language, but only if the selected audio has a different language |
 | `app.home` | string | `continue_watching` (everything, the Continue Watching row at the top), `movies`, `series`: library filter at start |

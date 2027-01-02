@@ -6,9 +6,9 @@ import Testing
 @Suite("Display from the server")
 struct DisplayFromServerTests {
     /// DVD version without a specification in the container (5:4 = square) and VUI (SAR 1:1): only the server turns it into 16:9
-    @Test func dvdWithoutSpecification() async throws {
+    @Test(.enabled(if: FileManager.default.fileExists(atPath: TestData.url("dvd_without_aspect_ratio.mkv").path)))
+    func dvdWithoutSpecification() async throws {
         let url = TestData.url("dvd_without_aspect_ratio.mkv")
-        guard FileManager.default.fileExists(atPath: url.path) else { return }
         let d = try await Demuxers.open(ByteSources.make(for: url))
         let t = try #require(await d.tracks.first { $0.kind == .video })
         let f = try VideoFormatFactory.make(for: t)
@@ -19,9 +19,9 @@ struct DisplayFromServerTests {
     }
 
     /// If the container already specifies one, that one applies (the server reads it from there anyway)
-    @Test func containerTakesPrecedence() async throws {
+    @Test(.enabled(if: FileManager.default.fileExists(atPath: TestData.url("dvd_transcoded_169.mkv").path)))
+    func containerTakesPrecedence() async throws {
         let url = TestData.url("dvd_transcoded_169.mkv")
-        guard FileManager.default.fileExists(atPath: url.path) else { return }
         let d = try await Demuxers.open(ByteSources.make(for: url))
         let t = try #require(await d.tracks.first { $0.kind == .video })
         let f = try VideoFormatFactory.make(for: t)

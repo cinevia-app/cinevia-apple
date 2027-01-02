@@ -99,6 +99,8 @@ final class DiagnosticsRun {
         let l = DiagnosticsRun(a, facade: facade, engine: engine, session: session, server: server, ui: ui)
         active = l
         Task { @MainActor in
+            // The launch gets here before the scene is active; only a sleeping device stays inactive
+            for _ in 0..<30 where Self.appState() != "active" { try? await Task.sleep(for: .milliseconds(100)) }
             await l.runLoop()
             active = nil
         }

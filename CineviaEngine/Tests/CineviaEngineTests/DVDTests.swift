@@ -76,6 +76,84 @@ struct ProgramStreamSynthTests {
         let h = ProgramStreamDemuxer.pesHeader(b)
         #expect(h?.headerLength == 9 && h?.pts == 123_456)
     }
+
+    /// Picture with a picture coding extension (progressive_frame, repeat_first_field)
+    func picture(tr: Int, type: Int, repeats: Bool, progressive: Bool, bytes: Int) -> [UInt8] {
+        [0, 0, 1, 0, UInt8(tr >> 2), UInt8((tr & 3) << 6 | type << 3), 0xFF, 0xF8]
+            + [0, 0, 1, 0xB5, 0x8F, 0xFF, 0xF3, repeats ? 0x82 : 0x80, progressive ? 0x80 : 0x00]
+            + [0, 0, 1, 1] + [UInt8](repeating: 0x11, count: bytes)
+    }
+
+    /// NTSC stream from GOPs (I2 B0 B1 P5 B3 B4 ...); PTS only on the I pictures, as on a DVD. Per GOP the fields of each picture
+    /// in display order. Returns the PTS of the I pictures (ns, relative to the first one) as well.
+    func ntsc(_ gops: [[Int]], bytes: Int = 1500) -> (data: [UInt8], anchors: [Nanoseconds]) {
+        let sequence: [UInt8] = [0, 0, 1, 0xB3, 0x2D, 0x01, 0xE0, 0x34, 0xFF, 0xFF, 0xE0, 0x18]
+        var s: [UInt8] = [], anchors: [Nanoseconds] = [], fields = 0
+        for g in gops {
+            // 90 kHz, one field = 1501.5
+            let ticks = (Double(fields + g[0] + g[1]) * 1501.5).rounded()
+            anchors.append(Nanoseconds(ticks) * 100_000 / 9)
+            var order: [(tr: Int, type: Int)] = [(2, 1), (0, 3), (1, 3)]
+            for k in stride(from: 5, to: g.count, by: 3) { order += [(k, 2), (k - 2, 3), (k - 1, 3)] }
+            for (i, p) in order.enumerated() {
+                let film = g.contains(3)
+                let data = picture(tr: p.tr, type: p.type, repeats: g[p.tr] == 3, progressive: film, bytes: bytes)
+                s += pes(0xE0, (i == 0 ? sequence + gopHeader : []) + data, pts: i == 0 ? 90_000 + Int64(ticks) : nil)
+            }
+            fields += g.reduce(0, +)
+        }
+        return (s, anchors.map { $0 - anchors[0] })
+    }
+
+    @Test("VID-066: a title that changes from 3:2 film to 29.97 video keeps the right picture times")
+    func telecineThenVideo() async throws {
+        let film = Array(repeating: [3, 2, 3, 2, 3, 2, 3, 2, 3, 2, 3, 2], count: 20), video = Array(repeating: Array(repeating: 2, count: 15), count: 20)
+        for order in [film + video, film + video + film] {
+            let (data, anchors) = ntsc(order)
+            let d = try await ProgramStreamDemuxer.open(Bytes(data: Data(data)))
+            #expect(await d.softTelecine)
+            var all: [MediaPacket] = []
+            while let p = try await d.nextPacket() { all.append(p) }
+            let keys = all.filter(\.isKeyframe).map(\.timestamp)
+            #expect(keys.count == anchors.count)
+            let off = zip(keys, anchors).map { abs($0 - $1) }
+            #expect((off.max() ?? 0) <= 17_000_000, "I picture up to \(Double(off.max() ?? 0) / 1e6) ms beside its PTS")
+            let sorted = all.map(\.timestamp).sorted()
+            #expect(zip(sorted, sorted.dropFirst()).allSatisfy { $0 < $1 }, "two pictures at the same time")
+            // In the middle of each part the distance is that of its own rate
+            func distances(_ from: Double, _ to: Double) -> Set<Nanoseconds> {
+                let t = sorted.filter { $0.seconds > from && $0.seconds < to }
+                return Set(zip(t, t.dropFirst()).map { $1 - $0 })
+            }
+            #expect(distances(2, 8).allSatisfy { abs($0 - 41_708_333) < 2 }, "\(distances(2, 8))")
+            #expect(distances(12, 18).allSatisfy { abs($0 - 33_366_667) < 2000 }, "\(distances(12, 18))")
+        }
+    }
+
+    @Test("DIS-005: a zeroed spot in a program stream is skipped, also for jumps and the duration")
+    func deadRegionIsSkipped() async throws {
+        let (data, anchors) = ntsc(Array(repeating: Array(repeating: 2, count: 15), count: 40))
+        let half = try #require((data.count / 2..<data.count).first { data[$0..<($0 + 4)].elementsEqual([0, 0, 1, 0xBA]) })
+        let source = CountingByteSource(data: Data(data[..<half] + [UInt8](repeating: 0, count: 60 << 20) + data[half...]))
+        let d = try await ProgramStreamDemuxer.open(source)
+        let before = source.bytes
+        let p = await Damaged.readAll(d).packets
+        #expect(p.count >= 598 && p.filter(\.isKeyframe).last?.timestamp == anchors.last, "\(p.count) of 600 pictures")
+        #expect(source.bytes - before < 30 << 20, "\((source.bytes - before) >> 20) MiB read")
+        #expect(try #require(await d.info.duration) == anchors.last)
+        let landed = try await d.seek(to: .from(seconds: 19), track: nil)
+        #expect(landed <= .from(seconds: 19) && landed > .from(seconds: 9), "landed at \(landed.seconds) s")
+        #expect(try await d.nextPacket()?.isKeyframe == true)
+    }
+
+    @Test("20-bit LPCM code 3 (reserved) in a damaged packet does not divide by zero")
+    func reservedSampleSizeOfLPCM() async throws {
+        var s = pes(0xE0, sequence + gopHeader + picture(tr: 0, type: 1), pts: 90_000)
+        s += pes(0xBD, [0xA0, 1, 0, 1, 0, 0xC1, 0x80] + [UInt8](repeating: 1, count: 400), pts: 90_000)
+        for k in 1..<40 { s += pes(0xE0, gopHeader + picture(tr: 0, type: 1), pts: 90_000 + Int64(k) * 3600) }
+        let d = try await ProgramStreamDemuxer.open(Bytes(data: Data(s)))
+        #expect(await Damaged.readAll(d).packets.filter { $0.track == 0xE0 }.count == 40)
+    }
 }
 
 @Suite("DVD image", .enabled(if: DiscImages.present(DiscImages.dvd)))
@@ -226,6 +304,34 @@ struct VobSubTests {
         let b = try #require(sets.first?.bitmaps.first)
         #expect(abs(sets[0].time.seconds - 24.6) < 0.1 && sets[1].isClear && abs(sets[1].time.seconds - 27.48) < 0.1)
         #expect(b.y > 400 && b.rleBadLines == 0 && b.width > 300)
+    }
+
+    /// 4x2 pixels, top field in color 1, bottom field in color 2, no end
+    static let simpleSPU: Data = {
+        var b: [UInt8] = [0, 0, 0, 0, 0x11, 0x00, 0x02]
+        let first = b.count
+        b += [0, 0, UInt8(first >> 8), UInt8(first & 0xFF), 0x03, 0x32, 0x10, 0x04, 0xFF, 0xF0, 0x05, 0x00, 0xA0, 0x0D, 0x01, 0x40, 0x15,
+              0x06, 0x00, 0x04, 0x00, 0x05, 0x01, 0xFF]
+        b[0] = UInt8(b.count >> 8); b[1] = UInt8(b.count & 0xFF); b[2] = UInt8(first >> 8); b[3] = UInt8(first & 0xFF)
+        return Data(b)
+    }()
+
+    @Test("UTI-005: a second film uses its own color table, not that of the first one with the same track number")
+    func paletteIsForgottenAfterReset() throws {
+        func track(_ color: String) -> MediaTrack {
+            var t = MediaTrack(); t.number = 3; t.kind = .subtitle; t.codecID = "S_VOBSUB"
+            t.codecPrivate = Data("size: 720x576\npalette: 000000, \(color), 808080, 101010\(String(repeating: ", 0", count: 12))\n".utf8)
+            return t
+        }
+        let store = SubtitleStore()
+        func pixel(_ t: MediaTrack) throws -> [UInt8] {
+            store.add(SubtitleTests.packet(Self.simpleSPU, 3, seconds: 1), track: t)
+            let b = try #require(store.pgsDisplaySet(at: 2_000_000_000, track: 3)?.bitmaps.first)
+            return Array([UInt8](b.rgba)[0..<4])
+        }
+        #expect(try pixel(track("ff0000")) == [255, 0, 0, 255])
+        store.reset()
+        #expect(try pixel(track("0000ff")) == [0, 0, 255, 255])
     }
 }
 

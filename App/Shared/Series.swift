@@ -462,7 +462,7 @@ final class EpisodeTexts {
 
 #if DEBUG || TESTMODE
 extension Series {
-    /// Self-test with made-up data (`-series-check`): grouping, next episode, Continue Watching row.
+    /// Self-test with made-up data (`-series-check` and App/UnitTests): grouping, next episode, Continue Watching row.
     /// Returns the errors (empty = good).
     @MainActor static func selfCheck() -> [String] {
         var f: [String] = []

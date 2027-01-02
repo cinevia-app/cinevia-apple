@@ -1,6 +1,7 @@
 #!/bin/zsh
 # Generates the test files for the engine in TestData/ (not checked in).
-# ffmpeg (Homebrew) is only a tool here, not a dependency of the app.
+# ffmpeg is only a tool here, not a dependency of the app. The CI runs this script and its siblings (-ntsc, -pal, -dv,
+# -angles) with the pinned version from scripts/ci-ffmpeg.sh: scripts/ci-test-data.sh.
 # The chapter and subtitle texts inside the files are test content that the engine tests check; they stay as they are.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -154,6 +155,16 @@ ffmpeg -hide_banner -y \
   -c:a:0 dca -strict -2 -b:a:0 1536k -c:a:1 aac -b:a:1 128k \
   -metadata:s:a:0 language=ger -metadata:s:a:1 language=eng \
   audio_rounded.mkv
+
+# 4e) 25 and 30 frames/s for the cadence (720p60 output) and the converter setup: H.264 1280x720 with B-frames, AC-3 2.0
+for rate in 25 30; do
+  ffmpeg -hide_banner -y \
+    -f lavfi -i "testsrc2=size=1280x720:rate=$rate:duration=20" \
+    -f lavfi -i "sine=frequency=440:duration=20:sample_rate=48000" \
+    -c:v libx264 -preset veryfast -crf 23 -g 50 -pix_fmt yuv420p \
+    -c:a ac3 -b:a 192k -ac 2 \
+    "cadence_${rate}p.mkv"
+done
 
 # 5) MPEG-TS/M2TS (spike 2): video unchanged from the MKVs, 192-byte packets as on the Blu-ray
 ffmpeg -hide_banner -y -i hevc10_hdr10_ac3_aac_eac3.mkv -map 0:v -map 0:a:0 -map 0:a:2 -c copy \

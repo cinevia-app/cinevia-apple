@@ -6,7 +6,7 @@ import XCTest
 ///
 ///     scripts/demo-server.sh --background
 ///     TEST_RUNNER_CINEVIA_DEMO=http://127.0.0.1:8799 xcodebuild test -project Cinevia.xcodeproj -scheme Cinevia-tvOS \
-///       -destination 'platform=tvOS Simulator,name=…' -only-testing:Cinevia-tvOS-UITests/DiagnoseLaufTests
+///       -destination 'platform=tvOS Simulator,name=…' -only-testing:Cinevia-tvOS-UITests/DiagnosticsRunTests
 ///
 /// In the simulator the test reads the files from the app's container (a sibling of its own container); on the device
 /// `scripts/device-measure.sh` fetches them.

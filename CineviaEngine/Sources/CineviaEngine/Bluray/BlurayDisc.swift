@@ -144,7 +144,13 @@ public actor BlurayPlaylistDemuxer: MediaDemuxer {
             for (pid, list) in ci.entryPoints { opts.entryPoints[pid] = list.map { ($0.pts, $0.spn * 192) } }
             for s in ci.streams where opts.languages[s.pid] == nil { if let l = s.language { opts.languages[s.pid] = l } }
         }
-        return try await TransportStreamDemuxer.open(try disc.streamSource(clip), packetSize: 192, options: opts)
+        let d = try await TransportStreamDemuxer.open(try disc.streamSource(clip), packetSize: 192, options: opts)
+        // The clip file can begin long before IN_time: start at the last entry point before it
+        if let t = await d.tracks.first(where: { $0.kind == .video }), let e = opts.entryPoints[UInt16(truncatingIfNeeded: t.number)],
+           let start = e.last(where: { $0.pts <= opts.timeZero! }), start.offset > 0 {
+            _ = try await d.seek(to: 0, track: t.number)
+        }
+        return d
     }
 
     public func nextPacket() async throws -> MediaPacket? {

@@ -244,7 +244,7 @@ final class FocusTests: XCTestCase {
         let second = pressButton(app, .down)
         XCTAssertTrue(second.hasPrefix("episode:") && second != first, "next episode: \(second)")
         pressButton(app, .select)
-        XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'play:' OR identifier == 'umwandeln'")).firstMatch
+        XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'play:' OR identifier == 'convert'")).firstMatch
             .waitForExistence(timeout: 15), "detail page of the episode")
         pressButton(app, .menu)
         Thread.sleep(forTimeInterval: 0.8)
@@ -269,7 +269,7 @@ final class FocusTests: XCTestCase {
     func findTestMovie() throws -> (id: String, title: String) {
         guard let d = ServerData.fromEnvironment else { throw XCTSkip("CINEVIA_SERVER and CINEVIA_TOKEN missing (TEST_RUNNER_…)") }
         let movies = d.items("/review?limit=500").compactMap { e -> (String, String, Int)? in
-            guard let t = e["title"] as? [String: Any], t["kind"] as? String == "film", let id = t["id"] as? String,
+            guard let t = e["title"] as? [String: Any], t["kind"] as? String == "movie", let id = t["id"] as? String,
                   let name = t["title"] as? String else { return nil }
             return (id, name, (e["candidates"] as? [Any])?.count ?? 0)
         }
@@ -299,7 +299,7 @@ final class FocusTests: XCTestCase {
         for _ in 0..<6 where f != "title:\(id)" { f = pressButton(app, .right) }
         XCTAssertEqual(f, "title:\(id)")
         pressButton(app, .select)
-        XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'play:' OR identifier == 'umwandeln'"))
+        XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'play:' OR identifier == 'convert'"))
             .firstMatch.waitForExistence(timeout: 15), "detail page")
     }
 
@@ -316,7 +316,7 @@ final class FocusTests: XCTestCase {
     }
 
     /// Identification reachable with the remote: movie of the review list with the most candidates (Pi tit-207, demo
-    /// tit-2006; other title via CINEVIA_MATCHING_TITLE/_SUCHE), only "down" to the evidence, the candidates and
+    /// tit-2006; other title via CINEVIA_MATCHING_TITLE/_SEARCH), only "down" to the evidence, the candidates and
     /// "Confirm identification", steps counted; then "up" back to the first evidence. Nothing is triggered (no OK on the buttons).
     func testMatchingWithRemote() throws {
         let env = ProcessInfo.processInfo.environment

@@ -23,8 +23,8 @@ final class StoreScreenshotsTests: XCTestCase {
         guard let server = env["CINEVIA_SERVER"], let serverToken = env["CINEVIA_TOKEN"] else {
             throw XCTSkip("CINEVIA_SERVER or CINEVIA_TOKEN missing")
         }
-        let series = env["CINEVIA_STORE_SCREENSHOT_SERIES"] ?? "ser-4087"
-        let episode = env["CINEVIA_STORE_SCREENSHOT_EPISODE"] ?? "tit-270"
+        let series = env["CINEVIA_STORE_SCREENSHOT_SERIES"] ?? "ser-n-hafenamt-lindholm"
+        let episode = env["CINEVIA_STORE_SCREENSHOT_EPISODE"] ?? "tit-2102"
         let movie = env["CINEVIA_STORE_SCREENSHOT_FILM"] ?? "tit-2004"
 
         let app = XCUIApplication()

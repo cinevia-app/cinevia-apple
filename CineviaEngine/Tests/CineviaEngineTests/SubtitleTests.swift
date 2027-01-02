@@ -108,6 +108,55 @@ struct SubtitleTests {
         #expect(store.text(at: .from(seconds: 17.9), track: 5) == "Top") // without duration 5 s
         #expect(store.text(at: .from(seconds: 2), track: 6) == nil)
     }
+
+    static let pgsTrack: MediaTrack = {
+        var t = MediaTrack(); t.number = 5; t.kind = .subtitle; t.codecID = "S_HDMV/PGS"
+        return t
+    }()
+    static let vobSubTrack: MediaTrack = {
+        var t = MediaTrack(); t.number = 6; t.kind = .subtitle; t.codecID = "S_VOBSUB"
+        t.codecPrivate = Data("size: 720x576\npalette: 000000, ff0000, 808080, 101010, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0\n".utf8)
+        return t
+    }()
+    static func packet(_ data: Data, _ track: UInt64, seconds: Int64) -> MediaPacket {
+        MediaPacket(track: track, timestamp: seconds * 1_000_000_000, decodeTimestamp: nil, duration: nil, isKeyframe: true, isInvisible: false,
+                    isDiscardable: false, frames: [data], offset: 0, fromBlockGroup: false)
+    }
+
+    @Test("UTI-004: after a jump back by more than 30 s the bitmap subtitles there are kept", arguments: [pgsTrack, vobSubTrack])
+    func bitmapSubtitlesSurviveJumpBack(track: MediaTrack) throws {
+        let data = track.codecID == "S_VOBSUB" ? VobSubTests.simpleSPU : Data(displaySet(rle: rle))
+        let store = SubtitleStore()
+        store.add(Self.packet(data, track.number, seconds: 3600), track: track)
+        store.jumped(to: 3000 * 1_000_000_000, readUntil: 3602 * 1_000_000_000, reading: [track.number])
+        store.add(Self.packet(data, track.number, seconds: 3000), track: track)
+        let s = try #require(store.pgsDisplaySet(at: 3001 * 1_000_000_000, track: track.number))
+        #expect(s.time == 3000 * 1_000_000_000 && !s.isClear)
+        // Reading on from there up to the old place: nothing twice, nothing missing
+        store.add(Self.packet(data, track.number, seconds: 3010), track: track)
+        let later = try #require(store.pgsDisplaySet(at: 3011 * 1_000_000_000, track: track.number))
+        #expect(later.time == 3010 * 1_000_000_000)
+    }
+
+    @Test("UTI-015: a bitmap subtitle from before a jump forward does not stay on screen")
+    func oldBitmapGoneAfterJumpForward() {
+        let store = SubtitleStore()
+        store.add(Self.packet(Data(displaySet(rle: rle)), 5, seconds: 600), track: Self.pgsTrack)
+        #expect(store.pgsDisplaySet(at: 601 * 1_000_000_000, track: 5) != nil)
+        store.jumped(to: 2400 * 1_000_000_000, readUntil: 603 * 1_000_000_000, reading: [5])
+        #expect(store.pgsDisplaySet(at: 2400 * 1_000_000_000, track: 5) == nil)
+    }
+
+    @Test("Going on in the stretch already read (audio change, a few seconds back) keeps the bitmap on screen")
+    func bitmapStaysWithoutJump() {
+        let store = SubtitleStore(), s: Int64 = 1_000_000_000
+        store.add(Self.packet(Data(displaySet(rle: rle)), 5, seconds: 600), track: Self.pgsTrack)
+        store.jumped(to: 602 * s, readUntil: 604 * s, reading: [5])
+        #expect(store.pgsDisplaySet(at: 602 * s, track: 5)?.time == 600 * s)
+        // Not read any more since then: nobody knows whether it is still valid
+        store.jumped(to: 603 * s, readUntil: 604 * s, reading: [])
+        #expect(store.pgsDisplaySet(at: 603 * s, track: 5) == nil)
+    }
 }
 
 @Suite("PGS image")

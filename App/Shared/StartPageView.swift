@@ -72,18 +72,29 @@ final class NewItemsList {
     }
 
     /// Load if never loaded or loaded more than `freshS` ago
-    func loadIfStale(_ server: ServerConnection, freshS: TimeInterval = 120) async {
+    func loadIfStale(_ server: ServerConnection, profile: String? = nil, freshS: TimeInterval = 120) async {
         if let a = loadedAt, Date().timeIntervalSince(a) < freshS { return }
-        await load(server)
+        await load(server, profile: profile)
     }
 
-    func load(_ server: ServerConnection) async {
+    /// The row as the server last named it, right away at launch; `load` then replaces it
+    func showStored(_ server: ServerConnection, profile: String?) {
+        guard items.isEmpty, !loaded, let d = ResponseDisk.forValue(server, profile: profile)?.readFile([TitleSummary].self, Self.stored) else { return }
+        items = Self.summarize(d)
+    }
+    private static let stored = "recently-added"
+
+    func load(_ server: ServerConnection, profile: String? = nil) async {
         if let l = running { await l.value; return }
         let t = Task { @MainActor in
             do {
                 let s = try await server.titlePage(search: "", after: nil, limit: Self.limit,
                                                     criteria: TitleList.Criteria(sort: "-added"))
-                self.items = Self.summarize(s.items)
+                // Emptied meanwhile (other profile, other server): this answer is no longer wanted
+                guard !Task.isCancelled else { return }
+                let new = Self.summarize(s.items)
+                if self.items != new { self.items = new }
+                ResponseDisk.forValue(server, profile: profile)?.writeFile(s.items, Self.stored)
                 self.message = nil
                 self.loadedAt = Date()
             } catch let f as ControlError where f.status == 400 {
@@ -91,13 +102,15 @@ final class NewItemsList {
                 self.notSupported = true
                 self.loadedAt = Date()
             } catch {
-                self.message = ErrorText.display(error)
+                guard !Task.isCancelled else { return }
+                // Server gone, the stored row is shown: the bar says so (ConnectionWatchdog)
+                self.message = (error as? ControlError)?.isConnectionError == true && !self.items.isEmpty ? nil : ErrorText.display(error)
             }
             self.loaded = true
         }
         running = t
         await t.value
-        running = nil
+        if running == t { running = nil }
     }
 
     /// Episodes of a series into one entry (at the position of the newest); extras dropped
@@ -119,6 +132,8 @@ final class NewItemsList {
 // MARK: - View
 
 struct StartPageView: View {
+    /// Section on screen (tvOS keeps visited ones)
+    var active = true
     @Environment(ServerConnection.self) private var server
     @Environment(AppUI.self) private var ui
     @Environment(PlaybackEngine.self) private var engine
@@ -136,7 +151,12 @@ struct StartPageView: View {
 
     static func headerCandidates(_ o: AppUI) -> [String] {
         // Not reachable titles cannot be played: only if there is nothing else
-        let playable = o.new.visible.filter(\.short.available)
+        var playable = o.new.visible.filter(\.short.available)
+        // A child with something left today: the newest that still fits
+        if let t = today(o) {
+            let fit = playable.filter { KidsTime.fits(cost: $0.short.series == nil ? 2 : 1, runtime: $0.short.runtime ?? $0.short.runtimeExpected, t) }
+            if !fit.isEmpty { playable = fit }
+        }
         let new = (playable.isEmpty ? o.new.visible : playable).prefix(4).map(\.titleID)
         if !new.isEmpty { return Array(new) }
         if let w = o.continueWatching.visible.first { return [w.titleID] }
@@ -144,9 +164,24 @@ struct StartPageView: View {
         return []
     }
 
+    /// What the page shows, for `Kept`
+    private var state: Int {
+        let l = ui.titleList, w = ui.continueWatching, m = ui.watchlist
+        var h = Hasher()
+        h.combine(headerID)
+        for e in w.visible { h.combine(e.titleID); h.combine(e.name); h.combine(e.subLine); h.combine(e.fraction) }
+        for e in ui.new.visible { h.combine(e.id); h.combine(e.titleID); h.combine(e.name) }
+        if m.available { for id in m.visible { h.combine(id); h.combine(m.name(id)) } }
+        for e in l.visible { h.combine(e.id) }
+        h.combine(l.groupedRevision); h.combine(l.loading); h.combine(l.loadedFor); h.combine(l.queryKey); h.combine(ui.new.loaded)
+        h.combine(l.message); h.combine(w.message); h.combine(w.actionError)
+        return h.finalize()
+    }
+
     var body: some View {
         let l = ui.titleList, w = ui.continueWatching, m = ui.watchlist
         ScrollViewReader { scroll in
+            Kept(section: .start, state: { state }) {
             ScrollView(.vertical) {
                 VStack(alignment: .leading, spacing: Self.rowSpacing) {
                     if let id = headerID {
@@ -171,8 +206,16 @@ struct StartPageView: View {
                                 }
                             }
                         }
+                        let fitting = Self.today(ui)
+                        // A child with something left today: what fits comes first, the rest under "Another Time"
+                        if let t = fitting, !l.criteria.active, l.search.isEmpty {
+                            let all = l.approval.map { f in f.active ? l.isGrouped.filter { f.visible($0) } : l.isGrouped } ?? l.isGrouped
+                            let fit = all.filter { Self.fits($0, t) }, later = all.filter { !Self.fits($0, t) }
+                            if !fit.isEmpty { catalogRow(String(localized: "Fits Today"), Array(fit.prefix(Self.rowLimit)), all: "start_all_fit", range: .library) }
+                            if !later.isEmpty { catalogRow(String(localized: "Another Time"), Array(later.prefix(Self.rowLimit)), all: "start_all_later", range: .library) }
+                        }
                         let new = ui.new.visible
-                        if !new.isEmpty {
+                        if !new.isEmpty, fitting == nil {
                             Row(title: String(localized: "Recently added"), distance: Self.posterSpacing) {
                                 ForEach(new) { e in
                                     Tile(titleID: PosterCache.identifier(e.short), name: e.name, year: e.short.year, subLine: nil, fraction: nil,
@@ -194,7 +237,7 @@ struct StartPageView: View {
                             }
                         }
                         // Movies and shows of the catalog (unfiltered): the first 30 each, followed by "All" into the section
-                        if !l.criteria.active, l.search.isEmpty {
+                        if fitting == nil, !l.criteria.active, l.search.isEmpty {
                             let all = l.approval.map { f in f.active ? l.isGrouped.filter { f.visible($0) } : l.isGrouped } ?? l.isGrouped
                             let movies = all.lazy.filter { if case .title = $0 { true } else { false } }.prefix(Self.rowLimit)
                             let series = all.lazy.filter { if case .series = $0 { true } else { false } }.prefix(Self.rowLimit)
@@ -209,6 +252,7 @@ struct StartPageView: View {
                 .padding(.bottom, Self.down)
             }
             .scrollClipDisabled()
+            }
             #if os(tvOS)
             // Focus back at the top (Play): scroll all the way up so the header is fully visible
             .onChange(of: focus) { _, f in if f == "start_play" || f == "start_details" { withAnimation { scroll.scrollTo("header", anchor: .top) } } }
@@ -216,17 +260,17 @@ struct StartPageView: View {
         }
         .uiBackground()
         .ignoresSafeArea(edges: Self.edgeToEdge)
-        .task {
-            // Startup sequence: catalog and Continue Watching first (the grid loads both too), then the newest titles
-            await l.loadIfNeeded(server)
-            await w.loadIfStale(server, list: l)
-            await ui.new.loadIfStale(server)
+        .task(id: active) {
+            guard active else { return }
+            await ui.loadHome(server)
             await StartupSequence.deferred("watchlist")
             await m.loadIfStale(server, list: l)
         }
         .task(id: Self.headerCandidates(ui)) {
             // Load the candidates' headers (background, logo, technical details), at most two at a time
-            for id in Self.headerCandidates(ui) { await ui.titleState(id).loadHeader(server) }
+            let states = Self.headerCandidates(ui).map { ui.titleState($0) }
+            for s in states { s.showStored(server) }
+            await withTaskGroup(of: Void.self) { g in for s in states { g.addTask { await s.loadHeader(server) } } }
         }
         // For control: which title is in the header and how "Play" starts it
         .onChange(of: headerID, initial: true) { _, k in
@@ -236,7 +280,7 @@ struct StartPageView: View {
         #if os(tvOS)
         // First focus on Play, otherwise the first card (tvOS otherwise puts it into the tab bar)
         .task(id: headerID) {
-            guard ui.focusTarget == nil, !ui.initialFocusAssigned else { return }
+            guard active, ui.focusTarget == nil, !ui.initialFocusAssigned else { return }
             try? await Task.sleep(for: .milliseconds(200))
             if focus == nil, let z = headerID != nil ? "start_play" : w.visible.first.map({ "continue_watching:\($0.titleID)" }) {
                 focus = z
@@ -249,7 +293,7 @@ struct StartPageView: View {
         .defaultFocus($focus, headerID != nil ? "start_play" : w.visible.first.map { "continue_watching:\($0.titleID)" },
                       priority: .userInitiated)
         #endif
-        .focusSync($focus)
+        .focusSync($focus, active: active)
     }
 
     @ViewBuilder private func catalogRow(_ title: String, _ items: [LibraryEntry], all: String, range: AppUI.LibrarySection) -> some View {
@@ -325,7 +369,19 @@ struct StartPageView: View {
             await TitleView.startPlaying(s, f, fromPoint: s.resumePosition(f.id), server: server, session: session, engine: engine,
                                       settings: settings, ui: ui)
             // If it did not work (not available, must be converted first, error): the detail page says why
-            if !session.playing, !session.isStarting { openItem("title:\(id)") }
+            if !session.playing, !session.isStarting, ui.profile.kids.time.screen == nil { openItem("title:\(id)") }
+        }
+    }
+
+    /// The day of a child while something is left of it
+    private static func today(_ o: AppUI) -> ChildToday? {
+        o.profile.kids.time.today.flatMap { $0.limited && $0.reason == nil ? $0 : nil }
+    }
+
+    private static func fits(_ e: LibraryEntry, _ t: ChildToday) -> Bool {
+        switch e {
+        case let .title(x): KidsTime.fits(cost: x.series == nil ? 2 : 1, runtime: x.runtime ?? x.runtimeExpected, t)
+        case let .series(s): KidsTime.fits(cost: 1, runtime: s.sampleEpisodes.lazy.compactMap { $0.runtime ?? $0.runtimeExpected }.first, t)
         }
     }
 
@@ -367,6 +423,11 @@ private struct StartHeader: View {
         let t = st.title
         let name = t.map { $0.identity.series?.title ?? $0.identity.title } ?? st.short?.title ?? ui.new.visible.first { $0.titleID == titleID }?.name ?? ""
         VStack(alignment: .leading, spacing: Self.distance) {
+                if let t = ui.profile.kids.time.today, t.limited || t.evening || t.togetherUntil != nil {
+                    Label(KidsTimeText.left(t), systemImage: t.reason == nil ? "sun.max.fill" : "moon.stars.fill")
+                        .font(AppFont.row).foregroundStyle(Palette.text)
+                        .identifier("kids_today")
+                }
                 Text("New in the Library")
                     .font(AppFont.eyebrow).tracking(Self.letterSpacing).textCase(.uppercase)
                     .foregroundStyle(Palette.text.opacity(0.7))
@@ -397,6 +458,7 @@ private struct StartHeader: View {
                 .focusSection()
                 #endif
             }
+        .onChange(of: "\(titleID)|\(t != nil)", initial: true) { Speed.header(titleID, loaded: t != nil) }
         .frame(maxWidth: Mass.headerWidth, alignment: .leading)
         .padding(.horizontal, Mass.rand)
         .padding(.top, StartPageView.up)

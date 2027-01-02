@@ -17,6 +17,9 @@ public actor RequestLimit {
     /// burst (app launch, looking up several titles; Engine task 11, point 3)
     public static let paceDuration: Double = 10
     public static let paceInterval: Double = 0.4
+    /// Somebody waits for this answer (the page just opened): while paced it does not queue behind what the app fetches in the
+    /// background. `Retry-After` counts for it as well. Without it a title opened shortly after launch took up to 6 s.
+    @TaskLocal public static var urgent = false
     private var pacedUntil: [String: Date] = [:]
     private var nextSlot: [String: Date] = [:]
 
@@ -108,6 +111,7 @@ public actor RequestLimit {
         }
         // Paced after a 429: every request gets its slot (the actor assigns it before sleeping)
         guard let t = pacedUntil[server], t > Date() else { pacedUntil[server] = nil; return }
+        if Self.urgent { return }
         let now = Date()
         let slot = max(now, nextSlot[server] ?? now)
         nextSlot[server] = slot.addingTimeInterval(Self.paceInterval)

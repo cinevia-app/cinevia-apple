@@ -1,5 +1,6 @@
 import AVFoundation
 import CoreMedia
+import DTSCore
 import Foundation
 
 /// Feeds the video and audio renderers from a starting point. Every seek creates a new feeder, so late packets of an
@@ -122,6 +123,8 @@ final class Feeder: @unchecked Sendable {
     var hasVideo: Bool { config.videoTrack != nil && config.videoFormat != nil }
     var hasConverter: Bool { config.converter != nil }
     var hasAudio: Bool { config.audioTrack != nil }
+    /// Numbers of the subtitle tracks this feeder collects
+    var subtitleTracks: Set<UInt64> { Set(config.subtitleTracks.map(\.number)) }
 
     func start() {
         let video = config.videoRenderer
@@ -256,7 +259,9 @@ final class Feeder: @unchecked Sendable {
             let videoOK = !hasVideo || visibleVideo >= 4 || videoFull
             // Large audio packets (MakeMKV: 96 ms of E-AC-3 each): the renderer is satisfied before 16 of them, and with
             // a full video queue nothing more is read. Waiting would only end with the deadline.
-            let nothingMoreComes = videoQueue.count >= maxVideoQueued && audioEnqueued > 0 && !audioQueue.isEmpty
+            // Likewise if all sound so far was unusable
+            let nothingMoreComes = videoQueue.count >= maxVideoQueued
+                && (audioEnqueued > 0 && !audioQueue.isEmpty || audioEnqueued == 0 && audioQueue.isEmpty && audioBroken > 0)
             let audioOK = !hasAudio || audioEnqueued >= 16 || audioFull || nothingMoreComes
             guard videoOK && audioOK else { return false }
             guard prebuffer > 0 else { return true }
@@ -278,7 +283,7 @@ final class Feeder: @unchecked Sendable {
             // Full queues: nothing more is read, waiting would not help
             let full = videoQueue.count >= maxVideoQueued && !pathHasWaited || audioFull
             return (!hasVideo || visible >= 1 && (full || lastVideoPTS.seconds >= target))
-                && (!hasAudio || !audio || audioEnqueued >= 1 && (full || lastAudioEnd.seconds >= target))
+                && (!hasAudio || !audio || full && audioEnqueued == 0 && audioBroken > 0 || audioEnqueued >= 1 && (full || lastAudioEnd.seconds >= target))
         }
     }
 
@@ -315,15 +320,17 @@ final class Feeder: @unchecked Sendable {
                 // Metrics: time in the demuxer, of which waiting for the network, payload, then the preparation
                 // (`PlaybackCounter`)
                 let t0 = DispatchTime.now().uptimeNanoseconds, w0 = counter.readWaitNsNow
-                guard let p = try await c.demuxer.nextPacket() else { break }
+                guard var p = try await c.demuxer.nextPacket() else { break }
                 let t1 = DispatchTime.now().uptimeNanoseconds, w1 = counter.readWaitNsNow
                 defer {
                     counter.demux(ns: t1 - t0, waitNs: w1 >= w0 ? w1 - w0 : 0, bytes: p.frames.reduce(0) { $0 + $1.count },
                                   prepareNs: DispatchTime.now().uptimeNanoseconds - t1)
                 }
+                // CoreMedia accepts no sample without data (damaged file)
+                p.frames.removeAll(where: \.isEmpty)
+                if p.frames.isEmpty { continue }
                 if p.track == videoNumber, let vf = c.videoFormat {
-                    let hide = p.timestamp < c.start
-                    var p = p
+                    let hide = p.timestamp < c.start || p.isInvisible
                     if let rw = vf.sampleRewriter { p.frames = p.frames.map(rw.rewrite) }
                     let sb = try SampleBufferFactory.video(p, format: vf.formatDescription,
                                                            frameDuration: c.videoTrack?.defaultDuration, doNotDisplay: hide)
@@ -334,7 +341,6 @@ final class Feeder: @unchecked Sendable {
                     }
                 } else if p.track == audioNumber, let track = c.audioTrack {
                     // Offset via the timestamps: the packet sounds shifted by audioOffset
-                    var p = p
                     p.timestamp += c.audioOffset
                     let end = p.timestamp + (p.duration ?? 0)
                     if end <= c.start {
@@ -346,6 +352,13 @@ final class Feeder: @unchecked Sendable {
                     if Self.audioCheck, track.playbackCodecID == "A_AC3" || track.playbackCodecID == "A_EAC3",
                        !p.frames.allSatisfy(AC3Header.isComplete) {
                         lock.withLock { audioBroken += 1 }
+                        continue
+                    }
+                    // The format comes from the first DTS core. A damaged packet or one with only the HD extension has none:
+                    // the sound begins with the next one that does
+                    if track.playbackCodecID == "A_DTS", c.formats.cached(track.number) == nil,
+                       p.frames.first.flatMap({ DTSFrameHeader.findCore(in: $0) })?.primaryChannels == nil {
+                        lock.withLock { audioBroken += 1; audioDecoderStatus = "DTS: no packet with a core so far" }
                         continue
                     }
                     if let last = lastAudioStart, p.timestamp <= last {

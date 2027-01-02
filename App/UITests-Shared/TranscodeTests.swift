@@ -29,7 +29,7 @@ import XCTest
 ///     TEST_RUNNER_CINEVIA_TRANSCODE=http://127.0.0.1:8795 TEST_RUNNER_CINEVIA_TRANSCODE_WITHOUT=http://127.0.0.1:8794 \
 ///       TEST_RUNNER_CINEVIA_TRANSCODE_ANAMORPHIC=http://127.0.0.1:8793 \
 ///       TEST_RUNNER_CINEVIA_TRANSCODE_WITHOUT_MANAGE=http://127.0.0.1:8792 \
-///       xcodebuild test … -only-testing:Cinevia-tvOS-UITests/UmwandelnTests
+///       xcodebuild test … -only-testing:Cinevia-tvOS-UITests/TranscodeTests
 @MainActor
 final class TranscodeTests: XCTestCase {
     var env: [String: String] { ProcessInfo.processInfo.environment }
@@ -321,8 +321,32 @@ final class TranscodeTests: XCTestCase {
         r.httpMethod = "PATCH"
         r.setValue("Bearer demo", forHTTPHeaderField: "Authorization")
         r.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        r.httpBody = Data(#"{"zuruecksetzen": true}"#.utf8)
-        _ = try await URLSession.shared.data(for: r)
+        r.httpBody = Data(#"{"reset": true}"#.utf8)
+        let (d, a) = try await URLSession.shared.data(for: r)
+        // Not silently: with the settings of the test before, a test turns red or green depending on the order
+        XCTAssertEqual((a as? HTTPURLResponse)?.statusCode, 200, "PATCH /settings reset: \(String(decoding: d, as: UTF8.self).prefix(300))")
+    }
+
+    /// The helper itself: a night window set before is gone afterwards (regression list UMW-104). Only against the mock
+    func testResetSettings() async throws {
+        guard let server = env["CINEVIA_TRANSCODE"] else { throw XCTSkip("CINEVIA_TRANSCODE missing (convert-mock)") }
+        func settings(_ method: String, _ body: String? = nil) async throws -> [String: Any] {
+            var r = URLRequest(url: URL(string: "\(server)/api/v2/settings")!, timeoutInterval: 10)
+            r.httpMethod = method
+            r.setValue("Bearer demo", forHTTPHeaderField: "Authorization")
+            r.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            r.httpBody = body.map { Data($0.utf8) }
+            let (d, _) = try await URLSession.shared.data(for: r)
+            return try XCTUnwrap(try JSONSerialization.jsonObject(with: d) as? [String: Any], "\(method) /settings")
+        }
+        try await resetSettings(server)
+        let standard = try await settings("GET")["conversion_night_window"] as? String
+        let set = try await settings("PATCH", #"{"conversion_night_window": "01:00-02:00"}"#)
+        XCTAssertEqual(set["conversion_night_window"] as? String, "01:00-02:00", "\(set)")
+        try await resetSettings(server)
+        let after = try await settings("GET")["conversion_night_window"] as? String
+        XCTAssertEqual(after, standard, "default again")
+        XCTAssertNotEqual(after, "01:00-02:00")
     }
 
     func testQueueAllDVDs() async throws {

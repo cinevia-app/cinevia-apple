@@ -8,7 +8,7 @@ import XCTest
 ///
 ///     scripts/demo-server.sh --background
 ///     TEST_RUNNER_CINEVIA_DEMO=http://127.0.0.1:8799 TEST_RUNNER_CINEVIA_SERVER2=http://127.0.0.1:8798 \
-///       TEST_RUNNER_CINEVIA_SERVER2_TOKEN=<token> xcodebuild test … -only-testing:Cinevia-iOS-UITests/ServerwahlTests
+///       TEST_RUNNER_CINEVIA_SERVER2_TOKEN=<token> xcodebuild test … -only-testing:Cinevia-iOS-UITests/ServerPickerTests
 @MainActor
 final class ServerPickerTests: XCTestCase {
     var env: [String: String] { ProcessInfo.processInfo.environment }
@@ -185,14 +185,14 @@ final class ServerPickerTests: XCTestCase {
         // Playback on the second, then a link to the demo server: confirmation
         _ = link("\(schema)://play/tit-1?server=\(secondID)&position=5")
         XCTAssertTrue(element(app, "play_pause").waitForExistence(timeout: 30), "Playback")
-        var r = link("\(schema)://title/tit-2001?server=srv-beispiel")
+        var r = link("\(schema)://title/tit-2001?server=srv-example")
         XCTAssertTrue(ids(r).contains("link_switch"), "Confirmation: \(ids(r))")
         let cancel = element(app, "link_cancel")
         XCTAssertTrue(cancel.waitForExistence(timeout: 10), "Confirmation on screen")
         cancel.tap()
         Thread.sleep(forTimeInterval: 1)
         XCTAssertEqual(viewNode()["screen"] as? String, "playback", "Cancel: playback continues")
-        r = link("\(schema)://title/tit-2001?server=srv-beispiel")
+        r = link("\(schema)://title/tit-2001?server=srv-example")
         let shouldSwitch = element(app, "link_switch")
         XCTAssertTrue(shouldSwitch.waitForExistence(timeout: 10))
         shouldSwitch.tap()

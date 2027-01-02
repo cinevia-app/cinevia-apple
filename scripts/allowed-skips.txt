@@ -1,0 +1,30 @@
+# Tests that may be skipped in the CI, one per line as `Module.Suite/test() | reason`, read by
+# scripts/check-skipped-tests.py. Synthetic media come from scripts/ci-test-data.sh, so nothing else may skip.
+
+# Images of bought discs in ~/Testdaten of the owner's test machine: protected by copyright, never in the CI
+CineviaEngineTests.BlurayDiscImageTests/mainPlaylistTracksChapters() | real disc image in ~/Testdaten
+CineviaEngineTests.BlurayDiscImageTests/namedPlaylist() | real disc image in ~/Testdaten
+CineviaEngineTests.BlurayDiscImageTests/treeAndFiles() | real disc image in ~/Testdaten
+CineviaEngineTests.DVDImageTests/ifo() | real disc image in ~/Testdaten
+CineviaEngineTests.DVDImageTests/titleTracksChaptersAndSeeking() | real disc image in ~/Testdaten
+CineviaEngineTests.VobSubTests/gattacaGerman() | real disc image in ~/Testdaten
+
+# DTS excerpts of such discs with their reference decodes in ~/Testdaten/dts
+CineviaEngineTests.DTSTestDataTests/againstReference(name:channels:) | DTS excerpts of real discs in ~/Testdaten
+CineviaEngineTests.DTSTestDataTests/dtshdCore() | DTS excerpts of real discs in ~/Testdaten
+CineviaEngineTests.DTSTestDataTests/loudSceneWithoutClipping() | DTS excerpts of real discs in ~/Testdaten
+
+# Conformance streams of the FFmpeg test suite in ~/Testdaten/vc1; ffmpeg has no VC-1 encoder to generate any
+CineviaEngineTests.VC1PathTests/buffers() | external VC-1 streams in ~/Testdaten
+CineviaEngineTests.VC1PathTests/interlaced() | external VC-1 streams in ~/Testdaten
+CineviaEngineTests.VC1PathTests/jump() | external VC-1 streams in ~/Testdaten
+CineviaEngineTests.VC1PathTests/refused() | external VC-1 streams in ~/Testdaten
+CineviaEngineTests.VC1PathTests/times(_:) | external VC-1 streams in ~/Testdaten
+CineviaEngineTests.VC1StreamTests/cut() | external VC-1 streams in ~/Testdaten
+CineviaEngineTests.VC1StreamTests/identical(_:_:) | external VC-1 streams in ~/Testdaten
+CineviaEngineTests.VC1StreamTests/interlaced() | external VC-1 streams in ~/Testdaten
+CineviaEngineTests.VC1StreamTests/reset() | external VC-1 streams in ~/Testdaten
+
+# CineviaControl: only by hand
+CineviaControlTests.InvitationClientTests/realServer() | needs a real server and a fresh invitation (CINEVIA_INVITATION)
+CineviaControlTests.ResponseDeadlineTests/realMainThread() | blocks the real main thread and with it the parallel suites (CONTROL_MAIN_THREAD_REAL)

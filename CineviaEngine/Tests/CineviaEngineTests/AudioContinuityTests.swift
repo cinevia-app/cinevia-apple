@@ -31,8 +31,7 @@ struct AudioContinuityTests {
     }
 
     /// The AAC test file (Matroska, 21.333 ms per frame, rounded to 1 ms) as in the feeder: every buffer joins seamlessly
-    @Test func aacTestFileWithoutGaps() async throws {
-        guard TestData.present else { return }
+    @Test(.enabled(if: TestData.present)) func aacTestFileWithoutGaps() async throws {
         let d = try await Demuxers.open(ByteSources.make(for: TestData.url("h264_aac.mkv")))
         guard let t = await d.tracks.first(where: { $0.kind == .audio }) else { Issue.record("no audio track"); return }
         var a = AudioContinuity(), format: AudioFormat?, end: CMTime?, gapList = 0, n = 0

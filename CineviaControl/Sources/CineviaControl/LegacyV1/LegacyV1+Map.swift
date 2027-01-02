@@ -95,6 +95,7 @@ extension LegacyV1 {
         "clip_nach": "clip_after", // wire-compat for servers before 2.0.0, remove after 2.0.0
         "clip_vor": "clip_before", // wire-compat for servers before 2.0.0, remove after 2.0.0
         "code_laenge": "code_length", // wire-compat for servers before 2.0.0, remove after 2.0.0
+        "darstellung": "rendering", // wire-compat for servers before 2.0.0, remove after 2.0.0
         "datei": "file", // wire-compat for servers before 2.0.0, remove after 2.0.0
         "datei_id": "file_id", // wire-compat for servers before 2.0.0, remove after 2.0.0
         "datei_ids": "file_ids", // wire-compat for servers before 2.0.0, remove after 2.0.0
@@ -362,6 +363,7 @@ extension LegacyV1 {
         "quelle_id": "source_id", // wire-compat for servers before 2.0.0, remove after 2.0.0
         "quelle_offline": "source_offline", // wire-compat for servers before 2.0.0, remove after 2.0.0
         "quellen": "sources", // wire-compat for servers before 2.0.0, remove after 2.0.0
+        "rand": "border", // wire-compat for servers before 2.0.0, remove after 2.0.0
         "rang": "rank", // wire-compat for servers before 2.0.0, remove after 2.0.0
         "rechenstunden": "compute_hours", // wire-compat for servers before 2.0.0, remove after 2.0.0
         "rechner": "computer", // wire-compat for servers before 2.0.0, remove after 2.0.0
@@ -397,6 +399,7 @@ extension LegacyV1 {
         "sidecar_verwaist": "sidecar_orphaned", // wire-compat for servers before 2.0.0, remove after 2.0.0
         "soll": "nominal", // wire-compat for servers before 2.0.0, remove after 2.0.0
         "sortierung": "sort", // wire-compat for servers before 2.0.0, remove after 2.0.0
+        "speicherort": "location", // wire-compat for servers before 2.0.0, remove after 2.0.0
         "speicherort_id": "location_id", // wire-compat for servers before 2.0.0, remove after 2.0.0
         "speicherorte": "locations", // wire-compat for servers before 2.0.0, remove after 2.0.0
         "sperren": "lock", // wire-compat for servers before 2.0.0, remove after 2.0.0

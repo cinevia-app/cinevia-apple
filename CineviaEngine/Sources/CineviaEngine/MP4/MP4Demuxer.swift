@@ -64,6 +64,7 @@ public actor MP4Demuxer: MediaDemuxer {
 
     // MARK: - Reading past the source (headers, moov, moof: small targeted ranges, no 4 MB block)
 
+    /// The caller has checked that `n` bytes are there
     private func direct(_ offset: Int64, _ n: Int) async throws -> [UInt8] {
         var out: [UInt8] = []
         out.reserveCapacity(n)
@@ -83,7 +84,7 @@ public actor MP4Demuxer: MediaDemuxer {
 
     /// Header of the box at `offset` (nil at the end or on garbage)
     private func header(at offset: Int64) async throws -> Header? {
-        guard offset + 8 <= length else { return nil }
+        guard offset >= 0, offset <= length - 8 else { return nil }
         let b = try await direct(offset, Int(min(16, length - offset)))
         guard b.count >= 8 else { return nil }
         let s = b[...]
@@ -101,9 +102,13 @@ public actor MP4Demuxer: MediaDemuxer {
         return Header(type: type, header: k, size: g)
     }
 
+    /// Position after the box, at most the end of the file: its size can be anything up to 2^63
+    private func end(of h: Header, at offset: Int64) -> Int64 { h.size > length - offset ? length : offset + h.size }
+
     private func content(_ h: Header, at offset: Int64) async throws -> ArraySlice<UInt8> {
         let n = h.size - Int64(h.header)
         guard n <= Self.maxBox else { throw MP4Boxes.Problem.tooLarge(h.type, n) }
+        guard n <= length - offset - Int64(h.header) else { throw MP4Boxes.Problem.broken("\(h.type) truncated") }
         let b = try await direct(offset + Int64(h.header), Int(n))
         guard Int64(b.count) == n else { throw MP4Boxes.Problem.broken("\(h.type) truncated") }
         return b[...]
@@ -129,7 +134,7 @@ public actor MP4Demuxer: MediaDemuxer {
                 moov = try await content(h, at: pos)
             case "sidx" where sidx == nil:
                 // The references are relative to the end of the box
-                sidx = (pos + h.size, try await content(h, at: pos))
+                sidx = (end(of: h, at: pos), try await content(h, at: pos))
             case "moof":
                 firstMoof = firstMoof ?? pos
             default: break
@@ -139,7 +144,7 @@ public actor MP4Demuxer: MediaDemuxer {
                 let mvex = MP4Boxes.kind(m, "mvex") != nil
                 if !mvex || firstMoof != nil { break }
             }
-            pos += h.size
+            pos = end(of: h, at: pos)
         }
         guard let moov else { throw MP4Boxes.Problem.withoutMoov }
         try readMoov(moov)
@@ -167,7 +172,7 @@ public actor MP4Demuxer: MediaDemuxer {
         }
         var list: [MP4TrackInfo] = []
         for k in try MP4Boxes.children(moov) where k.type == "trak" {
-            if let s = try MP4Tracks.readInto(trak: k.content, movieTimescale: movieTimescale) { list.append(s) }
+            if let s = try MP4Tracks.readInto(trak: k.content, movieTimescale: movieTimescale, length: length) { list.append(s) }
         }
         // mvex: defaults for fragments, total duration (mehd)
         if let mvex = MP4Boxes.kind(moov, "mvex") {
@@ -198,7 +203,7 @@ public actor MP4Demuxer: MediaDemuxer {
             samples[s.id] = s.samples
             next[s.id] = 0
             if let h = s.hint { hints[UInt64(s.id)] = h }
-            if let last = s.samples.last { lastDTSByTrack[s.id] = last.dts + Int64(last.duration) }
+            if let last = s.samples.last { lastDTSByTrack[s.id] = MP4Tracks.sum(last.dts, Int64(last.duration)) }
             trackInfos[s.id]?.samples = []
         }
         tracks = list.map(\.track)
@@ -208,7 +213,7 @@ public actor MP4Demuxer: MediaDemuxer {
             // Without a value: longest track
             let d = list.compactMap { s -> Nanoseconds? in
                 guard let l = samples[s.id]?.last else { return nil }
-                return s.ns(l.dts + Int64(l.duration))
+                return s.ns(MP4Tracks.sum(l.dts, Int64(l.duration)))
             }.max()
             info.duration = d
         }
@@ -282,19 +287,19 @@ public actor MP4Demuxer: MediaDemuxer {
         while let h = try await header(at: pos) {
             if h.type == "moof" {
                 let b = try await content(h, at: pos)
-                let new = try MP4Tracks.fragment(b, moofStart: pos, tracks: trackInfos, lastDTSByTrack: lastDTSByTrack)
+                let new = try MP4Tracks.fragment(b, moofStart: pos, tracks: trackInfos, lastDTSByTrack: lastDTSByTrack, length: length)
                 for id in trackInfos.keys {
                     let l = new[id] ?? []
                     samples[id] = l
                     next[id] = 0
-                    if let x = l.last { lastDTSByTrack[id] = x.dts + Int64(x.duration) }
+                    if let x = l.last { lastDTSByTrack[id] = MP4Tracks.sum(x.dts, Int64(x.duration)) }
                 }
                 if let z = fragmentTime(new) { rememberFragment(pos, z) }
-                nextFragment = pos + h.size
+                nextFragment = end(of: h, at: pos)
                 return true
             }
             if h.type == "mfra" { break }
-            pos += h.size
+            pos = end(of: h, at: pos)
         }
         nextFragment = nil
         for id in trackInfos.keys { samples[id] = []; next[id] = 0 }
@@ -316,8 +321,15 @@ public actor MP4Demuxer: MediaDemuxer {
     }
 
     private func rememberFragment(_ offset: Int64, _ time: Nanoseconds) {
-        guard !fragmentList.contains(where: { $0.offset == offset }) else { return }
-        let i = fragmentList.firstIndex { $0.offset > offset } ?? fragmentList.endIndex
+        // Beyond the file: the index is damaged, a jump there would end the film
+        guard offset >= 0, offset < length else { return }
+        // Ascending; an index has up to a million entries
+        var i = 0, hi = fragmentList.count
+        while i < hi {
+            let m = (i + hi) / 2
+            if fragmentList[m].offset < offset { i = m + 1 } else { hi = m }
+        }
+        guard i == fragmentList.count || fragmentList[i].offset != offset else { return }
         fragmentList.insert((offset, time), at: i)
     }
 
@@ -366,7 +378,7 @@ public actor MP4Demuxer: MediaDemuxer {
         let earliest = v == 0 ? Int64(l.u32()) : Int64(clamping: l.u64())
         l.skip(2)
         let n = Int(l.u16())
-        var pos = end + earliest
+        var pos = MP4Tracks.sum(end, earliest)
         let s = trackInfos[id]
         for _ in 0..<n {
             let ref = l.u32(), duration = l.u32()
@@ -377,8 +389,8 @@ public actor MP4Demuxer: MediaDemuxer {
                 let t = s.map { $0.ns(time) } ?? MP4Tracks.ns(time, scale)
                 rememberFragment(pos, t)
             }
-            pos += Int64(ref & 0x7FFF_FFFF)
-            time += Int64(duration)
+            pos = MP4Tracks.sum(pos, Int64(ref & 0x7FFF_FFFF))
+            time = MP4Tracks.sum(time, Int64(duration))
         }
     }
 
@@ -440,13 +452,13 @@ public actor MP4Demuxer: MediaDemuxer {
                 steps += 1
                 if h.type == "moof" {
                     let b = try await content(h, at: pos)
-                    let f = try MP4Tracks.fragment(b, moofStart: pos, tracks: trackInfos, lastDTSByTrack: lastDTSByTrack)
-                    guard let z = fragmentTime(f) else { pos += h.size; continue }
+                    let f = try MP4Tracks.fragment(b, moofStart: pos, tracks: trackInfos, lastDTSByTrack: lastDTSByTrack, length: length)
+                    guard let z = fragmentTime(f) else { pos = end(of: h, at: pos); continue }
                     rememberFragment(pos, z)
                     if z > time { break }
                     candidate = (pos, z)
                 } else if h.type == "mfra" { break }
-                pos += h.size
+                pos = end(of: h, at: pos)
             }
         }
         guard let k = candidate else { return }

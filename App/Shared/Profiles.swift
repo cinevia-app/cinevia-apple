@@ -77,18 +77,73 @@ final class ProfilesModel {
     /// The result of setting up the first child is still being shown (KidsViews.swift)
     private(set) var settingUp = false
 
-    init(defaults: UserDefaults = .standard) {
+    /// Parameter: unit tests
+    @ObservationIgnored private let cardAtStartup: Bool
+
+    init(defaults: UserDefaults = .standard, cardAtStartup: Bool? = nil) {
         self.defaults = defaults
-        wasIdle = KidsModel.wasIdle(defaults)
+        self.cardAtStartup = cardAtStartup ?? Self.cardAtStartup
+        wasIdle = KidsModel.wasIdle(defaults) || defaults.bool(forKey: KidsModel.pinAtStartKey)
     }
 
     var children: [Profile] { list.filter { $0.child == true } }
-    /// The device is in a child profile: simple view, no settings, no technical details
-    var isChild: Bool { activeProfile?.child == true }
+    /// The device is in a child profile: simple view, no settings, no technical details. As long as the server has not named
+    /// the profile (not reachable at launch), what it said last applies: an outage must not open the parents' side.
+    var isChild: Bool { activeProfile.map { $0.child == true } ?? rememberedChild }
+    /// Last answer of this server: the device was in a child profile (stored per server)
+    private(set) var rememberedChild = false
+    /// Server that `list`, `active` and `rememberedChild` belong to
+    @ObservationIgnored private var recalled: String?
+    @ObservationIgnored private var retry: Task<Void, Never>?
+
+    /// Before the first answer of a server (launch, server switched): forget the other server's profiles, take the stored state
+    func recall(_ server: ServerConnection) {
+        guard server.key != recalled else { return }
+        // The same server, now known by its ID instead of its address: the stored state has moved along
+        recalled = server.key
+        list = []
+        active = nil
+        kids.forget()
+        announced = false
+        snapshot = .unknown
+        loadedWhen = nil
+        rememberedChild = server.key.map { defaults.bool(forKey: Self.childKey($0)) } ?? false
+    }
+
+    private func rememberChild(_ child: Bool, _ server: ServerConnection) {
+        rememberedChild = child
+        guard let k = server.key else { return }
+        if child { defaults.set(true, forKey: Self.childKey(k)) } else { defaults.removeObject(forKey: Self.childKey(k)) }
+    }
+
+    nonisolated static func childKey(_ server: String) -> String { "app.profile_child." + server }
+
+    /// Without an answer the state stays as remembered; ask again until the server answers
+    private func retryLater(_ server: ServerConnection) {
+        guard retry == nil else { return }
+        retry = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .seconds(10))
+            guard let self, !Task.isCancelled else { return }
+            self.retry = nil
+            await self.back(server)
+        }
+    }
+
+    /// The server is back (ConnectionWatchdog), or another try after a failure
+    func back(_ server: ServerConnection) async {
+        guard snapshot != .present || !kids.answered else { return }
+        await load(server)
+    }
+
+    /// "For Parents" in a child profile: with time rules first what applies today, otherwise the profiles
+    func forParents() {
+        if isChild, activeProfile?.times?.enabled == true { kids.time.screen = .parents(nil) } else { cardOpen = true }
+    }
 
     /// The card asks for the parent PIN before choosing this profile
     func needsParentPin(_ p: Profile) -> Bool {
-        guard kids.enabled else { return false }
+        // Not known yet whether there is a parent PIN: a child's device has one
+        guard kids.enabled || (isChild && !kids.answered) else { return false }
         // Another profile with its own PIN: the server asks for that one
         if idleLocked { return p.child != true && (p.id == active || !p.pinSet) }
         return isChild && p.id != active && (p.child == true || !p.pinSet)
@@ -113,13 +168,15 @@ final class ProfilesModel {
     /// App in front or in the background: remember the time, after hours lock adult profiles
     func used(active isActive: Bool) {
         if isActive, KidsModel.wasIdle(defaults) { wasIdle = true; checkIdle() }
-        KidsModel.used(defaults)
+        // While the PIN is still due the pause stays on record, otherwise ending the app would get past it
+        if !wasIdle, !idleLocked { KidsModel.used(defaults) }
     }
 
     private func checkIdle() {
-        guard wasIdle, snapshot == .present else { return }
+        // Due until the server has said who uses the device and whether there is a parent PIN
+        guard wasIdle, snapshot == .notSupported || (snapshot == .present && kids.answered) else { return }
         wasIdle = false
-        guard kids.enabled, !isChild, !children.isEmpty, Self.cardAtStartup else { return }
+        guard kids.enabled, !isChild, !children.isEmpty, cardAtStartup else { return KidsModel.used(defaults) }
         idleLocked = true
         cardOpen = true
     }
@@ -133,37 +190,75 @@ final class ProfilesModel {
     private static func key(_ server: String) -> String { "app.profile." + server }
 
     @ObservationIgnored private var loadedWhen: Date?
+    /// The card of this launch is still to come
+    @ObservationIgnored private var cardDue = false
+    /// What `afterSwitch` heard last: it empties the hide list of the age rating, so only for a change
+    @ObservationIgnored private var announced = false
+    @ObservationIgnored private var announcedProfile: Profile?
+    @ObservationIgnored private var announcedSeveral = false
     @ObservationIgnored private var startLoadTask: Task<Void, Never>?
 
     /// GET /profile and GET /me (active profile of this device)
     func load(_ server: ServerConnection) async {
+        recall(server)
         guard server.paired, let c = server.client else {
             snapshot = .unknown
             list = []
             active = nil
+            // Without an access there is nothing left to protect, and no way to pair again from a child's view
+            if rememberedChild, server.isAccessMissing { rememberChild(false, server) }
             return
         }
-        let before = active
+        let key = server.key
         do {
             let l = try await c.json(ProfileList.self, "GET", "/profiles")
-            let me = try? await server.me()
+            // Without the active profile there is no telling whether this is a child's device: then it counts as a failure
+            let me: Me?
+            do { me = try await server.me() } catch let f as ControlError where f.status == 404 { me = nil } catch {
+                // Version 1.1.0 stored the profile, not that it is a child's
+                if server.key == key, active == nil, let id = last(server), l.items.first(where: { $0.id == id })?.child == true {
+                    rememberChild(true, server)
+                }
+                throw error
+            }
+            // Switched meanwhile: this answer is about the other server
+            guard server.key == key else { return }
             list = l.items
             loadedWhen = Date()
             active = me?.profileId ?? list.first { $0.standard }?.id ?? list.first?.id
             await kids.load(server)
+            guard server.key == key else { return }
             snapshot = .present
+            // Otherwise the parent PIN may be due without anybody knowing
+            if !kids.answered { retryLater(server) }
             message = nil
+            rememberChild(activeProfile?.child == true, server)
             if let a = active, let e = server.entered { defaults.set(a, forKey: Self.key(e.key)) }
         } catch let f as ControlError where f.status == 404 && ServerConnection.isUnknownPath(f) {
+            guard server.key == key else { return }
             snapshot = .notSupported
             list = []
             active = nil
+            rememberChild(false, server)
+        } catch is CancellationError {
+            // Profile or server switched meanwhile: that one loads by itself
+            return
         } catch {
+            guard server.key == key else { return }
+            if let f = error as? ControlError, server.isRevoked(f) {
+                // Removed on the server: the parents pair the device again, for that it needs the server page
+                list = []
+                active = nil
+                rememberChild(false, server)
+            }
             snapshot = .failure
             message = ErrorText.display(error)
+            retryLater(server)
             return
         }
-        if active != before || change == 0 { await afterSwitch?(activeProfile) }
+        checkIdle()
+        offerCard()
+        if !announced || activeProfile != announcedProfile || hasSeveral != announcedSeveral { await announce() }
     }
 
     /// Card at launch: off with test arguments (-server, -title, -control-port) so tests do not get stuck on it;
@@ -181,16 +276,26 @@ final class ProfilesModel {
     func atStart(_ server: ServerConnection) async {
         // Deferred (startup sequence): the lists come from the server for this device's active profile anyway
         // The task starts a second time on pairing: wait for a running request, just loaded is enough
+        recall(server)
         await StartupSequence.deferred("profile")
-        if let t = startLoadTask { await t.value; return }
-        if let g = loadedWhen, Date().timeIntervalSince(g) < 5, snapshot == .present { return }
+        if let t = startLoadTask {
+            await t.value
+            // Unless it was still about the server before this one
+            if snapshot != .unknown { return }
+        }
+        cardDue = !selected
+        if let g = loadedWhen, Date().timeIntervalSince(g) < 5, snapshot == .present { return offerCard() }
         let t = Task { @MainActor in await self.load(server) }
         startLoadTask = t
         await t.value
         startLoadTask = nil
-        checkIdle()
-        // A child stays where it is: the way out is "For Parents"
-        if hasSeveral, !selected, !isChild, Self.cardAtStartup { cardOpen = true }
+    }
+
+    /// The card of this launch, as soon as the profiles are there. A child stays where it is: the way out is "For Parents"
+    private func offerCard() {
+        guard cardDue, snapshot == .present else { return }
+        cardDue = false
+        if hasSeveral, !selected, !isChild, cardAtStartup { cardOpen = true }
     }
 
     /// PATCH /me with profile_id (and PIN if the profile has one). The server checks the PIN: 403 pin_wrong,
@@ -209,15 +314,26 @@ final class ProfilesModel {
             pin = nil
         }
         let me = try await c.json(Me.self, "PATCH", "/me", body: ProfileSelection(profileId: id, pin: pin))
+        // An answer from before the switch would bring the previous profile back
+        server.forgetMe()
         active = me.profileId ?? id
+        rememberChild(activeProfile?.child == true, server)
         if p.child == true { kids.locked() }
         idleLocked = false
+        KidsModel.used(defaults)
         settingUp = false
         selected = true
         cardOpen = false
         change += 1
         if let e = server.entered { defaults.set(active, forKey: Self.key(e.key)) }
         LaunchArguments.log("PROFILE \(p.name) (\(id))")
+        await announce()
+    }
+
+    private func announce() async {
+        announced = true
+        announcedProfile = activeProfile
+        announcedSeveral = hasSeveral
         await afterSwitch?(activeProfile)
     }
 
@@ -282,6 +398,19 @@ struct ProfilePickerCard: View {
             Text("Who's watching?")
                 .font(.largeTitle.weight(.semibold))
                 .accessibilityAddTraits(.isHeader)
+            if p.list.isEmpty {
+                Text("The server does not answer. As soon as it is back, the parent PIN works here again.")
+                    .multilineTextAlignment(.center)
+                    .frame(maxWidth: 800)
+                    .identifier("profile_offline")
+                Button("Try Again", action: tryAgain)
+                    .focused($focus, equals: "retry")
+                    .disabled(isWorking)
+                    .identifier("profile_retry")
+                #if !os(tvOS)
+                Button("Done") { p.keep() }.identifier("profile_close")
+                #endif
+            }
             HStack(spacing: 36) {
                 ForEach(p.list) { profile in
                     Button { choose(profile) } label: {
@@ -346,7 +475,8 @@ struct ProfilePickerCard: View {
         .environment(\.colorScheme, .dark)
         .accessibilityElement(children: .contain)
         .identifier("profile_picker")
-        .onAppear { focus = p.last(server) ?? p.active ?? p.list.first?.id }
+        .onAppear { focus = p.list.isEmpty ? "retry" : p.last(server) ?? p.active ?? p.list.first?.id }
+        .onChange(of: p.list.isEmpty) { _, empty in if !empty { focus = p.active ?? p.list.first?.id } }
         #if os(tvOS)
         .onExitCommand {
             if pinFor != nil { pinFor = nil; pin = ""; message = nil } else { p.keep() }
@@ -357,6 +487,18 @@ struct ProfilePickerCard: View {
             return .handled
         }
         #endif
+    }
+
+    /// Also looks for the same server at a new address: a child has no server page to enter one
+    private func tryAgain() {
+        isWorking = true
+        Task {
+            await ui.connection.tryNow()
+            if ui.connection.separated { await server.findAgain() }
+            await ui.profile.back(server)
+            isWorking = false
+            if ui.profile.list.isEmpty { focus = "retry" }
+        }
     }
 
     private func profileValue(_ p: Profile) -> String {

@@ -145,13 +145,18 @@ public struct PGSDecoder: Sendable {
         if seq & 0x40 != 0 { objects[id]?.complete = true } // last piece
     }
 
+    /// Most pixels of a display set. Real ones cover at most the picture (1920x1080); a damaged size field can claim 2^32,
+    /// and any number of objects.
+    static let maxPixels = 4096 * 2304
+
     private mutating func finish() throws -> PGSDisplaySet? {
         guard let c = composition else { return nil }
         composition = nil
         let pal = palettes[c.paletteID] ?? [UInt32](repeating: 0, count: 256)
-        var bitmaps: [PGSBitmap] = []
+        var bitmaps: [PGSBitmap] = [], pixels = 0
         for ref in c.objects {
-            guard let o = objects[ref.id], o.complete, o.width > 0, o.height > 0 else { continue }
+            guard let o = objects[ref.id], o.complete, o.width > 0, o.height > 0, o.width * o.height <= Self.maxPixels - pixels else { continue }
+            pixels += o.width * o.height
             let (idx, badLines, lines) = try Self.decodeRLEChecked(o.rle, width: o.width, height: o.height)
             var x0 = 0, y0 = 0, w = o.width, h = o.height
             if let cr = ref.crop {

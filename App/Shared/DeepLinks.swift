@@ -37,6 +37,7 @@ extension AppFacade {
     func openLink(_ link: String, confirmed: Bool) async throws -> ViewState {
         // Invitation (cinevia://connect#… or the web page's address): only ask, never connect by itself. Not logged: it is a key
         if let i = InvitationLink(url: link) {
+            guard !ui.profile.isChild else { return childNotice() }
             // One question at a time: a second link must not swap the server behind the button
             guard ui.invitation == nil, !ui.isRedeeming else { throw ControlError("busy", "Another invitation is open.", status: 409) }
             ui.settings = false
@@ -56,6 +57,7 @@ extension AppFacade {
         LaunchArguments.log("LINK \(link)")
         ui.linkConfirmation = nil
         if l.carriesServer, let target = ViewLink.server(link), let change = try linkServer(target) {
+            guard !ui.profile.isChild else { return childNotice() }
             if session.playing, !confirmed {
                 ui.settings = false
                 ui.linkConfirmation = LinkConfirmation(link: link, server: change.name, serverID: target)
@@ -91,6 +93,12 @@ extension AppFacade {
             _ = try await start(PlaybackRequest(source: .title(id: t, file: d), position: fromPoint, autoplay: true))
             return viewNode()
         }
+    }
+
+    /// A link that leads to another server: not in a child profile
+    private func childNotice() -> ViewState {
+        ui.showNotice(String(localized: "Only parents can change the server."), identifier: "child_server")
+        return viewNode()
     }
 
     /// The paired server for `server=<id>` if it is not the registered one; nil for the registered one. Unknown:

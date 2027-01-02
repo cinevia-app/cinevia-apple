@@ -20,7 +20,7 @@ final class ServerData: NSObject, URLSessionDelegate, @unchecked Sendable {
         return ServerData(server: s, token: t)
     }
 
-    /// GET /api/v2<pfad>; nil on error
+    /// GET /api/v2<path>; nil on error
     func json(_ path: String) -> [String: Any]? {
         guard let url = URL(string: server + "/api/v2" + path) else { return nil }
         var r = URLRequest(url: url, timeoutInterval: 15)
@@ -44,7 +44,7 @@ final class ServerData: NSObject, URLSessionDelegate, @unchecked Sendable {
 
     /// First movie with a status (Pi: tit-30 confirmed, tit-7 suggestion; demo server: tit-2001, tit-2006)
     func movie(status: String) -> (id: String, title: String)? {
-        guard let e = items("/titles?kind=film&status=\(status)&limit=1").first, let id = e["id"] as? String,
+        guard let e = items("/titles?kind=movie&status=\(status)&limit=1").first, let id = e["id"] as? String,
               let t = e["title"] as? String else { return nil }
         return (id, t)
     }

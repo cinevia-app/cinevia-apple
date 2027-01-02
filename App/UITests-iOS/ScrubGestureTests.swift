@@ -5,7 +5,7 @@ import XCTest
 /// picture do not scrub (the triple tap belongs to the A/B comparison); a tap shows and hides the bar. Medium as on tvOS (build/seek/long.mkv, 5 minutes). Positions via the control API (get_state).
 ///
 ///     TEST_RUNNER_CINEVIA_SEEK_MEDIA=$PWD/build/seek/long.mkv xcodebuild test -project Cinevia.xcodeproj \
-///       -scheme Cinevia-iOS -destination 'platform=iOS Simulator,name=iPhone 17' -only-testing:Cinevia-iOS-UITests/SpulGestenTests
+///       -scheme Cinevia-iOS -destination 'platform=iOS Simulator,name=iPhone 17' -only-testing:Cinevia-iOS-UITests/ScrubGestureTests
 @MainActor
 final class ScrubGestureTests: XCTestCase {
     var env: [String: String] { ProcessInfo.processInfo.environment }

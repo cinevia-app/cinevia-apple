@@ -58,7 +58,8 @@ the interface. If `project.yml` changes, run `xcodegen generate` and commit both
 
 - All code, identifiers, comments, docs and commit messages are English.
   `python3 scripts/language-check.py` must report 0 findings (CI runs it).
-- **Every user-visible string** in `App/Shared/Localizable.xcstrings` with English and German.
+- **Every user-visible string** in `App/Shared/Localizable.xcstrings`, complete in all 24 languages
+  (`python3 scripts/localization.py check`).
 - **The engine is touched only through its public interface** from the app (`PlaybackEngine`).
 - **Protocol types come from the server repository** (submodule). Protocol changes start there.
 - **Accessibility:** VoiceOver labels, Dynamic Type, focus on tvOS. See `docs/accessibility.md`.

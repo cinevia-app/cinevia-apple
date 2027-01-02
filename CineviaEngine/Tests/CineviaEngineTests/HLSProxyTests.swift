@@ -1,4 +1,5 @@
 import Foundation
+import Network
 import Testing
 @testable import CineviaEngine
 
@@ -51,5 +52,38 @@ struct HLSProxyTests {
         // Second request on the same connection (keep-alive)
         let (d2, _) = try await URLSession(configuration: .ephemeral).data(from: local)
         #expect(d2.count == 12)
+    }
+
+    /// Sends `line` as it is (URLSession would tidy up the path) and returns the status line
+    static func raw(_ line: String, port: UInt16) async throws -> String {
+        let c = NWConnection(host: "127.0.0.1", port: NWEndpoint.Port(rawValue: port)!, using: .tcp)
+        c.start(queue: DispatchQueue(label: "proxy.test"))
+        defer { c.cancel() }
+        return try await withCheckedThrowingContinuation { k in
+            c.send(content: Data("\(line)\r\nHost: 127.0.0.1\r\n\r\n".utf8), completion: .contentProcessed { _ in })
+            c.receive(minimumIncompleteLength: 1, maximumLength: 65536) { d, _, _, e in
+                if let d { k.resume(returning: String(decoding: d, as: UTF8.self).components(separatedBy: "\r\n")[0]) }
+                else { k.resume(throwing: e ?? NWError.posix(.ECONNRESET)) }
+            }
+        }
+    }
+
+    @Test("NET-011: the token never goes to another host", arguments: [
+        "//evil.example/x", "///evil.example/x", "/\\evil.example/x", "\\\\evil.example/x", "//server.local:1/x", "//server.local/x", "//user@server.local:48443/x",
+        "https://evil.example/x"])
+    func foreignHostRejected(path: String) async throws {
+        let k = URLSessionConfiguration.ephemeral
+        k.protocolClasses = [ProxyTarget.self]
+        let v = try HLSProxy(target: URL(string: "https://server.local:48443/api/v2/titles")!, header: ["Authorization": "Bearer t"],
+                             session: URLSession(configuration: k))
+        try await v.start()
+        defer { v.stop() }
+        let before = ProxyTarget.lock.withLock { ProxyTarget.watched.count }
+        let status = try await Self.raw("GET \(path) HTTP/1.1", port: UInt16(v.port))
+        #expect(status.hasPrefix("HTTP/1.1 400"), "\(status)")
+        let sent = ProxyTarget.lock.withLock { Array(ProxyTarget.watched.dropFirst(before)) }
+        #expect(sent.isEmpty, "\(sent.map { "\($0.url?.absoluteString ?? "-") with \($0.value(forHTTPHeaderField: "Authorization") ?? "no token")" })")
+        // A path with a query and escapes still works
+        #expect(try await Self.raw("GET /api/v2/files/d1/hls/a%2Fb.m4s?x=//y HTTP/1.1", port: UInt16(v.port)).hasPrefix("HTTP/1.1 206"))
     }
 }

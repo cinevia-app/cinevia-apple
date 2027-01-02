@@ -230,6 +230,16 @@ final class TitleList {
         }
     }
 
+    /// Number next to the heading: what the list shows (a show counts once). The server's total knows neither section nor format nor
+    /// age rating and counts episodes; it only stands in while further pages are missing and nothing is filtered here.
+    var shownCountText: String {
+        let n = visible.count
+        guard isSearching, next != nil else { return String(localized: "\(n) titles") }
+        let filtered = filter != .all || (formatFilter != nil && !isStartVisible) || approval?.active == true
+        if !filtered, let total { return String(localized: "\(total) titles") }
+        return n == 0 ? "…" : String(localized: "\(n)+ titles")
+    }
+
     /// List entries hidden because of the age rating
     var hiddenCount: Int {
         guard let f = approval, f.active else { return 0 }
@@ -509,6 +519,7 @@ final class TitleList {
                     measurementOnDisk = k.measurement
                     Self.proto(k.measurement)
                 }
+                await server.addressSettled()
                 var k = try await source.load(server)
                 guard nr == query else { return }
                 catalogFromServerAt = Date()
@@ -597,9 +608,27 @@ final class TitleState {
     /// Search term changed: new candidates only come with the server's next matching pass
     var matchingAwaitsSync = false
 
-    init(id: String, short: TitleSummary?) {
+    /// Profile the state belongs to: what is stored on this device is kept apart per profile
+    private let profile: String?
+
+    init(id: String, short: TitleSummary?, profile: String? = nil) {
         self.id = id
         self.short = short
+        self.profile = profile
+    }
+
+    private func disk(_ server: ServerConnection) -> ResponseDisk? { ResponseDisk.forValue(server, profile: profile) }
+
+    /// The title as it last was, without waiting for the server. Fetched fresh afterwards (`fromCache`).
+    func showStored(_ server: ServerConnection) {
+        guard title == nil, let old = disk(server)?.readFile(Title.self, "title-" + id) else { return }
+        title = old
+        fromCache = true
+    }
+
+    /// Position known from Continue Watching, until the server names the current one: "Resume" is there at once
+    func assume(_ s: PlaybackProgress?) {
+        if snapshot == nil, statusAt == nil { snapshot = s }
     }
 
     var heading: String { title.map(TitleView.heading) ?? short?.title ?? id }
@@ -624,10 +653,16 @@ final class TitleState {
         // Was unavailable: check fresh on the next open (file back?); likewise after the cache
         guard title == nil || notAvailable != nil || fromCache else { return }
         let t = Task { @MainActor in
-            let disk = ResponseDisk.forValue(server)
+            let disk = self.disk(server)
+            // Not for a child: what the parents have blocked since then must not appear, not even briefly
+            if server.isChild?() != true { self.showStored(server) }
+            await server.addressSettled()
+            // Somebody is looking at this page: ahead of what the app fetches in the background
+            let id = self.id
+            async let position = RequestLimit.$urgent.withValue(true) { try await server.progress(id) }
             do {
-                let t = try await server.title(self.id)
-                self.title = t
+                let t = try await RequestLimit.$urgent.withValue(true) { try await server.title(id) }
+                if self.title != t { self.title = t }
                 self.fromCache = false
                 // Prewarm the processor for the versions' sizes while the detail page is being read
                 SmoothingService.shared.prewarm(t.variants)
@@ -637,7 +672,11 @@ final class TitleState {
                     await Availability.reloadReasons(server)
                     self.baseLoadCount += 1
                 }
-                if case .snapshot(let s) = try await server.progress(self.id) { self.snapshot = s }
+                switch try await position {
+                case .snapshot(let s): self.snapshot = s
+                case .none: self.snapshot = nil
+                case .notSupported: break
+                }
                 self.statusAt = Date()
                 self.message = nil
             } catch let f as ControlError where f.isConnectionError {
@@ -648,6 +687,12 @@ final class TitleState {
                 }
                 self.message = self.title == nil ? ErrorText.display(f) : nil
             } catch {
+                // Gone or not allowed (any more): the stored state must not stay on screen
+                if let f = error as? ControlError, [401, 403, 404, 410].contains(f.status), self.fromCache {
+                    self.title = nil
+                    self.fromCache = false
+                    disk?.forget("title-" + self.id)
+                }
                 self.message = ErrorText.display(error)
             }
         }
@@ -661,18 +706,16 @@ final class TitleState {
     /// the request limit for catalog and Continue Watching. An open `loadIfNeeded` is awaited.
     func loadHeader(_ server: ServerConnection) async {
         if let t = loading { await t.value; return }
-        guard title == nil, !headerLoaded else { return }
+        guard title == nil || fromCache, !headerLoaded else { return }
         headerLoaded = true
-        if let old = ResponseDisk.forValue(server)?.readFile(Title.self, "title-" + id) {
-            title = old
-            fromCache = true
-        }
+        showStored(server)
+        await server.addressSettled()
         await Self.headerGate.enter()
         defer { Task { await Self.headerGate.leave() } }
         guard let t = try? await server.title(id) else { return }
         if title != t { title = t }
         fromCache = false
-        ResponseDisk.forValue(server)?.writeFile(t, "title-" + id)
+        disk(server)?.writeFile(t, "title-" + id)
     }
     @ObservationIgnored private var headerLoaded = false
     nonisolated static let headerGate = Season(limit: 2)
@@ -685,7 +728,7 @@ final class TitleState {
         if fromCache || title == nil { await loadIfNeeded(server); return title != nil && !fromCache }
         guard let t = try? await server.title(id) else { return false }
         if title != t { title = t }
-        ResponseDisk.forValue(server)?.writeFile(t, "title-" + id)
+        disk(server)?.writeFile(t, "title-" + id)
         return true
     }
 
@@ -789,6 +832,8 @@ enum LibraryPlayback {
     static func startPlaying(title t: String, file f: String?, fromPoint: Double?, server: ServerConnection, session: AppSession,
                        engine: PlaybackEngine, settings: AppSettings) async throws {
         try await AgeRating.checkPlayAllowed(t, server: server)
+        let start = KidsTime.Start(title: t, file: f, position: fromPoint)
+        try await KidsTime.beforeStart(start, server: server)
         let series = await session.seriesOf(t)
         let languages = [session.seriesTracks.choice(series)?.audio ?? "", settings.audioTrackLanguage].filter { !$0.isEmpty }
         let z: ServerConnection.PlaybackTarget
@@ -796,6 +841,7 @@ enum LibraryPlayback {
             z = try await server.playbackAddress(title: t, file: f, device: AppFacade.deviceForNegotiation, languages: languages,
                                                 smoothing: engine.requestedSmoothing)
         } catch {
+            await KidsTime.refused(error, start, server: server)
             throw Availability.message(error, title: t)
         }
         print("LIBRARY \(t) \(z.choice)")
@@ -859,7 +905,7 @@ extension LibraryPlayback {
     /// Errors that another storage location can fix (reading, network, HTTP); not: decoder, format, missing track
     static func isLocationDependent(_ reason: String) -> Bool {
         let g = reason.lowercased()
-        return !["not playable", "converter", "decoder", "no playable track", "video:", "seek:"].contains { g.contains($0) }
+        return !["not playable", "converter", "decoder", "no playable track", "video:", "seeking:"].contains { g.contains($0) }
     }
 }
 
@@ -911,16 +957,23 @@ private struct Controllable: ViewModifier {
 /// `ui.focus` (get_view), a focus request from the control (`focusTarget`) into the FocusState.
 private struct FocusSync: ViewModifier {
     @Environment(AppUI.self) private var ui
+    @Environment(ServerConnection.self) private var server
     let focus: FocusState<String?>.Binding
+    /// A kept, hidden section takes no focus and reports none
+    var active = true
 
     func body(content: Content) -> some View {
         content
             .onChange(of: focus.wrappedValue) { _, new in
-                if let new { ui.focus = new; Lifecycle.focus(); Fluidity.shared.focusChanged(new) }
+                guard active else { return }
+                if let new { Speed.mark(.focus); ui.focus = new; Lifecycle.focus(); Fluidity.shared.focusChanged(new) }
+                #if os(tvOS)
+                ui.dwell(on: new ?? "", server)
+                #endif
             }
             .onChange(of: ui.focusTarget) { _, new in
                 // Wait briefly: lists scroll to the row first (ScrollViewReader), before that it is not focusable.
-                guard let new else { return }
+                guard active, let new else { return }
                 Task {
                     // Several times: while the list scrolls, tvOS discards a focus on rows not yet created.
                     for ms in [80, 250, 500] {
@@ -932,7 +985,7 @@ private struct FocusSync: ViewModifier {
                 }
             }
             .onAppear {
-                if let z = ui.focusTarget { focus.wrappedValue = z }
+                if active, let z = ui.focusTarget { focus.wrappedValue = z }
             }
     }
 }
@@ -942,8 +995,8 @@ extension View {
         modifier(Controllable(id: id, focus: focus))
     }
 
-    func focusSync(_ focus: FocusState<String?>.Binding) -> some View {
-        modifier(FocusSync(focus: focus))
+    func focusSync(_ focus: FocusState<String?>.Binding, active: Bool = true) -> some View {
+        modifier(FocusSync(focus: focus, active: active))
     }
 
     /// Mac: Esc goes back one step (detail and show page); otherwise nothing.
@@ -1077,6 +1130,11 @@ struct ServerDiscoveryView: View {
     }
 
     var body: some View {
+        // However the page was reached (link, menu, restored path): a child does not get to other servers
+        if ui.profile.isChild { ChildServerPage() } else { page }
+    }
+
+    private var page: some View {
         ScrollViewReader { reader in
             form
                 // iPhone: keep the code field, Confirm and the message above the keyboard
@@ -1384,7 +1442,7 @@ private struct SettingsTab: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 24) {
             if ui.profile.isChild {
-                entry("For Parents", symbol: "person.2", id: "settings_profile") { ui.profile.cardOpen = true }
+                entry("For Parents", symbol: "person.2", id: "settings_profile") { ui.profile.forParents() }
             } else { adultEntries }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
@@ -1435,6 +1493,12 @@ struct LibraryList: View {
     #if os(iOS)
     @Environment(\.horizontalSizeClass) private var width
     #endif
+    #if os(tvOS)
+    /// Sections already visited, with the server and profile they belong to: they stay built (`Kept`)
+    @State private var visited: Set<AppUI.LibrarySection> = []
+    @State private var visitedFor = ""
+    private var owner: String { "\(server.entered?.key ?? "")|\(ui.titleList.profile ?? "")" }
+    #endif
 
     var body: some View {
         #if os(tvOS)
@@ -1446,10 +1510,15 @@ struct LibraryList: View {
         }
         .toolbar(.hidden, for: .navigationBar)
         .preferredColorScheme(.dark)
+        .onChange(of: "\(owner)|\(ui.range.rawValue)", initial: true) {
+            if visitedFor != owner { visited = []; visitedFor = owner }
+            visited.insert(ui.range)
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.didReceiveMemoryWarningNotification)) { _ in visited = [ui.range] }
         #else
         let l = ui.titleList
         Group {
-            if ui.range == .start, l.search.isEmpty { StartPageView() } else { LibraryTiles() }
+            if ui.range == .start, l.search.isEmpty { StartPageView() } else { LibraryTiles(section: ui.range) }
         }
         #if os(iOS)
         .safeAreaInset(edge: .top, spacing: 0) { if width != .regular { SectionPills() } }
@@ -1480,10 +1549,13 @@ struct LibraryList: View {
         }
     }
 
-    /// Only the chosen tab shows something: four grids side by side computed every change of the list four times
+    /// The chosen tab, and those visited before: coming back to one does not build it again. Hidden they compute nothing
+    /// (`Kept`; four grids side by side once computed every change of the list four times). Not kept: the search, whose list is
+    /// another one each time, and everything of a child, where nothing may appear that was blocked meanwhile.
     @ViewBuilder private func content(_ b: AppUI.LibrarySection) -> some View {
-        if b == ui.range {
-            if b == .start { StartPageView() } else { LibraryTiles() }
+        let active = b == ui.range
+        if active || (visited.contains(b) && visitedFor == owner && b != .search && !ui.profile.isChild) {
+            if b == .start { StartPageView(active: active) } else { LibraryTiles(section: b, active: active) }
         } else {
             Color.clear
         }
@@ -1561,6 +1633,8 @@ struct TitleView: View {
     @Environment(AppUI.self) private var ui
     let id: String
     @FocusState private var focus: String?
+    /// Technology and identification below the header are built
+    @State private var lowerPart = Self.lowerPartAfterMs == 0
 
     var body: some View {
         let s = ui.titleState(id)
@@ -1574,6 +1648,8 @@ struct TitleView: View {
                 // focus. tvOS discards a focus on a row not yet created (finding Apple TV 15, run J:
                 // evidence:0, candidate:0 and matching_confirm remained unreachable, the focus stayed on Play)
                 .onChange(of: ui.focusTarget) { _, z in if let z { scroll.scrollTo(z, anchor: .center) } }
+                // Asked for before the lower part was there
+                .onChange(of: lowerPart) { if let z = ui.focusTarget { scroll.scrollTo(z, anchor: .center) } }
                 #endif
         }
         .sheet(isPresented: Bindable(s).isChangeMatchingOpen) { ChangeMatchingView(snapshot: s) }
@@ -1701,8 +1777,8 @@ struct TitleView: View {
                         .focusSection()
                         #endif
                 }
-                // A child gets the film and nothing about its technology
-                if !ui.profile.isChild {
+                // A child gets the film and nothing about its technology. It lies below the screen and follows after the first pictures
+                if !ui.profile.isChild, lowerPart {
                 if let dvd = s.convert {
                     TranscodeCard(snapshot: s, dvd: dvd, focus: $focus) { f in startPlaying(s, f, fromPoint: s.resumePosition(f.id)) }
                 }
@@ -1759,30 +1835,52 @@ struct TitleView: View {
             }
         }
         .task {
-            if ui.watchlist.snapshot == .unknown { await ui.watchlist.loadIfStale(server, list: ui.titleList) }
+            // Not while the page moves in
+            guard !lowerPart else { return }
+            try? await Task.sleep(for: .milliseconds(Self.lowerPartAfterMs))
+            lowerPart = true
+        }
+        .task {
+            s.assume(ui.continueWatching.statuses[id])
+            if server.isChild?() != true { s.showStored(server) }
+            // The stored title is on screen: its focus does not wait for the server
+            let early = Task { await startFocus(s) }
+            if ui.watchlist.snapshot == .unknown { Task { await ui.watchlist.loadIfStale(server, list: ui.titleList) } }
             await s.loadIfNeeded(server)
             await s.refreshStatus(server)
             Task { await s.loadChapters(server) }
             await s.loadOtherDiscs(server)
-            // Started: the focus goes straight to Continue Watching (otherwise to the first Play button). tvOS sets the
-            // first focus itself to the topmost button (the heart, if the server has a watchlist; it does not depend on
-            // `focus`, which is nil then); if the position belongs to a later version, go there as long as nobody has moved the
-            // focus yet (it is still on the first button of the page).
-            let earliest = s.variants.first.map { s.resumePosition($0.id) != nil ? "continue:\($0.id)" : "play:\($0.id)" }
-            let started = s.variants.first(where: { s.resumePosition($0.id) != nil && Playability($0.tech).variant }).map({ "continue:\($0.id)" })
-            #if os(tvOS)
-            let next = started ?? earliest
-            #else
-            let next = started
-            #endif
-            if ui.focusTarget == nil, s.title != nil, let target = next {
-                if focus == nil || focus == earliest {
-                    try? await Task.sleep(for: .milliseconds(200))
-                    if focus == nil || focus == earliest { focus = target }
-                }
-            }
+            await early.value
+            await startFocus(s)
         }
         .focusSync($focus)
+    }
+
+    #if os(tvOS)
+    private static let lowerPartAfterMs = 300
+    #else
+    private static let lowerPartAfterMs = 0
+    #endif
+
+    /// Started: the focus goes straight to Continue Watching (otherwise to the first Play button). tvOS sets the
+    /// first focus itself to the topmost button (the heart, if the server has a watchlist; it does not depend on
+    /// `focus`, which is nil then); if the position belongs to a later version, go there as long as nobody has moved the
+    /// focus yet (it is still on the first button of the page).
+    private func startFocus(_ s: TitleState) async {
+        let earliest = s.variants.first.map { s.resumePosition($0.id) != nil ? "continue:\($0.id)" : "play:\($0.id)" }
+        let started = s.variants.first(where: { s.resumePosition($0.id) != nil && Playability($0.tech).variant }).map({ "continue:\($0.id)" })
+        #if os(tvOS)
+        let next = started ?? earliest
+        #else
+        let next = started
+        #endif
+        guard ui.focusTarget == nil, s.title != nil, let target = next else { return }
+        // The button takes the focus once it is laid out, usually with the next picture
+        for _ in 0..<4 {
+            guard focus == nil || focus == earliest, focus != target else { return }
+            try? await Task.sleep(for: .milliseconds(50))
+            if focus == nil || focus == earliest { focus = target }
+        }
     }
 
     /// Control (`toActivate` matching_hint): like the button
@@ -1844,6 +1942,9 @@ struct TitleView: View {
             ui.jobs.playAfterTranscoding.insert(s.id)
             await s.reload(server)
             s.noticeWhilePlaying = s.convert == nil ? ErrorText.display(f) : nil
+        } catch let f as ControlError where f.code == KidsTime.askedCode || f.code == "kids_time_over" {
+            // The question or the goodbye is on the screen (KidsTimeViews.swift)
+            s.noticeWhilePlaying = nil
         } catch {
             s.noticeWhilePlaying = ErrorText.display(error)
         }
@@ -2001,6 +2102,36 @@ struct PINDisplay: View {
     #endif
 }
 
+/// Content that stands still while its section is hidden: it keeps the view it last had and depends on nothing but the section.
+/// The sections share one list (`AppUI.titleList`), whose filter changes with the section. Other platforms show one section only.
+/// `state` names everything the content shows that can change while it is hidden: if it is the same on coming back, the view
+/// stays as it is (comparing some hundred unchanged tiles took the Apple TV 90 ms).
+struct Kept<Content: View>: View {
+    @Environment(AppUI.self) private var ui
+    let section: AppUI.LibrarySection
+    let state: () -> Int
+    @ViewBuilder let content: () -> Content
+    #if os(tvOS)
+    private final class Last { var view: AnyView?; var state = 0; var active = false }
+    @State private var last = Last()
+
+    var body: some View {
+        // Asked here and not handed in: on a change this view may be computed before its parent, with the list of the other section
+        let active = ui.range == section
+        if active || last.view == nil {
+            // Always computed, so that this view depends on what the content reads
+            let new = content(), now = state()
+            if last.active || last.view == nil || last.state != now { last.view = AnyView(new) }
+            last.state = now
+        }
+        last.active = active
+        return last.view
+    }
+    #else
+    var body: some View { content() }
+    #endif
+}
+
 /// Library as tiles (all platforms): row "Continue Watching", below it movies and shows as posters.
 /// tvOS: focus with the Siri Remote, card style. iPad/iPhone: touch. Mac: pointer, arrow keys and Return
 /// (selection = `ui.selection`). IDs as in `get_view`: `continueWatching:<title>`, `title:<id>`, `series:<key>`.
@@ -2008,6 +2139,9 @@ struct PINDisplay: View {
 /// setup card). The body is small; the grid (`TileGrid`) does not depend on the focus (docs/offen.md 0i).
 struct LibraryTiles: View {
     @Environment(AppUI.self) private var ui
+    /// Section shown, and whether it is on screen (tvOS keeps visited ones)
+    let section: AppUI.LibrarySection
+    var active = true
     @FocusState private var focus: String?
     /// tvOS: tile set by the start focus (as long as the focus stays there, it may move up)
     @State private var initialFocus: String?
@@ -2015,7 +2149,7 @@ struct LibraryTiles: View {
     private var firstTile: String? { TileGrid.firstTile(ui) }
 
     var body: some View {
-        TileGrid(focus: $focus)
+        TileGrid(section: section, active: active, focus: $focus)
             .equatable()
         #if os(tvOS)
         // Start focus on the first tile (otherwise it is on nothing, and "down" hits the tile below the search)
@@ -2024,7 +2158,7 @@ struct LibraryTiles: View {
         .task(id: firstTile) {
             // Empty only on the first focus after launch; later it is in the tab bar and stays there
             let emptyAllowed = !ui.initialFocusAssigned
-            guard (focus == nil && emptyAllowed) || (focus != nil && focus == initialFocus), ui.focusTarget == nil,
+            guard active, (focus == nil && emptyAllowed) || (focus != nil && focus == initialFocus), ui.focusTarget == nil,
                   let k = firstTile else { return }
             try? await Task.sleep(for: .milliseconds(150))
             if (focus == nil && emptyAllowed) || (focus != nil && focus == initialFocus) {
@@ -2034,7 +2168,7 @@ struct LibraryTiles: View {
         // After a setup card (full screen) tvOS puts the focus somewhere (search, grid). Below the card
         // nobody could choose: so to the first tile if the library is on top.
         .onChange(of: ui.setup.map == nil) { _, isOff in
-            guard isOff, ui.path.last == .library, !ui.settings else { return }
+            guard active, isOff, ui.path.last == .library, !ui.settings else { return }
             // tvOS restores a focus itself after closing, at varying times; reapply for up to 1.2 s
             Task { @MainActor in
                 for _ in 0..<3 {
@@ -2046,7 +2180,7 @@ struct LibraryTiles: View {
             }
         }
         #endif
-        .focusSync($focus)
+        .focusSync($focus, active: active)
     }
 }
 
@@ -2056,13 +2190,24 @@ struct LibraryTiles: View {
 private struct TileGrid: View, Equatable {
     @Environment(ServerConnection.self) private var server
     @Environment(AppUI.self) private var ui
+    let section: AppUI.LibrarySection
+    let active: Bool
     let focus: FocusState<String?>.Binding
-    @State private var width: CGFloat = 1200
+    /// Measured width; until then that of the window, so that the first layout already has the right number of columns (a second
+    /// one with another number builds all tiles again, on every change of the section)
+    @State private var measured: CGFloat?
+    private var width: CGFloat { measured ?? max(300, ui.size.width - 2 * Self.rand - Self.safe) }
+    #if os(tvOS)
+    /// Overscan margin of the system, 80 pt on each side
+    private static let safe: CGFloat = 160
+    #else
+    private static let safe: CGFloat = 0
+    #endif
     /// Pages that scrolling after launch loaded for the remembered tile (at most ten)
     @State private var scrollLoadedMore = 0
 
     /// The focus is a binding to `LibraryTiles`; it does not count (otherwise every press would recompute the body)
-    nonisolated static func == (a: Self, b: Self) -> Bool { true }
+    nonisolated static func == (a: Self, b: Self) -> Bool { a.active == b.active && a.section == b.section }
     #if os(tvOS)
     /// tvOS: the grid shows this many tiles; it grows by `step` when the focus approaches the end.
     /// On every press the focus engine evaluates the focus regions of all tiles in the grid, including those not yet
@@ -2088,6 +2233,7 @@ private struct TileGrid: View, Equatable {
     @ScaledMetric(relativeTo: .caption) private var desiredWidth: CGFloat = Self.baseWidth
     private var tileWidth: CGFloat { min(desiredWidth, max(Self.baseWidth, (width - Self.distance) / 2)) }
 
+    private static let top = "library_top"
     private var columns: Int { max(2, Int((width + Self.distance) / (tileWidth + Self.distance))) }
 
     /// Scrolling ended: remember the topmost visible tile of the grid (tvOS: the one with the focus). If a tile of the
@@ -2175,6 +2321,32 @@ private struct TileGrid: View, Equatable {
     }
 
     var body: some View {
+        Kept(section: section, state: { state }) { page }
+        // Appeared again (back from title, show, playback, another section): only reload what is older than 30 s or has
+        // changed through a playback (abgleich.md 16: otherwise progress, watchlist and episodes on every way back)
+        .task(id: active) {
+            let l = ui.titleList
+            if active, l.loadedFor != nil {
+                await ui.continueWatching.loadIfStale(server, list: l)
+                await ui.watchlist.loadIfStale(server, list: l)
+            }
+        }
+    }
+
+    /// What `page` shows, for `Kept`
+    private var state: Int {
+        let l = ui.titleList
+        var h = Hasher()
+        for e in l.visible { h.combine(e.id) }
+        h.combine(l.groupedRevision); h.combine(l.queryKey); h.combine(l.formatFilter); h.combine(l.loading); h.combine(l.loadedFor)
+        h.combine(l.total); h.combine(l.next == nil); h.combine(l.message); h.combine(l.genresAvailable)
+        for g in l.genreButtons { h.combine(g.id); h.combine(g.name); h.combine(g.count) }
+        h.combine(columns); h.combine(server.paired); h.combine(server.entered?.name); h.combine(ui.restoration.scrollTarget)
+        h.combine(ui.continueWatching.message); h.combine(ui.continueWatching.actionError)
+        return h.finalize()
+    }
+
+    @ViewBuilder private var page: some View {
         let l = ui.titleList, w = ui.continueWatching
         @Bindable var list = l
         // Location of the stutters (finding 12): every recomputation of this body counts (diagnose ui grid body counter)
@@ -2288,7 +2460,10 @@ private struct TileGrid: View, Equatable {
                 }
             }
             .padding(.horizontal, Self.rand)
-            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 - 2 * Self.rand }
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: {
+                // The same width again is no news: setting it would compute the page a second time
+                if abs($0 - 2 * Self.rand - width) > 0.5 { measured = $0 - 2 * Self.rand }
+            }
         }
         .uiBackground(Palette.libraryBase)
         // Scroll position for relaunch: visible tiles of the grid (without observation, recomputes nothing)
@@ -2302,10 +2477,14 @@ private struct TileGrid: View, Equatable {
             if phase == .idle, remember { rememberScrollPosition(all) }
         }
         .task(id: scrollTaskID) { await scrollToTarget(all, scroll: scroll) }
+        #if !os(tvOS)
+        // A new query starts at the top: scrolled far down, the shorter list left an empty page behind
+        .onChange(of: l.queryKey) { if wh.scrollTarget == nil { scroll.scrollTo(Self.top, anchor: .top) } }
+        #endif
         #if os(tvOS)
         // Focus request from the control (findings 11 and 12): in a small view of its own, so that this body does not depend on
         // `focusTarget` (otherwise every step of the control would recompute the whole grid, in the middle of scrolling)
-        .background { FocusTargetScroller(scroll: scroll, columns: columns, limit: $limit) }
+        .background { FocusTargetScroller(scroll: scroll, columns: columns, section: ui.range, limit: $limit) }
         #endif
         }
         #if !os(tvOS)
@@ -2343,14 +2522,6 @@ private struct TileGrid: View, Equatable {
             // The watchlist is secondary (startup sequence): at launch after catalog and Continue Watching
             await StartupSequence.deferred("watchlist")
             await ui.watchlist.loadIfStale(server, list: l)
-        }
-        // Appeared again (back from title, show, playback): only reload what is older than 30 s or has
-        // changed through a playback (abgleich.md 16: otherwise progress, watchlist and episodes on every way back)
-        .task {
-            if l.loadedFor != nil {
-                await w.loadIfStale(server, list: l)
-                await ui.watchlist.loadIfStale(server, list: l)
-            }
         }
         #if os(tvOS)
         // New query (search, filter, sorting): again with the first step
@@ -2410,6 +2581,7 @@ private struct TileGrid: View, Equatable {
         }
         .padding(.top, Self.headerTop)
         .focusArea()
+        .id(Self.top)
         if list.genresAvailable == true || server.paired { filterBar(list) }
     }
 
@@ -2433,7 +2605,7 @@ private struct TileGrid: View, Equatable {
         if !formats.isEmpty {
             HStack(spacing: 12) {
                 chip(String(localized: "All"), selected: list.formatFilter == nil, identifier: "format:all") { list.formatFilter = nil }
-                ForEach(formats, id: \.self) { f in
+                ReadyRow(formats) { f in
                     chip(f.name, selected: list.formatFilter == f, identifier: "format:\(f.identifier)") {
                         list.formatFilter = list.formatFilter == f ? nil : f
                     }
@@ -2491,7 +2663,7 @@ private struct TileGrid: View, Equatable {
             HStack(spacing: 14) {
                 #if os(tvOS)
                 // Server choice (stage A): on tvOS in the library, with the name of the shown server, at the front of the bar
-                if server.paired {
+                if server.paired, !ui.profile.isChild {
                     Button {
                         ui.serverPicker.open = true
                         ui.settings = true
@@ -2545,15 +2717,15 @@ private struct TileGrid: View, Equatable {
     }
 
     private func heading(_ l: TitleList) -> String {
-        if !l.search.isEmpty { return l.total.map { String(localized: "\(l.visible.count) of \($0)") } ?? String(localized: "\(l.visible.count) titles") }
+        let n = l.shownCountText
+        if !l.search.isEmpty { return n }
         if l.criteria.active {
             let genre = l.criteria.genre.map { id in l.genreName(id) ?? id }
             let parts = [genre, l.criteria.yearFrom == nil && l.criteria.yearTo == nil ? nil : l.criteria.yearRangeName].compactMap { $0 }
-            let n = l.total.map { String(localized: "\($0) titles") }
-            return ([parts.isEmpty ? String(localized: "All Titles") : parts.joined(separator: " · ")] + [n].compactMap { $0 }).joined(separator: " – ")
+            return "\(parts.isEmpty ? String(localized: "All Titles") : parts.joined(separator: " · ")) – \(n)"
         }
         // Design: "26 titles" next to the heading (entries: shows count once)
-        return String(localized: "\(l.visible.count) titles")
+        return n
     }
 
     private func openItem(_ identifier: String) {
@@ -2683,6 +2855,7 @@ private struct FocusTargetScroller: View {
     @Environment(AppUI.self) private var ui
     let scroll: ScrollViewProxy
     let columns: Int
+    let section: AppUI.LibrarySection
     @Binding var limit: Int
 
     var body: some View {
@@ -2690,7 +2863,7 @@ private struct FocusTargetScroller: View {
             .frame(width: 0, height: 0)
             .accessibilityHidden(true)
             .onChange(of: ui.focusTarget) { _, target in
-                guard let target else { return }
+                guard let target, ui.range == section else { return }
                 let all = ui.titleList.visible
                 guard let i = all.firstIndex(where: { $0.id == target }) else { return }
                 let now = ui.focus.flatMap { f in all.firstIndex { $0.id == f } }

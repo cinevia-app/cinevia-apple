@@ -5,7 +5,7 @@ import XCTest
 ///
 ///     scripts/demo-server.sh --background
 ///     TEST_RUNNER_CINEVIA_DEMO=http://127.0.0.1:8799 xcodebuild test -project Cinevia.xcodeproj -scheme Cinevia-iOS \
-///       -destination 'platform=iOS Simulator,name=iPhone 17' -only-testing:Cinevia-iOS-UITests/MetadatenTests
+///       -destination 'platform=iOS Simulator,name=iPhone 17' -only-testing:Cinevia-iOS-UITests/MetadataTests
 ///
 /// Identifiers only, also runs with `-testLanguage en`. Changes nothing on the server; the age rating PIN comes as a
 /// launch argument (`-ageRating-pin`, only in memory), the keychain stays untouched.

@@ -57,7 +57,7 @@ enum TopShelfWriter {
                 for x in l {
                     var image: String?
                     for k in [x.titleID] + (x.series.map { [$0] } ?? []) {
-                        guard let content = await PosterDiskCache(server: e.key, title: k).readFile(), !content.data.isEmpty else { continue }
+                        guard let content = await PosterDiskCache(server: e.key, title: k).readFile(), !content.data.isEmpty, !Task.isCancelled else { continue }
                         let name = k.map { $0.isLetter || $0.isNumber || $0 == "-" ? $0 : "_" } + ".jpg"
                         if (try? content.data.write(to: folder.appending(path: String(name)), options: .atomic)) != nil { image = String(name) }
                         break
@@ -75,6 +75,8 @@ enum TopShelfWriter {
             }
             let list = await row(next)
             let watchlistRow = await row(watchlistPart)
+            // Meanwhile another run took over, or there is no server any more
+            guard !Task.isCancelled else { return }
             let title = profileName.map { String(localized: "Continue Watching · \($0)") } ?? String(localized: "Continue Watching")
             let s = TopShelfSnapshot(heading: title, server: e.name, serverID: e.serverID, created: Date(), items: list,
                                           watchlistHeading: watchlistRow.isEmpty ? nil : String(localized: "Watchlist"),
@@ -88,6 +90,17 @@ enum TopShelfWriter {
                 lastError = "\(error)"
             }
         }
+        #endif
+    }
+
+    /// The last server was removed or the demo ended: its titles leave the home screen
+    static func clear() {
+        #if os(tvOS)
+        running?.cancel()
+        guard TopShelfSnapshot.readInto() != nil else { return }
+        TopShelfSnapshot.clear()
+        TVTopShelfContentProvider.topShelfContentDidChange()
+        LaunchArguments.log("TOPSHELF cleared")
         #endif
     }
 

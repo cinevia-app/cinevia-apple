@@ -26,6 +26,7 @@ final class AccessibilityTests: XCTestCase {
         "detail dynamic-type -",               // "Chapters (12)", playability reason (caption) in the list
         "settings contrast -",            // Done button (glass) and section footers in system color
         "settings dynamic-type -",        // Done button, picker label, section footer
+        "settings dynamic-type performance_open", // button in the list row: size limited by the system, like jobs job_cancel
         "settings text-cropped -",  // picker value "Same as System (…)" truncated in the menu
         "metadata element -",                 // like detail: text in the demo poster
         "metadata text-cropped -",      // like detail: plot with hyphenation
@@ -212,7 +213,7 @@ final class AccessibilityTests: XCTestCase {
             .firstMatch.waitForExistence(timeout: 30), "Library")
         try check(app, "library")
 
-        // Series and episode: CINEVIA_SERIES/_FOLGE, otherwise the library's first series and its first episode (Pi: Akte X,
+        // Series and episode: CINEVIA_SERIES/_EPISODE, otherwise the library's first series and its first episode (Pi: Akte X,
         // demo server: Die Sternwarte von Oedmark), without fixed identifiers
         let seriesTile = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'series:'")).firstMatch
         let series = env["CINEVIA_SERIES"] ?? (seriesTile.waitForExistence(timeout: 10) ? String(seriesTile.identifier.dropFirst("series:".count)) : "")
@@ -254,7 +255,7 @@ final class AccessibilityTests: XCTestCase {
     /// filter bar, detail page with all fields, series with episode texts, locked detail page (FSK 18 with limit 16),
     /// age rating settings page before and after the PIN.
     ///
-    ///     TEST_RUNNER_CINEVIA_DEMO=http://127.0.0.1:8799 xcodebuild test … -only-testing:Cinevia-iOS-UITests/BarrierefreiheitTests
+    ///     TEST_RUNNER_CINEVIA_DEMO=http://127.0.0.1:8799 xcodebuild test … -only-testing:Cinevia-iOS-UITests/AccessibilityTests
     /// New views of engine session 9 against the demo server (two profiles): "Who's watching?" card and the
     /// settings with the profile row.
     func testAuditProfiles() throws {
@@ -392,7 +393,7 @@ final class AccessibilityTests: XCTestCase {
     /// series view with "Convert season for this device", queue, converter settings and the sheet
     /// "Convert All DVDs".
     ///
-    ///     TEST_RUNNER_CINEVIA_TRANSCODE=http://127.0.0.1:8795 xcodebuild test … -only-testing:Cinevia-iOS-UITests/BarrierefreiheitTests/testAuditUmwandeln
+    ///     TEST_RUNNER_CINEVIA_TRANSCODE=http://127.0.0.1:8795 xcodebuild test … -only-testing:Cinevia-iOS-UITests/AccessibilityTests/testAuditUmwandeln
     func testAuditTranscode() throws {
         guard let server = env["CINEVIA_TRANSCODE"] else { throw XCTSkip("CINEVIA_TRANSCODE missing (convert-mock)") }
         var r = URLRequest(url: URL(string: "\(server)/mock/reset?hold=1")!)

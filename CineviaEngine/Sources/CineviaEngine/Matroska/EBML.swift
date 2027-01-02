@@ -137,6 +137,8 @@ struct EBMLBuffer {
                     throw EBMLError.invalidVint(offset: baseOffset + Int64(i))
                 }
                 let start = i + idLen + sizeLen
+                // The size field itself can reach beyond the parent
+                guard start <= range.upperBound else { break }
                 guard size != EBML.unknownSize, UInt64(range.upperBound - start) >= size else {
                     // Truncated last element: take what is there
                     if size != EBML.unknownSize {

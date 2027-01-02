@@ -11,8 +11,12 @@ import Observation
 final class KidsModel {
     /// nil: the server does not know the kids area, or has not been asked yet
     private(set) var area: KidsArea?
+    /// The server has said whether there is a kids area (`GET /kids`)
+    private(set) var answered = false
     /// Counts every decision; pages with lists reload afterwards
     private(set) var change = 0
+    /// Time rules of the child using this device (KidsTime.swift)
+    let time = KidsTime()
 
     /// A film or a series the parents decide about
     enum Item: Hashable, Identifiable {
@@ -41,8 +45,20 @@ final class KidsModel {
     }
 
     func load(_ server: ServerConnection) async {
-        guard server.paired, let c = server.client else { area = nil; return }
-        do { area = try await c.json(KidsArea.self, "GET", "/kids") } catch let f as ControlError where f.status == 404 { area = nil } catch {}
+        guard server.paired, let c = server.client else { return forget() }
+        do {
+            area = try await c.json(KidsArea.self, "GET", "/kids")
+            answered = true
+        } catch let f as ControlError where f.status == 404 {
+            area = nil
+            answered = true
+        } catch {}
+    }
+
+    /// Another server
+    func forget() {
+        area = nil
+        answered = false
     }
 
     private func client(_ server: ServerConnection) throws -> LibraryClient {
@@ -112,9 +128,21 @@ final class KidsModel {
         try await client(server).json(Items<UnratedEntry>.self, "GET", "/kids/unrated").items
     }
 
-    /// How many titles there are up to an age rating (after setting up a child)
+    /// How many films and shows there are up to an age rating (after setting up a child), as the library shows them
     func count(fsk: Int, server: ServerConnection) async -> Int? {
-        try? await client(server).json(SearchResult.self, "GET", "/titles", query: [.init(name: "fsk", value: "\(fsk)"), .init(name: "limit", value: "1")]).total
+        guard let c = try? client(server) else { return nil }
+        func page(_ kind: TitleKind, _ limit: Int, _ after: String? = nil) async -> SearchResult? {
+            try? await c.json(SearchResult.self, "GET", "/titles", query: [.init(name: "fsk", value: "\(fsk)"), .init(name: "kind", value: kind.rawValue),
+                                                                        .init(name: "limit", value: "\(limit)")] + (after.map { [.init(name: "after", value: $0)] } ?? []))
+        }
+        guard let films = await page(.movie, 1)?.total else { return nil }
+        var shows = Set<String>(), after: String?
+        repeat {
+            guard let p = await page(.episode, 200, after) else { return nil }
+            shows.formUnion(p.items.compactMap(\.series).map(Series.key))
+            after = p.next.map { "\($0)" }
+        } while after != nil
+        return films + shows.count
     }
 
     // MARK: Unused for a long time
@@ -126,7 +154,15 @@ final class KidsModel {
     /// Pure logic (tests)
     nonisolated static func isIdle(lastUsed: Date?, now: Date) -> Bool { lastUsed.map { now.timeIntervalSince($0) >= idle } ?? false }
 
-    static func wasIdle(_ d: UserDefaults, now: Date = Date()) -> Bool { isIdle(lastUsed: d.object(forKey: lastUsedKey) as? Date, now: now) }
+    static func wasIdle(_ d: UserDefaults, now: Date = Date()) -> Bool {
+        #if DEBUG || TESTMODE
+        // Test: as if nobody had used the device for hours
+        if LaunchArguments.isSet("-kids-idle") { return true }
+        #endif
+        return isIdle(lastUsed: d.object(forKey: lastUsedKey) as? Date, now: now)
+    }
+    /// Setting of this device: an adult profile needs the parent PIN after every start of the app
+    static let pinAtStartKey = "app.kids.pin_at_start"
     static func used(_ d: UserDefaults, now: Date = Date()) { d.set(now, forKey: lastUsedKey) }
 }
 

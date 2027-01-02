@@ -22,7 +22,7 @@ import XCTest
 ///     scripts/demo-server.sh --background
 ///     scripts/image-sources-mock.py &
 ///     TEST_RUNNER_CINEVIA_SERVER2=http://127.0.0.1:8798 TEST_RUNNER_CINEVIA_SERVER2_TOKEN=<token> \
-///       TEST_RUNNER_CINEVIA_SERVER2_FILME=$PWD/build/server2/filme \
+///       TEST_RUNNER_CINEVIA_SERVER2_MOVIES=$PWD/build/server2/filme \
 ///       TEST_RUNNER_CINEVIA_FRAMES=http://127.0.0.1:8792 xcodebuild test -project Cinevia.xcodeproj -scheme Cinevia-iOS \
 ///       -destination 'platform=iOS Simulator,name=iPhone 17' -only-testing:Cinevia-iOS-UITests/SourcesPageTests
 @MainActor

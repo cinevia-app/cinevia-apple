@@ -11,6 +11,34 @@ enum MacEveryday {
     /// The window of the main view (the first one that reports in)
     @MainActor private(set) static weak var window: NSWindow?
     @MainActor private static var observer: [NSObjectProtocol] = []
+    /// Playback is over when its window closes (set by the app)
+    @MainActor static var onClose: (() -> Void)?
+    /// Esc during playback: true if it was used (set by the app)
+    @MainActor static var onEscape: (() -> Bool)?
+    @MainActor private static var escape: Any?
+
+    /// The bare Esc key did not reach the menu command while a film played in a window (test of 31 Dec 2026), so it is taken here.
+    /// Sheets keep their own Esc.
+    @MainActor static func watchEscape() {
+        guard escape == nil else { return }
+        escape = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { e in
+            guard e.keyCode == 53, e.modifierFlags.isDisjoint(with: [.command, .option, .control, .shift]) else { return e }
+            let number = e.windowNumber
+            let used = MainActor.assumeIsolated {
+                guard let w = window, w.windowNumber == number, w.attachedSheet == nil else { return false }
+                return onEscape?() == true
+            }
+            return used ? nil : e
+        }
+    }
+
+    /// Cursor into the search field of the toolbar, also when it is shrunk to an icon
+    @MainActor static func beginSearch() -> Bool {
+        guard let item = window?.toolbar?.items.compactMap({ $0 as? NSSearchToolbarItem }).first else { return false }
+        window?.makeKeyAndOrderFront(nil)
+        item.beginSearchInteraction()
+        return true
+    }
 
     /// From the main view's window: apply the remembered frame (not in full screen, only if it fits on a screen)
     /// and remember every change. Own key instead of AppKit autosave: SwiftUI sets its own autosave name on the
@@ -34,12 +62,22 @@ enum MacEveryday {
                 observer.append(NotificationCenter.default.addObserver(forName: n, object: w, queue: .main) { _ in
                     MainActor.assumeIsolated {
                         // Do not remember full screen (next launch starts windowed)
-                        guard let f = window, !f.styleMask.contains(.fullScreen) else { return }
-                        UserDefaults.standard.set(NSStringFromRect(f.frame), forKey: key)
+                        if let f = window, !f.styleMask.contains(.fullScreen) {
+                            UserDefaults.standard.set(NSStringFromRect(f.frame), forKey: key)
+                        }
+                        if n == NSWindow.willCloseNotification { closed() }
                     }
                 })
             }
         }
+    }
+
+    /// The app goes on without a window; the next one is remembered anew
+    @MainActor private static func closed() {
+        observer.forEach { NotificationCenter.default.removeObserver($0) }
+        observer = []
+        window = nil
+        onClose?()
     }
 
     private nonisolated(unsafe) static var activity: NSObjectProtocol?

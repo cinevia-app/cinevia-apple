@@ -72,7 +72,7 @@ public struct DiscImageFileProvider: CineviaEngine.FileProvider {
 
     public func contents(of path: String) async throws -> Data? {
         guard let e = try await entry(path), !e.isDirectory else { return nil }
-        guard e.size <= UInt64(Self.contentsLimit) else { throw CineviaEngine.FileProviderError.tooLarge(path, Int(e.size)) }
+        guard e.size <= UInt64(Self.contentsLimit) else { throw CineviaEngine.FileProviderError.tooLarge(path, Int(clamping: e.size)) }
         return try await DiscImageFile(source: source, item: e).read(at: 0, count: Int(e.size))
     }
 
@@ -94,27 +94,28 @@ public struct DiscImageFile: ByteSource {
     let source: any ByteSource
     public let item: DiscImageItem
 
-    public func length() async throws -> Int64? { Int64(item.size) }
+    public func length() async throws -> Int64? { Int64(clamping: item.size) }
     public var description: String { "\(item.name) in image \(source.description)" }
     public var isRemote: Bool { source.isRemote }
     /// Extents in the file system before merging (diagnostics)
     public var extentCount: Int { item.extents }
 
     public func read(at offset: Int64, count: Int) async throws -> Data {
-        let size = Int64(item.size)
+        // Sizes and positions come from the directory of the image, which can be damaged
+        let size = Int64(clamping: item.size)
         guard offset >= 0, offset < size, count > 0 else { return Data() }
-        let end = min(size, offset + Int64(count))
+        let end = offset + min(size - offset, Int64(count))
         var out = Data()
-        out.reserveCapacity(Int(end - offset))
+        out.reserveCapacity(Int(min(end - offset, 64 << 20)))
         var filePos: Int64 = 0
         for a in item.sections {
-            let aEnd = filePos + Int64(a.length)
+            guard let aEnd = FileNumbers.position(filePos, plus: UInt64(a.length)) else { throw ByteSourceError.readFailed(EIO) }
             defer { filePos = aEnd }
             if aEnd <= offset { continue }
             if filePos >= end { break }
             let from = max(offset, filePos), to = min(end, aEnd)
             if let p = a.position {
-                var pos = Int64(p) + from - filePos
+                guard var pos = FileNumbers.position(from - filePos, plus: UInt64(p)) else { throw ByteSourceError.readFailed(EIO) }
                 var left = Int(to - from)
                 while left > 0 {
                     let d = try await source.read(at: pos, count: left)

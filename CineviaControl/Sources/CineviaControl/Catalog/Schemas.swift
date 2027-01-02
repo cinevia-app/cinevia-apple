@@ -153,7 +153,7 @@ public enum Schemas {
         "screen": text("server = server choice (found on the network, address, connect); server_state = Settings > server status "
                        + "with sources and their links; server_choice = paired servers with traffic light",
                        enumeration: ["selection", "server", "library", "series", "title", "playback", "settings", "control",
-                                     "jobs", "not_playable", "damaged", "server_state", "server_choice", "profile_picker", "restore",
+                                     "jobs", "not_playable", "damaged", "performance", "server_state", "server_choice", "profile_picker", "restore",
                                      "setup"]),
         "revealed": list(text(), "Revealed parts, e.g. bedienung, tracks, pairing"),
         "focus": text("Element with focus (tvOS: focus engine) or last activated"),

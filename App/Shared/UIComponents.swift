@@ -325,6 +325,23 @@ struct Badge: View {
     #endif
 }
 
+/// `ForEach` for use inside `ViewThatFits`. There iOS 18 calls the content closure on its render thread; a closure that belongs to the
+/// main actor ends the app (crash report of 29 Dec 2026, iPhone XS Max). This one belongs to no actor and only hands out views that the
+/// main actor has built before.
+struct ReadyRow<ID: Hashable & Sendable, Item: View>: View {
+    struct Entry: Identifiable {
+        let id: ID
+        let view: Item
+    }
+    private let entries: [Entry]
+
+    init(_ ids: some Sequence<ID>, @ViewBuilder _ view: (ID) -> Item) { entries = ids.map { .init(id: $0, view: view($0)) } }
+
+    var body: some View { Self.row(entries) }
+
+    nonisolated static func row(_ entries: [Entry]) -> ForEach<[Entry], ID, Item> { ForEach(entries) { $0.view } }
+}
+
 /// Badges in a line that wraps (iPhone)
 struct BadgeRow: View {
     let texts: [String]
@@ -332,10 +349,10 @@ struct BadgeRow: View {
     var body: some View {
         if !texts.isEmpty {
             ViewThatFits(in: .horizontal) {
-                HStack(spacing: 10) { ForEach(texts, id: \.self) { Badge(text: $0) } }
+                HStack(spacing: 10) { ReadyRow(texts) { Badge(text: $0) } }
                 VStack(alignment: .leading, spacing: 8) {
-                    HStack(spacing: 8) { ForEach(texts.prefix(2), id: \.self) { Badge(text: $0) } }
-                    HStack(spacing: 8) { ForEach(texts.dropFirst(2), id: \.self) { Badge(text: $0) } }
+                    HStack(spacing: 8) { ReadyRow(texts.prefix(2)) { Badge(text: $0) } }
+                    HStack(spacing: 8) { ReadyRow(texts.dropFirst(2)) { Badge(text: $0) } }
                 }
             }
             .accessibilityElement(children: .combine)
@@ -393,6 +410,7 @@ struct BackgroundLayer: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .init(horizontal: .center, vertical: .top))
                     .transition(.opacity)
                     .identifier("background")
+                    .onAppear { if kind == .start { Speed.mark(.headerImage) } }
             } else if let poster {
                 // Fallback: poster soft and dark as a surface (on the right, where the image would otherwise be)
                 // A poster shrunk to 24 px, smoothly upscaled: looks like heavy blur without every draw
@@ -642,7 +660,8 @@ struct Row<Content: View>: View {
         VStack(alignment: .leading, spacing: Self.headerSpacing) {
             RowHeader(text: title)
             ScrollView(.horizontal, showsIndicators: false) {
-                HStack(alignment: .top, spacing: distance) { content() }
+                // Only what is (nearly) in view: thirty tiles per row were built at every launch and every change of the section
+                LazyHStack(alignment: .top, spacing: distance) { content() }
                     .padding(.horizontal, Mass.rand)
                     .padding(.vertical, Self.focusSpace)
             }
@@ -720,6 +739,7 @@ struct LandscapeCard: View, Equatable {
         }
         .frame(width: Mass.cardWidth, alignment: .leading)
         .task(id: titleID) { await st.loadHeader(server) }
+        .onAppear { Speed.mark(.tile) }
     }
 
     @ViewBuilder private func image(hasBackground: Bool) -> some View {

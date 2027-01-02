@@ -101,11 +101,14 @@ extension ServerConnection {
 
     /// PUT /progress/{title}. 409 (server has a newer state) counts as done.
     func reportProgress(_ title: String, _ m: ProgressMessage) async throws -> ProgressResponse {
-        let c = try pairedClient()
+        try await Self.reportProgress(title, m, pairedClient())
+    }
+
+    static func reportProgress(_ title: String, _ m: ProgressMessage, _ c: LibraryClient) async throws -> ProgressResponse {
         do {
             let a = try await c.sendMessage("PUT", "/progress/\(Self.pathComponent(title))", body: try JSONEncoder().encode(m))
             return .snapshot(try JSONDecoder().decode(PlaybackProgress.self, from: a.data))
-        } catch let f as ControlError where f.status == 404 && Self.isUnknownPath(f) {
+        } catch let f as ControlError where f.status == 404 && isUnknownPath(f) {
             return .notSupported
         } catch let f as ControlError where f.status == 409 {
             return .none
@@ -260,7 +263,12 @@ final class ProgressReporter {
     /// Measurement run without humans (DiagnoseLauf, `-diag.play`): report nothing to the server so that the
     /// state for Continue Watching stays untouched (`-diag.progress 1` reports anyway)
     @ObservationIgnored static var isIdle = false
-    init() { Self.shared = self }
+    init(defaults: UserDefaults = .standard, retryAfter: TimeInterval = 60) {
+        self.defaults = defaults
+        self.retryAfter = retryAfter
+        pending = Self.loadPending(defaults)
+        Self.shared = self
+    }
     private(set) var status = "–"
     private(set) var reported = 0
     @ObservationIgnored private var work: Task<Void, Never>?
@@ -276,34 +284,52 @@ final class ProgressReporter {
         var position: Double
         var duration: Double
         var playing: Bool
+        /// Counts every opening (`AppSession.generation`)
+        var run = 0
     }
 
     func start(server: ServerConnection, session: AppSession, engine: PlaybackEngine) {
+        start(server: server) {
+            session.titleID.map { t in
+                Status(title: t, file: session.fileID, position: engine.currentTime, duration: engine.duration,
+                       playing: engine.state == .playing, run: session.generation)
+            }
+        }
+    }
+
+    /// `playback`: what is playing right now, asked every `interval`
+    func start(server: ServerConnection, interval: Duration = .seconds(2), playback: @escaping @MainActor () -> Status?) {
         guard work == nil else { return }
         work = Task { [weak self] in
             var last: Status?
             var sent: Status?
+            // Server the current playback comes from
+            var from: Account?
             while !Task.isCancelled {
-                try? await Task.sleep(for: .seconds(2))
+                try? await Task.sleep(for: interval)
                 guard let self else { return }
                 if Self.isIdle { last = nil; continue }
-                let now: Status? = session.titleID.map { t in
-                    Status(title: t, file: session.fileID, position: engine.currentTime, duration: engine.duration,
-                          playing: engine.state == .playing)
+                if let t = self.retryAt, t < Date() {
+                    self.retryAt = nil
+                    await self.reportLater(server)
                 }
-                // Title switched or closed: report the last state of the previous one
-                if let l = last, l.title != now?.title, l != sent {
-                    await self.report(l, server)
-                    sent = l
+                let now = playback()
+                // Title or server switched, or closed: report the last state of the previous one, to its own server
+                let new = now.flatMap { n in self.account(server, last?.title == n.title && last?.run == n.run ? from : nil) }
+                if let l = last, let f = from, l.title != now?.title || f.key != new?.key {
+                    if l != sent { await self.report(l, f, server) }
+                    sent = nil
+                    last = nil
                 }
+                from = new
                 if let j = now, j.position > 0, j.duration > 0 {
                     let g = sent?.title == j.title ? sent : nil
                     // `-ruckel-without progress`: do not report periodically while playing (narrowing down, run AL)
                     let periodicEnabled = !StutterLog.off("progress")
                     let due = g == nil ? j.playing && j.position >= 5 && periodicEnabled
                         : (j.playing != g!.playing) || (j.playing && periodicEnabled && abs(j.position - g!.position) >= 30)
-                    if due {
-                        await self.report(j, server)
+                    if due, let from {
+                        await self.report(j, from, server)
                         sent = j
                     }
                     last = j
@@ -316,27 +342,67 @@ final class ProgressReporter {
 
     /// The app goes to the background: report the position right away, the loop above may not run again before that
     func reportNow(server: ServerConnection, session: AppSession, engine: PlaybackEngine) async {
-        guard !Self.isIdle, let t = session.titleID, engine.currentTime > 0, engine.duration > 0 else { return }
+        guard !Self.isIdle, let t = session.titleID, engine.currentTime > 0, engine.duration > 0,
+              let from = account(server, nil) else { return }
         await report(Status(title: t, file: session.fileID, position: engine.currentTime, duration: engine.duration,
-                            playing: engine.state == .playing), server)
+                            playing: engine.state == .playing), from, server)
     }
 
-    private func report(_ s: Status, _ server: ServerConnection) async {
+    /// Access to the server a title is played from; stays valid when the app switches to another server
+    private struct Account {
+        var key: String
+        var client: LibraryClient
+    }
+
+    /// The server in use. `known`: the same playback goes on, it stays with its server even if the app switches meanwhile; made
+    /// anew only when that server got another address or key (at home, away, id learned).
+    private func account(_ server: ServerConnection, _ known: Account?) -> Account? {
+        let e = server.paired ? server.entered : nil
+        if let known {
+            guard let e, (known.key == e.key) != (known.client.address == e.address) else { return known }
+        }
+        guard let e, let c = server.client else { return nil }
+        return Account(key: e.key, client: c)
+    }
+
+    private func report(_ s: Status, _ from: Account, _ server: ServerConnection) async {
         StutterLog.shared.work("progress", detail: s.playing ? "playing" : "stopped")
         let m = ProgressMessage(position: (s.position * 10).rounded() / 10, duration: s.duration, fileId: s.file,
                                    watched: Self.isWatched(s.position, of: s.duration) ? true : nil, changedAt: AppFacade.now())
-        await sendMessage(s.title, m, server)
+        // Meanwhile the app may have learned the server's id (the key moves from the address to it)
+        let e = server.entered
+        let key = e.flatMap { $0.address == from.client.address ? $0.key : nil } ?? from.key
+        await sendMessage(s.title, m, Account(key: key, client: from.client))
     }
 
-    /// Sends a state; if the connection fails (server gone), it stays pending (`pending`, the newest per title,
-    /// also across a restart) and goes out with `reportLater` once the server is back. `changed_at` stays the time of
-    /// the measurement: the server only takes it if it has no newer one (otherwise 409, then it counts as done).
+    private enum Outcome {
+        /// Taken, or the server will never take it
+        case done
+        /// Nobody has stored it: stays pending. `others`: worth trying the next title
+        case open(others: Bool)
+    }
+
+    /// What an error means for the state. Only a final answer (4xx about this title or request) ends it; server gone,
+    /// overloaded (429), broken (5xx) or access not valid right now (401: the pairing can come back) do not.
+    private static func outcome(_ error: Error) -> Outcome {
+        // Not from the server: cancelled, or an answer (so it was taken) that cannot be read
+        guard let f = error as? ControlError else { return error is CancellationError ? .open(others: false) : .done }
+        if f.isConnectionError || [401, 429].contains(f.status) { return .open(others: false) }
+        // `LibraryClient` passes on some statuses, everything else arrives as 502 with the server's code
+        let final = [403, 404, 409, 410].contains(f.status) || ["invalid_request", "etag_stale", "method_not_allowed", "not_supported"].contains(f.code)
+        return final ? .done : .open(others: true)
+    }
+
+    /// Sends a state; as long as no server has stored it, it stays pending (`pending`, the newest per title,
+    /// also across a restart) and goes out with `reportLater`, once the server is back or a minute later. `changed_at` stays
+    /// the time of the measurement: the server only takes it if it has no newer one (otherwise 409, then it counts as done).
     @discardableResult
-    private func sendMessage(_ title: String, _ m: ProgressMessage, _ server: ServerConnection) async -> Bool {
-        guard let address = server.key, notSupported != address else { return true }
-        var done = true
+    private func sendMessage(_ title: String, _ m: ProgressMessage, _ to: Account) async -> Outcome {
+        let address = to.key
+        guard notSupported != address else { return .done }
+        var outcome = Outcome.done
         do {
-            switch try await server.reportProgress(title, m) {
+            switch try await ServerConnection.reportProgress(title, m, to.client) {
             case .snapshot(let f):
                 reported += 1
                 afterReport?()
@@ -348,13 +414,16 @@ final class ProgressReporter {
                 status = "off: server does not know /progress"
             }
         } catch let f as ControlError where f.isConnectionError {
-            done = false
+            outcome = Self.outcome(f)
             status = "waiting for the server: \(title) at \(TimeFormat.text(m.position))"
         } catch {
+            outcome = Self.outcome(error)
+            // The server is there, so no return will trigger it
+            if case .open = outcome { retryAt = Date().addingTimeInterval(retryAfter) }
             status = "error: \((error as? ControlError)?.message ?? error.localizedDescription)"
         }
         var a = pending
-        if done {
+        if case .done = outcome {
             // A newer state went through: the older pending one is obsolete
             if let old = a[address]?[title], old.changedAt <= m.changedAt { a[address]?[title] = nil }
         } else {
@@ -362,16 +431,18 @@ final class ProgressReporter {
         }
         if a != pending { pending = a }
         if LaunchArguments.diagnosis { LaunchArguments.log("PROGRESS \(status)") }
-        return done
+        return outcome
     }
+    @ObservationIgnored private var retryAt: Date?
+    @ObservationIgnored private let retryAfter: TimeInterval
 
     /// Pending states per server and title (UserDefaults `progress.pending`)
-    private(set) var pending: [String: [String: ProgressMessage]] = ProgressReporter.loadPending() {
+    private(set) var pending: [String: [String: ProgressMessage]] = [:] {
         didSet {
             defaults.set(try? JSONEncoder().encode(pending), forKey: "progress.pending")
         }
     }
-    @ObservationIgnored private let defaults = UserDefaults.standard
+    @ObservationIgnored private let defaults: UserDefaults
     /// States reported later since launch
     private(set) var reportedLater = 0
 
@@ -409,17 +480,19 @@ final class ProgressReporter {
         defaults.set(try? JSONEncoder().encode(a), forKey: "progress.pending")
     }
 
-    private static func loadPending() -> [String: [String: ProgressMessage]] {
-        guard let d = UserDefaults.standard.data(forKey: "progress.pending") else { return [:] }
+    private static func loadPending(_ defaults: UserDefaults) -> [String: [String: ProgressMessage]] {
+        guard let d = defaults.data(forKey: "progress.pending") else { return [:] }
         return (try? JSONDecoder().decode([String: [String: ProgressMessage]].self, from: d)) ?? [:]
     }
 
-    /// Server back (ConnectionWatchdog) or launch: report pending states, oldest first. If the connection fails again,
-    /// it stops (the next reconnect run continues).
+    /// Server back (ConnectionWatchdog), launch, or a minute after a server error: report pending states, oldest first. If the
+    /// connection fails again or the server is overloaded, it stops (the next run continues).
     func reportLater(_ server: ServerConnection) async {
-        guard let address = server.key, server.paired, let open = pending[address], !open.isEmpty else { return }
+        guard let to = account(server, nil), let open = pending[to.key], !open.isEmpty else { return }
         for (title, m) in open.sorted(by: { $0.value.changedAt < $1.value.changedAt }) {
-            guard await sendMessage(title, m, server) else { break }
+            if case .open(let others) = await sendMessage(title, m, to) {
+                if others { continue } else { break }
+            }
             reportedLater += 1
             LaunchArguments.log("PROGRESS reported later: \(title) at \(TimeFormat.text(m.position)) (\(m.changedAt))")
         }

@@ -8,7 +8,7 @@ import XCTest
 ///     scripts/demo-server.sh --background
 ///     scripts/connection-mock.py --long-file TestData/long_h264_aac.mkv --throttle 16000 &
 ///     TEST_RUNNER_CINEVIA_CONNECTION=http://127.0.0.1:8790 TEST_RUNNER_CINEVIA_CONNECTION_CONTROL=http://127.0.0.1:8791 \
-///       xcodebuild test … -only-testing:Cinevia-iOS-UITests/BewegungTests
+///       xcodebuild test … -only-testing:Cinevia-iOS-UITests/FileMotionTests
 @MainActor
 final class FileMotionTests: XCTestCase {
     var env: [String: String] { ProcessInfo.processInfo.environment }

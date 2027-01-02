@@ -59,7 +59,8 @@ A pull request is ready when:
 
 All code, identifiers, comments, docs and commit messages are English. `python3 scripts/language-check.py`
 checks this (CI runs it); German is allowed only in translations (`*.de.md`, the German values in the string
-catalogs). The user interface is English and German (`Localizable.xcstrings`); every new string needs both.
+catalogs). The user interface speaks the 24 official languages of the EU (`Localizable.xcstrings`). A new string needs all of
+them (`python3 scripts/localization.py check`); if you can only write some, say so in the pull request and we add the rest.
 Issues and discussions are welcome in English or German.
 
 ## Code of conduct

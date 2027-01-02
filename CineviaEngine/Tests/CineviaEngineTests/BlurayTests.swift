@@ -271,4 +271,75 @@ struct BlurayDiscTests {
     @Test func withoutBDMV() async {
         await #expect(throws: BlurayError.self) { try await BlurayDisc.open(MemoryFileProvider(files: [:])) }
     }
+
+    /// Hands out counting sources; the source of each clip opened last
+    final class CountingFileProvider: FileProvider, @unchecked Sendable {
+        let files: MemoryFileProvider
+        private let lock = NSLock()
+        private var opened: [String: CountingByteSource] = [:]
+        init(_ files: [String: Data]) { self.files = MemoryFileProvider(files: files) }
+        var description: String { "Memory, counted" }
+        subscript(_ path: String) -> CountingByteSource? { lock.withLock { opened[path] } }
+        func source(_ path: String) throws -> any ByteSource {
+            guard let d = files.files[path] else { throw FileProviderError.notFound(path) }
+            let s = CountingByteSource(data: d)
+            lock.withLock { opened[path] = s }
+            return s
+        }
+        func list(_ directory: String) async throws -> [String] { try await files.list(directory) }
+        func contents(of path: String) async throws -> Data? { files.files[path] }
+    }
+
+    /// Clip of 10 s: H.264 at 25 frames/s (key frame every second, 40 KB per frame) and AC-3; first PTS 900,000 (90 kHz)
+    static let tenSeconds: (data: Data, clpi: Data) = {
+        var w = DolbyVisionTSTests.TSWriter()
+        w.section(0, [0x00, 0xB0, 13, 0, 1, 0xC1, 0, 0, 0, 1, 0xE1, 0x00])
+        let it: [UInt8] = [0x1B, 0xF0, 0x11, 0xF0, 0x00, 0x81, 0xF1, 0x00, 0xF0, 0x00]
+        w.section(0x100, [0x02, 0xB0, UInt8(9 + it.count + 4), 0, 1, 0xC1, 0, 0, 0xF0, 0x11, 0xF0, 0x00] + it)
+        let sps: [UInt8] = [0, 0, 0, 1, 0x67, 0x64, 0x00, 0x28, 0xAC, 0xD9, 0x40, 0x78, 0x02, 0x27, 0xE5, 0x84, 0, 0, 3, 0, 4, 0, 0, 3, 0, 0xCA, 0x3C, 0x60, 0xC6, 0x58,
+                            0, 0, 0, 1, 0x68, 0xEB, 0xE3, 0xCB, 0x22, 0xC0]
+        let sound: [UInt8] = [0x0B, 0x77, 0, 0, 0x14, 0x40, 0x43, 0xE1] + [UInt8](repeating: 0x55, count: 760)
+        var entries: [(pts: Int64, spn: Int64)] = [], audio = 0
+        for n in 0..<250 {
+            let t = 900_000 + Int64(n) * 3600
+            if n % 25 == 0 { entries.append((t, Int64(w.out.count / 192))) }
+            w.pes(0x1011, (n % 25 == 0 ? sps + [0, 0, 0, 1, 0x65] : [0, 0, 0, 1, 0x41]) + [UInt8](repeating: 0x55, count: 40_000), pts: t, dts: t)
+            while audio * 2880 < (n + 1) * 3600 { w.pes(0x1100, sound, pts: 900_000 + Int64(audio) * 2880, dts: 900_000 + Int64(audio) * 2880); audio += 1 }
+        }
+        let clpi = BD.clpi(packets: w.out.count / 192, start: 450_000, end: 450_000 + 450_000,
+                           streams: [(0x1011, 0x1B, [0x61]), (0x1100, 0x81, [0x61] + BD.ascii("deu"))], videoPID: 0x1011, entries: entries)
+        return (Data(w.out), clpi)
+    }()
+
+    @Test("DIS-016: a clip begins at IN_time and ends at OUT_time", arguments: [2.0, 2.5])
+    func clipStartsAtInTimeAndStopsAtOutTime(inTime: Double) async throws {
+        let clip = Self.tenSeconds
+        let stn = BD.stn(video: [BD.video(0x1011)], audio: [BD.audio(0x1100, 0x81, "deu")], pg: [])
+        let duration = 5 - inTime
+        let items = ["00001", "00002"].map { BD.playItem(clip: $0, inTime: 450_000 + Int(inTime * 45_000), outTime: 450_000 + 5 * 45_000, stn: stn) }
+        let provider = CountingFileProvider(["BDMV/index.bdmv": Data("INDX0200".utf8), "BDMV/PLAYLIST/00001.mpls": BD.mpls(items: items, marks: [(1, 0, 450_000)]),
+                                             "BDMV/STREAM/00001.m2ts": clip.data, "BDMV/STREAM/00002.m2ts": clip.data,
+                                             "BDMV/CLIPINF/00001.clpi": clip.clpi, "BDMV/CLIPINF/00002.clpi": clip.clpi])
+        let d = try await MediaOpener.openDisc(provider)
+        #expect(await d.info.duration == .from(seconds: 2 * duration))
+        let r = await Damaged.readAll(d)
+        #expect(r.error == nil)
+        let picture = r.packets.filter { $0.track == 0x1011 }, sound = r.packets.filter { $0.track == 0x1100 }
+        let shown = picture.filter { !$0.isInvisible }.map(\.timestamp)
+        // Every picture of both items once, evenly across the boundary, nothing from before IN_time or after OUT_time
+        #expect(shown.first.map { $0 >= 0 && $0 < 40_000_000 } == true, "first picture at \(shown.first?.seconds ?? -1) s")
+        #expect(zip(shown, shown.dropFirst()).allSatisfy { $0 < $1 && $1 - $0 <= 60_000_000 })
+        #expect(shown.count == Int((2 * duration * 25).rounded(.up)) || shown.count == Int(2 * (duration * 25).rounded(.up)) || shown.count == 2 * Int(duration * 25), "\(shown.count) pictures")
+        #expect(shown.last.map { $0 < .from(seconds: 2 * duration) } == true)
+        #expect(sound.first.map { $0.timestamp > -32_000_000 } == true && zip(sound, sound.dropFirst()).allSatisfy { $1.timestamp > $0.timestamp - 32_000_000 },
+                "first sound at \(sound.first?.timestamp.seconds ?? -1) s")
+        #expect(picture.first?.isKeyframe == true)
+        // After OUT_time the rest of the file stays unread: at most two blocks of 1 MiB
+        let first = try #require(provider["BDMV/STREAM/00001.m2ts"])
+        #expect(first.furthest <= Int64(clip.data.count) / 2 + (2 << 20), "read up to \(first.furthest) of \(clip.data.count)")
+        // Jumps land in the right clip
+        let landed = try await d.seek(to: .from(seconds: duration + 1.2), track: nil)
+        #expect(landed <= .from(seconds: duration + 1.2) && landed >= .from(seconds: duration))
+        #expect(await Damaged.readAll(d).packets.last.map { $0.timestamp < .from(seconds: 2 * duration) } == true)
+    }
 }

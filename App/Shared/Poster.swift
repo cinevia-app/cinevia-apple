@@ -26,7 +26,7 @@ enum ImageKind: String, Sendable {
     case map
 
     /// Image kind in the server path (`/images/<path>`)
-    var path: String { self == .map ? "background" : rawValue }
+    var path: String { self == .map ? "backdrop" : rawValue }
 
     /// Folder under Caches
     var folder: String {
@@ -254,7 +254,7 @@ final class PosterCache {
         guard f.snapshot != .loading else { return }
         let key = server
         Task {
-            if let key { await PosterDiskCache(server: key, title: title, folder: kind.folder).refresh(fresh: -1) }
+            if let key { await PosterDiskCache(server: key, title: title, folder: kind.folder).invalidate() }
             guard server == key, f.snapshot != .loading else { return }
             if case .image(let b)? = f.snapshot { used -= b.bytesPerRow * b.height }
             f.snapshot = nil
@@ -316,7 +316,7 @@ final class PosterCache {
         let disk = PosterDiskCache(server: key, title: title, folder: kind.folder)
         let f = slots[title]
         Task {
-            await disk.refresh(fresh: -1)
+            await disk.invalidate()
             guard let f, server == key else { return }
             switch f.snapshot {
             case nil, .loading?: return
@@ -382,6 +382,12 @@ final class PosterCache {
     func appeared(_ title: String) { visibleCounts[title, default: 0] += 1 }
     func vanished(_ title: String) { visibleCounts[title] = max(0, (visibleCounts[title] ?? 1) - 1) }
 
+    /// Still on screen: drops out of memory last
+    func touch(_ title: String) {
+        tick += 1
+        if last[title] != nil { last[title] = tick }
+    }
+
     func request(_ title: String, _ connection: ServerConnection) {
         tick += 1
         last[title] = tick
@@ -394,8 +400,10 @@ final class PosterCache {
         let named = kind == .poster ? Self.reportedOrigins[title] : nil
         // Likewise "no poster": if the list names it only during loading, the image still came from disk
         let previouslyHad = kind == .poster ? Self.hadPoster[title] : nil
+        Speed.imageAsked()
         Task {
             await load(title, connection)
+            Speed.imageDone()
             if kind == .poster, let now = Self.reportedOrigins[title], now != named {
                 originChanged(title)
             } else if kind == .poster, previouslyHad != false, Self.hadPoster[title] == false, Self.knownOrigins[title] == nil,
@@ -411,6 +419,10 @@ final class PosterCache {
         var old = await disk.readFile()
         // Origin with which this image is fetched (stored next to the file afterwards)
         let origin = kind == .poster ? Self.reportedOrigins[title] : nil
+        // Only its time is up: show it now, ask the server in the background. Not if it is known to be a different image.
+        var showable = old.map { !$0.fresh && !$0.invalid && !$0.data.isEmpty } ?? false
+        if let a = old, let origin, a.origin != origin { showable = false }
+        if kind == .poster, Self.hadPoster[title] == false { showable = false }
         if let a = old, a.fresh, !a.data.isEmpty, let origin, a.origin != origin {
             // The disk holds an image of a different origin: do not show it, revalidate with If-None-Match
             old = PosterDiskCache.Content(data: a.data, etag: a.etag, fresh: false, origin: a.origin)
@@ -434,6 +446,12 @@ final class PosterCache {
             fromDisk += 1
             store(title, image)
             return
+        }
+        if showable, let old, let image = await Self.decoded(old.data, kind) {
+            guard server == e.key else { return }
+            fromDisk += 1
+            store(title, image)
+            await connection.addressSettled()
         }
         // Series (`ser-…`) via `/series/{id}/images/poster`, otherwise the title; candidates under the server's path
         let location = title.hasPrefix("ser-") ? "series" : "titles"
@@ -460,7 +478,7 @@ final class PosterCache {
                 // again, it requests again
                 await Self.season.leave()
                 skipped += 1
-                slot(title).snapshot = nil
+                if slot(title).snapshot == .loading { slot(title).snapshot = nil }
                 return
             }
             let result: Result<(Data, HTTPURLResponse?), Error>
@@ -475,22 +493,26 @@ final class PosterCache {
             let (d, h) = try result.get()
             let status = h?.statusCode ?? 0
             guard server == e.key else { return }
-            if status == 304, let old, !old.data.isEmpty, let image = await Self.decoded(old.data, kind) {
+            if status == 304, let old, !old.data.isEmpty {
                 confirmed += 1
                 await disk.refresh(fresh: Self.freshness(h), origin: origin)
-                store(title, image)
+                if case .image? = slot(title).snapshot {} else if let image = await Self.decoded(old.data, kind) { store(title, image) }
             } else if status == 200, let image = await Self.decoded(d, kind) {
                 fetched += 1
                 await disk.writeFile(d, etag: h?.value(forHTTPHeaderField: "ETag"), fresh: Self.freshness(h), origin: origin)
                 store(title, image)
+            } else if status != 404, case .image? = slot(title).snapshot {
+                // Server has trouble: the image shown stays
+                failure += 1
             } else {
+                if case .image(let b)? = slot(title).snapshot { used -= b.bytesPerRow * b.height }
                 slot(title).snapshot = .isNone
                 if status == 404 { withoutImage += 1; await disk.writeFile(Data(), etag: nil, fresh: Self.withoutDeadline) } else { failure += 1 }
             }
         } catch {
             guard server == e.key else { return }
             // Network error: an old file is better than nothing; otherwise retry on the next appearance
-            if let old, !old.data.isEmpty, let image = await Self.decoded(old.data, kind) {
+            if case .image? = slot(title).snapshot {} else if let old, !old.data.isEmpty, let image = await Self.decoded(old.data, kind) {
                 fromDisk += 1
                 store(title, image)
             } else {
@@ -502,6 +524,7 @@ final class PosterCache {
 
     /// Put an image into memory; above the limit the ones not requested for the longest drop out (not the new one)
     private func store(_ title: String, _ image: CGImage) {
+        if case .image(let b)? = slot(title).snapshot { used -= b.bytesPerRow * b.height }
         slot(title).snapshot = .image(image)
         used += image.bytesPerRow * image.height
         guard used > kind.memoryLimit else { return }
@@ -534,7 +557,7 @@ final class PosterCache {
     }
 
     nonisolated static func decoded(_ d: Data, _ kind: ImageKind = .poster) async -> CGImage? {
-        await Task.detached(priority: .utility) { image(d, kind) }.value
+        await Task.detached(priority: .userInitiated) { image(d, kind) }.value
     }
 
     /// JPEG, PNG, WebP via ImageIO, downscaled right away to tile size (poster: the longer side 2:3, i.e. width × 1.5)
@@ -559,6 +582,8 @@ struct PosterDiskCache: Sendable {
         let etag: String?
         let fresh: Bool
         var origin: String? = nil
+        /// Discarded on purpose (`invalidate`): it may be the wrong image
+        var invalid = false
     }
 
     init(server: String, title: String, folder: String = "Poster") {
@@ -572,12 +597,12 @@ struct PosterDiskCache: Sendable {
     }
 
     func readFile() async -> Content? {
-        await Task.detached(priority: .utility) {
+        await Task.detached(priority: .userInitiated) {
             guard let d = try? Data(contentsOf: file) else { return nil }
             let flow = (try? FileManager.default.attributesOfItem(atPath: file.path)[.modificationDate] as? Date) ?? .distantPast
             let etag = (try? String(contentsOf: etagFile, encoding: .utf8)).flatMap { $0.isEmpty ? nil : $0 }
             let origin = (try? String(contentsOf: originFile, encoding: .utf8)).flatMap { $0.isEmpty ? nil : $0 }
-            return Content(data: d, etag: etag, fresh: flow > Date(), origin: origin)
+            return Content(data: d, etag: etag, fresh: flow > Date(), origin: origin, invalid: flow <= Self.discarded)
         }.value
     }
 
@@ -596,6 +621,15 @@ struct PosterDiskCache: Sendable {
             try? FileManager.default.removeItem(at: file)
             try? FileManager.default.removeItem(at: etagFile)
             try? FileManager.default.removeItem(at: originFile)
+        }.value
+    }
+
+    private static let discarded = Date(timeIntervalSince1970: 1)
+
+    /// The image may be a different one by now: ask before showing it again
+    func invalidate() async {
+        await Task.detached(priority: .utility) {
+            try? FileManager.default.setAttributes([.modificationDate: Self.discarded], ofItemAtPath: file.path)
         }.value
     }
 

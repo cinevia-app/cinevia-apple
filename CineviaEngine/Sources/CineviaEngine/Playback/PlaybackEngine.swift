@@ -2324,6 +2324,7 @@ public final class PlaybackEngine {
         isSeeking = true
         isBuffering = false
         defer { isSeeking = false }
+        let read = feeder.map { (until: $0.snapshot.lastVideoPTS, tracks: $0.subtitleTracks) }
         await stopFeeder()
         startMeter.stopped()
         // Start right at an entry point: the way from there to the exact target costs decoding time and shows nothing
@@ -2373,7 +2374,7 @@ public final class PlaybackEngine {
         }
         let video = demuxTracks.first { $0.number == videoTrack }
         let audio = demuxTracks.first { $0.number == selectedAudioTrack }
-        subtitles.resetDecoders()
+        subtitles.jumped(to: target - Nanoseconds.from(seconds: subtitleOffset), readUntil: read?.until ?? 0, reading: read?.tracks ?? [])
         let subs = demuxTracks.filter {
             $0.kind == .subtitle && (SubtitleText.isText($0.codecID) || (SubtitleText.isBitmap($0.codecID) && $0.number == selectedSubtitleTrack))
         }
@@ -2412,10 +2413,14 @@ public final class PlaybackEngine {
         let prebuffer = bufferingProfile.prebuffer
         var deadline = Date().addingTimeInterval(5 + prebuffer)
         // Cancelled (close): do not spin until the deadline, `Task.sleep` then returns immediately. While the converter
-        // is being set up the deadline does not apply (before, the restart waited for it without a deadline); it starts
-        // afterwards
+        // is being set up another one applies (`converterSetupLimit`); this one starts afterwards
         while !(startsAtOnce ? f.isReadyForQuickStart(audio: !pictureFirst) : f.isPrerolled(prebuffer: prebuffer)), Date() < deadline || promise?.method.pending == true,
               feeder === f, !Task.isCancelled, number == seekNumber {
+            if let z = promise, z.method.pending, z.preparation.result == nil, z.preparation.age > converterSetupLimit {
+                giveUp(z.preparation)
+                z.method.fail()
+                break
+            }
             if let z = promise, z.method.pending, let r = z.preparation.result {
                 if let g = acceptConverter(z.preparation, r) {
                     let x = newSwitch(g)
@@ -2590,8 +2595,31 @@ public final class PlaybackEngine {
     /// `smoothing` lift it, like the lock)
     @ObservationIgnored private var setupFailed: (mode: Smoothing, format: VideoFormat, failure: String)?
 
+    /// A setup that takes longer than this (s) does not come back: the film starts without smoothing. The longest measured
+    /// one took 1.44 s.
+    @ObservationIgnored var converterSetupLimit: Double = 8
+    /// Setup beyond the limit that still occupies the processor: no second one beside it, it would hang as well
+    @ObservationIgnored private var hangingSetup: ConverterPreparation?
+
+    /// The setup does not come to an end: as if it had failed. If it does finish later, its converter is released.
+    private func giveUp(_ v: ConverterPreparation) {
+        discardPrepared()
+        let failure = Self.hangingText
+        setupFailed = (v.mode, v.format, failure)
+        activeSmoothing = .off
+        smoothingProblem = failure
+        targetRatePlan = nil
+        updateTargetRate()
+        logSmoothingEvent("Setup \(failure), given up after \(String(format: "%.1f", v.age)) s")
+    }
+    private static let hangingText = "Smoothing: setup not finished in time"
+
     private func prepareConverter(_ vf: VideoFormat, _ mode: Smoothing) {
         discardPrepared()
+        if let h = hangingSetup {
+            if h.result == nil { return }
+            hangingSetup = nil
+        }
         if let w = converter, w.mode == mode,
            CMFormatDescriptionEqual(w.format.formatDescription, otherFormatDescription: vf.formatDescription) { return }
         let work = workingSize(mode, vf)
@@ -2605,6 +2633,7 @@ public final class PlaybackEngine {
     private func discardPrepared() {
         guard let v = prepared else { return }
         prepared = nil
+        if v.result == nil, v.age > converterSetupLimit { hangingSetup = v }
         v.dismiss()
     }
 
@@ -2688,7 +2717,14 @@ public final class PlaybackEngine {
             return .normal
         }
         if prepared?.matches(mode, vf) != true { prepareConverter(vf, mode) }
-        guard let v = prepared else { return .normal }
+        guard let v = prepared else {
+            // An earlier setup still hangs
+            activeSmoothing = .off
+            smoothingProblem = Self.hangingText
+            targetRatePlan = nil
+            updateTargetRate()
+            return .normal
+        }
         if let r = v.result {
             return acceptConverter(v, r).map { .done($0) } ?? .normal
         }

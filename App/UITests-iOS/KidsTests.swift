@@ -43,7 +43,9 @@ final class KidsTests: XCTestCase {
 
     /// Back inside the settings sheet; the bar of the page behind it comes first
     func back(_ app: XCUIApplication) {
-        app.navigationBars.allElementsBoundByIndex.last?.buttons.element(boundBy: 0).tap()
+        let bars = app.navigationBars.allElementsBoundByIndex
+        let sheet = bars.last { $0.buttons.matching(identifier: "BackButton").firstMatch.exists } ?? bars.last { $0.buttons.firstMatch.exists }
+        sheet?.buttons.firstMatch.tap()
         Thread.sleep(forTimeInterval: 0.8)
     }
 

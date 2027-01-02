@@ -107,16 +107,22 @@ struct TransportStreamTests {
     @Test func dvbAudioAndSyncFrames() async throws {
         let d = try await open("h264_ac3_dvb.ts")
         #expect(await d.tracks.map(\.codecID) == ["V_MPEG4/ISO/AVC", "A_AC3"])
-        var frame = 0
+        var frame = 0, bytes = 0
         while let p = try await d.nextPacket() {
             guard p.track == 257 else { continue }
             for f in p.frames {
                 let h = try #require(AC3Header.parse(f))
                 #expect(h.frameSize == f.count)
                 frame += 1
+                bytes += f.count
             }
         }
-        #expect(frame == 938)
+        // Compared with the stream itself, read without the demuxer: nothing lost, nothing twice. How many frames ffmpeg
+        // writes depends on its version (938 or 939: priming of the AAC source at the start, padding at the end)
+        let stream = try Self.payload("h264_ac3_dvb.ts", pid: 257)
+        #expect(bytes == stream.data.count, "all bytes of the audio PES in sync frames")
+        #expect(frame == Self.syncFrames(stream.data), "every sync frame once")
+        #expect((937...940).contains(frame), "30 s at 31.25 sync frames/s, up to two more: \(frame)")
     }
 
     @Test(.enabled(if: FileManager.default.fileExists(atPath: TestData.url("h264_lpcm.m2ts").path)))
@@ -130,7 +136,42 @@ struct TransportStreamTests {
         #expect(f16.bytesPerFrame == 4 && f24.bytesPerFrame == 6) // packed, without 4-byte header
         var bytes: [UInt64: Int] = [:]
         while let p = try await d.nextPacket() { bytes[p.track, default: 0] += p.byteCount }
-        #expect(bytes[4352] == 10 * 48_000 * 4) // exactly 10 s: the PES header is stripped
-        #expect((bytes[4353] ?? 0) % 6 == 0)
+        // Exactly the audio of the stream (read without the demuxer) minus the 4-byte LPCM header of each PES. ffmpeg fills
+        // whole PES of 5 ms, one more or fewer depending on the version: 10 s up to 25 ms
+        for (track, frameBytes) in [(UInt64(4352), 4), (4353, 6)] {
+            let stream = try Self.payload("h264_lpcm.m2ts", pid: Int(track))
+            #expect(bytes[track] == stream.data.count - 4 * stream.pes, "track \(track): the PES header is stripped, nothing else")
+            #expect((bytes[track] ?? 0) % frameBytes == 0)
+            let seconds = Double(bytes[track] ?? 0) / Double(48_000 * frameBytes)
+            #expect(abs(seconds - 10) <= 0.025, "track \(track): \(seconds) s")
+        }
+    }
+
+    /// Payload of a PID, read independently of the demuxer: PES headers stripped, `pes` = how many there were
+    static func payload(_ name: String, pid: Int) throws -> (data: [UInt8], pes: Int) {
+        let b = [UInt8](try Data(contentsOf: TestData.url(name)))
+        // Blu-ray: 4 bytes of arrival time in front of each packet
+        let (size, sync) = name.hasSuffix(".m2ts") ? (192, 4) : (188, 0)
+        var data: [UInt8] = [], pes = 0
+        for start in stride(from: sync, to: b.count - 187, by: size) {
+            try #require(b[start] == 0x47, "sync byte at \(start)")
+            guard Int(b[start + 1] & 0x1F) << 8 | Int(b[start + 2]) == pid, b[start + 3] & 0x10 != 0 else { continue }
+            var i = start + 4
+            if b[start + 3] & 0x20 != 0 { i += 1 + Int(b[i]) }
+            if b[start + 1] & 0x40 != 0 { pes += 1; i += 9 + Int(b[i + 8]) }
+            data += b[i..<(start + 188)]
+        }
+        return (data, pes)
+    }
+
+    /// AC-3 sync frames that follow each other without a gap (frame size table of A/52 for 48 kHz)
+    static func syncFrames(_ b: [UInt8]) -> Int {
+        let words = [64, 80, 96, 112, 128, 160, 192, 224, 256, 320, 384, 448, 512, 640, 768, 896, 1024, 1152, 1280]
+        var i = 0, n = 0
+        while i + 5 <= b.count, b[i] == 0x0B, b[i + 1] == 0x77, b[i + 4] >> 6 == 0, Int(b[i + 4] & 0x3F) / 2 < words.count {
+            i += words[Int(b[i + 4] & 0x3F) / 2] * 2
+            n += 1
+        }
+        return i == b.count ? n : -1
     }
 }

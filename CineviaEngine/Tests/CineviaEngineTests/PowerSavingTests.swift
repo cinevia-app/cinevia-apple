@@ -65,35 +65,35 @@ struct PowerSavingTests {
     /// With the processor mock: no call while idle, source frames keep flowing; afterwards the same converter without reset
     /// again with interpolated frames
     @Test func idleWithoutCallAndResumeWithoutRestart() async throws {
-        let images = try StallTests.h264(count: 120)
+        let images = try StallTests.h264(count: 480)
         let mock = StallTests.Mock(hangAt: nil)
         let w = try StallTests.converter(images, mock)
         var output: [CMSampleBuffer] = []
-        // Until the processor has had 10 calls, in groups of six (at most 48 frames). Previously a fixed 24 frames: under load
-        // (check run 52, evidence3-engine-3, load 37) the startup passed source frames through for longer until the warm-up
-        // was back, and fewer than 10 calls remained
         var driven = 0
-        while driven < 48 {
-            try await StallTests.drive(w, images[driven..<driven + 6], output: &output)
-            driven += 6
-            if driven >= 24 {
-                _ = try await ConcurrencyTests.waitFor(w, 1) { mock.count >= 10 }
-                if mock.count >= 10 { break }
+        // Submit in groups of six until the processor has had so many calls. How many frames that takes depends on the
+        // load: the startup passes source frames through until the warm-up is back (check run 52, evidence3-engine-3,
+        // load 37; pipeline 51489 with a limit of 48 frames)
+        func drive(untilCalls calls: Int, atLeast frames: Int, upTo limit: Int) async throws {
+            let first = driven
+            while driven + 6 <= limit, driven - first < frames || mock.count < calls {
+                try await StallTests.drive(w, images[driven..<driven + 6], output: &output)
+                driven += 6
+                if driven - first >= frames { _ = try await ConcurrencyTests.waitFor(w, 1) { mock.count >= calls } }
             }
         }
+        try await drive(untilCalls: 10, atLeast: 24, upTo: 240)
         // let running calls finish, then idle (like the engine when hidden)
-        try await Task.sleep(for: .milliseconds(200))
-        while let o = w.dequeue() { output.append(o) }
+        #expect(try await ConcurrencyTests.waitFor(w, 20) { w.callsInFlight == 0 }, "running calls come back")
         let before = mock.count
         w.idle = true
         try await StallTests.drive(w, images[driven..<driven + 36], output: &output)
-        try await Task.sleep(for: .milliseconds(200))
-        while let o = w.dequeue() { output.append(o) }
+        driven += 36
+        _ = try await ConcurrencyTests.waitFor(w, 20) { w.statsSnapshot.idleFrames >= 30 }
         let whileIdle = mock.count - before
         let idleFrames = w.statsSnapshot.idleFrames
         // visible: resume without reset and without a new converter
         w.idle = false
-        try await StallTests.drive(w, images[(driven + 36)...], output: &output)
+        try await drive(untilCalls: mock.count + 20, atLeast: 48, upTo: images.count)
         try await StallTests.complete(w, output: &output)
         let following = mock.count - before - whileIdle
         print("POWER SAVING: before \(before) calls, while idle \(whileIdle) (\(idleFrames) source frames), after \(following), "

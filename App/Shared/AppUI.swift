@@ -257,7 +257,10 @@ final class AppUI {
     var path: [Target] = [] {
         didSet {
             guard path != oldValue else { return }
-            pathLog.append(PathWrite(time: Date(), from: pathWriter, spot: Self.caller(), old: oldValue.map(\.name), new: path.map(\.name)))
+            // What is stored of the title is there for the first picture already (a second pass builds the list again).
+            // Not for a child: what the parents have blocked since then must not appear
+            if case .title(let id)? = path.last, let storedFrom, !profile.isChild { titleState(id).showStored(storedFrom) }
+            pathLog.append(PathWrite(time: Date(), from: pathWriter, caller: Thread.callStackReturnAddresses, old: oldValue.map(\.name), new: path.map(\.name)))
             if pathLog.count > 40 { pathLog.removeFirst(pathLog.count - 40) }
         }
     }
@@ -268,8 +271,10 @@ final class AppUI {
     struct PathWrite: Sendable {
         let time: Date
         let from: String
+        /// Call stack; the names are looked up only when somebody asks (20 ms on the Apple TV, on every page change)
+        let caller: [NSNumber]
         /// The nearest callers in the app (function names from the call stack), so the place is known
-        let spot: [String]
+        var spot: [String] { AppUI.names(caller) }
         let old: [String]
         let new: [String]
     }
@@ -281,9 +286,12 @@ final class AppUI {
         Binding { self.path } set: { new in self.setPathFromStack(new) }
     }
 
-    /// Up to three callers above the setter, shortened to the name (the path changes rarely: this costs nothing)
-    private static func caller() -> [String] {
-        Thread.callStackSymbols.dropFirst(2).compactMap { z -> String? in
+    /// Up to three callers above the setter, shortened to the name
+    private nonisolated static func names(_ stack: [NSNumber]) -> [String] {
+        var addresses = stack.map { UnsafeMutableRawPointer(bitPattern: $0.uintValue) }
+        guard let symbols = backtrace_symbols(&addresses, Int32(addresses.count)) else { return [] }
+        defer { free(symbols) }
+        return (0..<addresses.count).compactMap { symbols[$0].map { String(cString: $0) } }.dropFirst(1).compactMap { z -> String? in
             let t = z.split(separator: " ", omittingEmptySubsequences: true)
             guard t.count > 3 else { return nil }
             let name = t[3...].joined(separator: " ").components(separatedBy: " + ").first ?? ""
@@ -329,7 +337,7 @@ final class AppUI {
     /// Title list of the library (search, pages).
     let titleList = TitleList()
     /// Age rating: hides titles above the limit in all lists (AgeRating.swift)
-    let approval = AgeRating()
+    let approval: AgeRating
     /// Setup hints (match content, HDR output), Setup.swift
     let setup = Setup()
     /// Watchlist of the device account on the server (Watchlist.swift)
@@ -339,7 +347,7 @@ final class AppUI {
     /// State across an app restart (path, interrupted playback)
     let restoration = Restoration()
     /// Profiles on the server, card "Who's watching?" (Profiles.swift)
-    let profile = ProfilesModel()
+    let profile: ProfilesModel
     /// Server tasks: card "Convert DVD" and task list (Transcoding.swift)
     let jobs = TaskStore()
     /// Overview, converter settings and "queue all DVDs" (Settings > Tasks)
@@ -356,6 +364,8 @@ final class AppUI {
     let unplayable = UnplayableStore()
     /// Settings > Read again (`GET /titles?damaged=true`, Damaged.swift)
     let damaged = DamagedStore()
+    /// Settings > Performance: check, results and playback log (Performance.swift)
+    let performance = PerformanceStore()
     /// Settings > Server status: version, load, backup, sources (ServerPage.swift); `open` shows the page
     let serverPage = ServerPageStore()
     /// Server gone and back: state, probes, bar (Connection.swift)
@@ -403,7 +413,9 @@ final class AppUI {
     /// The app's progress reporter (pending states per server, preview on removal)
     @ObservationIgnored weak var progress: ProgressReporter?
 
-    init() {
+    init(profile: ProfilesModel = ProfilesModel(), approval: AgeRating = AgeRating()) {
+        self.profile = profile
+        self.approval = approval
         titleList.approval = approval
         continueWatching.approval = approval
         watchlist.approval = approval
@@ -449,15 +461,17 @@ final class AppUI {
     /// (restoration, link, control), and the sync comes with lower priority, so afterwards. Previously it threw it
     /// out (docs/offen.md 1s; that was the finding "path stays on the library" from 1q (7)).
     func profileChanged(_ p: Profile?, server: ServerConnection) async {
-        approval.profileChanged(limit: p?.fsk, name: p?.name, unrated: p?.showWithoutFsk == true)
+        approval.profileChanged(limit: p?.fsk, name: p?.name, unrated: p?.showWithoutFsk == true, child: p?.child == true)
         TopShelfWriter.profileName = profile.hasSeveral ? p?.name : nil
-        guard titleList.profile != p?.id else { return }
+        // The lists stay, but the limit of this device lost its sets just now: whoever arrives last at launch (profile or sets)
+        // must not leave the library empty
+        guard titleList.profile != p?.id else { await approval.loadIfNeeded(server); return }
         // Without a remembered profile (first launch with profiles): the lists come from the server already for the active profile
         // of this device, only the cache gets the key with profile from now on. Reload only if a
         // different profile was remembered (cache and lists then belonged to it) or it was switched.
         let isFirstTime = titleList.profile == nil
         titleList.profile = p?.id
-        if isFirstTime, profile.change == 0 { return }
+        if isFirstTime, profile.change == 0 { await approval.loadIfNeeded(server); return }
         titleList.empty()
         new.empty()
         continueWatching.empty()
@@ -538,9 +552,29 @@ final class AppUI {
         return r.sorted().reversed()
     }
 
+    /// The focus rests on a tile: fetch what its detail page needs. Passing by costs nothing, a remote press repeats faster.
+    func dwell(on focus: String, _ server: ServerConnection) {
+        dwelling?.cancel()
+        let parts = focus.split(separator: ":").map(String.init)
+        guard ["title", "new", "continue_watching", "watchlist"].contains(parts.first), let id = parts.last, parts.count == 2 else { return }
+        dwelling = Task {
+            try? await Task.sleep(for: .milliseconds(250))
+            guard !Task.isCancelled, server.paired, path == [.library] else { return }
+            let s = titleState(id)
+            await s.loadHeader(server)
+            guard !Task.isCancelled, let t = s.title, t.images?.backdrop != nil else { return }
+            // The header of the start page stays in memory, however many tiles are looked at
+            if let h = startHeader { backdrop.touch(h) }
+            backdrop.request(id, server)
+        }
+    }
+    /// Server whose stored titles `path` shows at once
+    @ObservationIgnored private weak var storedFrom: ServerConnection?
+    @ObservationIgnored private var dwelling: Task<Void, Never>?
+
     func titleState(_ id: String) -> TitleState {
         if let s = titleStates[id] { return s }
-        let s = TitleState(id: id, short: titleList.items.first { $0.id == id })
+        let s = TitleState(id: id, short: titleList.items.first { $0.id == id }, profile: titleList.profile)
         titleStates[id] = s
         return s
     }
@@ -548,6 +582,7 @@ final class AppUI {
     /// First launch (after the launch arguments): without a paired server straight to "Find Server" (Bonjour, address, code),
     /// otherwise straight to the library. The picker (address, files) stays reachable via Back or the sidebar.
     func firstLaunch(server: ServerConnection, session: AppSession, startPage: String = "continue_watching") {
+        storedFrom = server
         guard !firstLaunchGuided else { return }
         firstLaunchGuided = true
         guard path.isEmpty, !session.playing, !settings else {
@@ -560,13 +595,15 @@ final class AppUI {
             // Cache of the last chosen profile (if it no longer matches, profilGewechselt reloads)
             if titleList.profile == nil { titleList.profile = profile.last(server) }
             path = [.library]
-            range = LibrarySection.from(startPage: startPage)
+            Speed.mark(.library)
+            range = restoration.sectionAtLaunch ?? LibrarySection.from(startPage: startPage)
             titleList.filter = range.filter
             // Not only when the view appears (without window, control): load list and Continue Watching right away
             // The core first (catalog and Continue Watching), then the rest staggered (StartupSequence.swift)
+            // What is stored shows with the first picture
+            showStoredHome(server)
             Task {
-                await titleList.loadIfNeeded(server)
-                await continueWatching.loadIfStale(server, list: titleList)
+                await loadHome(server)
                 StartupSequence.markCoreReady()
             }
         } else {
@@ -574,6 +611,32 @@ final class AppUI {
             path = [.server]
             server.startSearch()
         }
+    }
+
+    /// Start page as it last was: header, Continue Watching, recently added (the catalog reads its own state in `load`)
+    /// Not for a child: what the parents have blocked since then must not appear on the start page, not even briefly.
+    private func showStoredHome(_ server: ServerConnection) {
+        guard !profile.isChild else { return }
+        continueWatching.showStored(server, list: titleList)
+        new.showStored(server, profile: titleList.profile)
+        for id in StartPageView.headerCandidates(self) { titleState(id).showStored(server) }
+    }
+
+    /// Lists of the start page from the server: the newest titles next to the catalog, Continue Watching after it (it needs the
+    /// catalog's titles). Launch and view call this at the same time; the lists share their requests.
+    func loadHome(_ server: ServerConnection) async {
+        let newest = Task { await new.loadIfStale(server, profile: titleList.profile) }
+        await titleList.loadIfNeeded(server)
+        await continueWatching.loadIfStale(server, list: titleList)
+        await newest.value
+    }
+
+    /// Launched while the keychain was locked, now the pairing is there: from "Find Server" to the library, as at launch
+    func pairingRead(server: ServerConnection, session: AppSession, startPage: String) {
+        guard firstLaunchGuided, path.isEmpty || path == [.server], !session.playing, !settings else { return }
+        path = []
+        firstLaunchGuided = false
+        firstLaunch(server: server, session: session, startPage: startPage)
     }
 
     /// The server is back (ConnectionWatchdog): fetch fresh what came from the cache. Catalog without search
@@ -610,10 +673,11 @@ final class AppUI {
         await progress?.reportLater(server)
     }
 
-    /// "Switch" on the Server screen or `server_umschalten`: a running playback ends (its state still goes to
-    /// the old server), then switch and load
+    /// "Switch" on the Server screen or `server_umschalten`: a running playback ends (`ProgressReporter` still reports its
+    /// last state to the old server), then switch and load
     @discardableResult
     func switchServer(_ identifier: String, server: ServerConnection, session: AppSession, engine: PlaybackEngine) async -> ServerConnection.Registered? {
+        guard !profile.isChild else { return nil }
         if session.playing { session.closeNow(engine: engine) }
         do {
             let e = try server.switchOver(address: identifier)
@@ -659,6 +723,21 @@ final class AppUI {
         server.startSearch()
     }
 
+    #if os(macOS)
+    /// Command-F: back to the library, cursor into its search field
+    func find() {
+        settings = false
+        if path != [.library] { path = [.library] }
+        Task { @MainActor in
+            // The library's toolbar needs a moment after a detail page
+            for _ in 0..<20 {
+                if MacEveryday.beginSearch() { return }
+                try? await Task.sleep(for: .milliseconds(50))
+            }
+        }
+    }
+    #endif
+
     /// Server forgotten or newly paired: clear the library.
     func clearLibrary() {
         path.removeAll { $0 != .server }
@@ -666,6 +745,7 @@ final class AppUI {
         sectionFilters = [:]
         isSettingsTab = false
         titleList.empty()
+        new.empty()
         continueWatching.empty()
         watchlist.empty()
         poster.empty()
@@ -673,6 +753,7 @@ final class AppUI {
         logos.empty()
         cards.empty()
         candidateImages.empty()
+        performance.empty()
         reviewList.empty()
         episodeTexts.empty()
         unplayable.empty()
@@ -727,6 +808,8 @@ final class AppSettings {
     /// Diagnostics overlay (HUD) during playback. Follows the Diagnostics switch; control (set_diagnostics_overlay),
     /// tvOS gesture (long press Play/Pause) and `-hud` switch it only for this launch, without the setting.
     var hud = false
+    /// Playback log: a summary of every playback goes to the server, with stalls and their cause (Performance.swift). On by default.
+    var playbackLog: Bool { didSet { defaults.set(playbackLog, forKey: "app.playback_log") } }
     /// Show playback measurements (task Engine 52; Settings > Diagnostics, launch argument -messwerte)
     var measuredValues: Bool { didSet { defaults.set(measuredValues, forKey: "app.metrics") } }
 
@@ -762,6 +845,7 @@ final class AppSettings {
         subtitleLanguage = u == Self.systemSubtitleSetting ? u : LanguageCode.normalize(u) ?? ""
         startPage = defaults.string(forKey: "app.home").flatMap { (Self.startPages + ["search"]).contains($0) ? $0 : nil } ?? "continue_watching"  // suche only via launch argument (UI tests)
         diagnosis = defaults.bool(forKey: "app.diagnose")
+        playbackLog = defaults.object(forKey: "app.playback_log") == nil ? true : defaults.bool(forKey: "app.playback_log")
         measuredValues = defaults.bool(forKey: "app.metrics") || ProcessInfo.processInfo.arguments.contains("-metrics")
         let pcm = defaults.bool(forKey: "app.audio_pcm") || ProcessInfo.processInfo.arguments.contains("-audio-pcm")
         decodeAudioInApp = pcm

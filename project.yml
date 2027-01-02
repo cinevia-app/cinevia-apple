@@ -17,7 +17,7 @@ configs:
 options:
   bundleIdPrefix: software.juergenkoller
   createIntermediateGroups: true
-  # Base English, German in the string catalog (App/Shared/Localizable.xcstrings)
+  # Base English, the other 23 official languages of the EU in the string catalog (App/Shared/Localizable.xcstrings)
   developmentLanguage: en
   deploymentTarget:
     tvOS: "18.0"
@@ -37,8 +37,8 @@ configFiles:
   Release-Test: Configuration/Cinevia.xcconfig
 settings:
   base:
-    MARKETING_VERSION: "1.1.0"
-    CURRENT_PROJECT_VERSION: "24"
+    MARKETING_VERSION: "1.2.0"
+    CURRENT_PROJECT_VERSION: "25"
     # Commit of the build for the header of the diagnostics log (Engine 53): when building for measurement runs,
     # append `CINEVIA_COMMIT=$(git rev-parse --short HEAD)` to xcodebuild; empty otherwise
     CINEVIA_COMMIT: ""
@@ -60,7 +60,7 @@ settings:
     CINEVIA_PROFILE_TOPSHELF: ""
     GENERATE_INFOPLIST_FILE: YES
     INFOPLIST_KEY_CFBundleDisplayName: $(CINEVIA_PRODUCT_NAME)
-    # Text in App/Shared/InfoPlist.xcstrings (English, German); this is only the fallback
+    # Text in App/Shared/InfoPlist.xcstrings (all languages); this is only the fallback
     INFOPLIST_KEY_NSLocalNetworkUsageDescription: "The app finds the library server on your home network, plays movies from it and connects to Cinevia on your other devices so that one can control the other."
     ENABLE_USER_SCRIPT_SANDBOXING: YES
     # Texts from SwiftUI and String(localized:) end up in .stringsdata when building (scripts/localization.py)
@@ -246,6 +246,34 @@ targets:
         TEST_TARGET_NAME: Cinevia-macOS
         GENERATE_INFOPLIST_FILE: YES
         CODE_SIGN_IDENTITY: "-"
+  # Logic of App/Shared without starting the app: the sources are compiled into the test bundle (no test host, so no
+  # window, keychain, Bonjour or stored settings of an installed app). On the Mac, no simulator needed. See App/UnitTests/
+  Cinevia-UnitTests:
+    type: bundle.unit-test
+    platform: macOS
+    sources:
+      - path: App/UnitTests
+      - path: App/Shared
+        excludes: [Assets.xcassets]
+      - path: App/TopShelfShared
+    dependencies:
+      - package: CineviaEngine
+        product: CineviaEngine
+      - package: CineviaControl
+        product: CineviaControl
+      - package: CineviaMCP
+        product: ExampleCatalog
+      - package: CineviaMCP
+        product: SocketHTTP
+    settings:
+      base:
+        PRODUCT_NAME: CineviaUnitTests
+        PRODUCT_BUNDLE_IDENTIFIER: software.juergenkoller.cinevia.unittests
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) APP_STORE"
+        GENERATE_INFOPLIST_FILE: YES
+        ASSETCATALOG_COMPILER_APPICON_NAME: ""
+        SWIFT_EMIT_LOC_STRINGS: NO
+        CODE_SIGN_IDENTITY: "-"
   Cinevia-iOS:
     templates: [App, AppStore]
     platform: iOS
@@ -299,6 +327,10 @@ schemes:
     build: { targets: { Cinevia-macOS: all } }
     run: { config: Debug }
     test: { config: Debug, language: en, region: US, targets: [Cinevia-macOS-UITests] }
+  # Unit tests of App/Shared (CI and local): xcodebuild -scheme Cinevia-UnitTests -destination platform=macOS test
+  Cinevia-UnitTests:
+    build: { targets: { Cinevia-UnitTests: [test] } }
+    test: { config: Debug, language: en, region: US, targets: [Cinevia-UnitTests] }
   # Optimized with test mode (control via launch argument) for device runs; not for distribution.
   # Archiving builds "Release" from these schemes too (without TESTMODE), so no test mode ends up in an archive.
   Cinevia-macOS-Release-Test:

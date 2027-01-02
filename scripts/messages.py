@@ -6,11 +6,11 @@
 
 The server's codes and English templates are in Dependencies/cinevia/CineviaProtocol/.../MessageCatalog+English.swift
 (protocol/messages.md, protocol v2). translations.json holds [German with umlauts, English] per code; `{name}` as on
-the server, the app fills in the values (ServerMessage.swift). Entries with a dot in the name are additions of the app.
-New server codes: check names them; add them to translations.json, then generate. The catalog's source language is
+the server, the app fills in the values (ServerMessage.swift). The other languages are in messages/<language>.json, {code: text}. Entries with a dot in the name are additions of the app.
+New server codes: check names them; add them to translations.json and to every messages/<language>.json, then generate. The catalog's source language is
 English.
 """
-import json, os, re, sys
+import glob, json, os, re, sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
@@ -28,13 +28,20 @@ def names(t):
     return set(re.findall(r"\{([a-z0-9_]+)\}", t))
 
 
-def catalog(u):
+def others():
+    """{language: {code: text}} of every language besides German and English"""
+    return {os.path.basename(p)[:-5]: json.load(open(p, encoding="utf-8"))
+            for p in sorted(glob.glob(os.path.join(HERE, "messages", "[a-z][a-z].json")))}
+
+
+def catalog(u, more):
     strings = {}
     for code in sorted(u):
         de, en = u[code]
         strings[code] = {"extractionState": "manual", "localizations": {
             "de": {"stringUnit": {"state": "translated", "value": de}},
-            "en": {"stringUnit": {"state": "translated", "value": en}}}}
+            "en": {"stringUnit": {"state": "translated", "value": en}},
+            **{l: {"stringUnit": {"state": "translated", "value": t[code]}} for l, t in more.items() if code in t}}}
     return json.dumps({"sourceLanguage": "en", "strings": strings, "version": "1.0"}, ensure_ascii=False, indent=2,
                       separators=(",", " : ")) + "\n"
 
@@ -52,17 +59,25 @@ def main():
         for language, t in zip(("de", "en"), u[code]):
             if names(t) != names(template):
                 findings.append("placeholders %s %s: %s instead of %s" % (code, language, sorted(names(t)), sorted(names(template))))
+    more = others()
+    for language, t in more.items():
+        for code in u:
+            if code not in t:
+                findings.append("missing in %s: %s" % (language, code))
+            elif names(t[code]) != names(u[code][1]):
+                findings.append("placeholders %s %s: %s instead of %s" % (code, language, sorted(names(t[code])), sorted(names(u[code][1]))))
+        findings += ["%s: unknown code %s" % (language, code) for code in t if code not in u]
     for code in u:
         if code not in s and "." not in code:
             findings.append("no longer on the server: %s" % code)
     if sys.argv[1] == "generate":
-        open(CATALOG, "w", encoding="utf-8").write(catalog(u))
+        open(CATALOG, "w", encoding="utf-8").write(catalog(u, more))
         print("%d entries in %s" % (len(u), os.path.relpath(CATALOG, ROOT)))
-    elif not os.path.exists(CATALOG) or open(CATALOG, encoding="utf-8").read() != catalog(u):
+    elif not os.path.exists(CATALOG) or open(CATALOG, encoding="utf-8").read() != catalog(u, more):
         findings.append("catalog out of date: scripts/messages.py generate")
     for f in findings:
         print(f)
-    print("%d codes on the server, %d translated, %d findings" % (len(s), len([c for c in u if c in s]), len(findings)))
+    print("%d codes on the server, %d translated, %d languages, %d findings" % (len(s), len([c for c in u if c in s]), len(more) + 2, len(findings)))
     sys.exit(1 if findings else 0)
 
 

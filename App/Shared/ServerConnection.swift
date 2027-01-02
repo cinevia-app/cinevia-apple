@@ -78,22 +78,54 @@ final class ServerConnection {
     /// Bonjour search stalled (usually: local network not allowed); the UI then shows a notice.
     private(set) var searchBlocked: String?
     @ObservationIgnored private var isSearchRestartScheduled = false
-    @ObservationIgnored private let tokenStore: KeychainStore
+    @ObservationIgnored private let tokenStore: any SecretStore
     @ObservationIgnored private let defaults: UserDefaults
     /// Server route (commands from the server); set by the app after launch.
     @ObservationIgnored var method: DevicePath?
+    /// The device is in a child profile (set by the app): it stays with its server until the parents leave the profile
+    @ObservationIgnored var isChild: (@MainActor () -> Bool)?
+
+    /// Every way to another server passes here (server page, links, invitations, menus, control)
+    private func requireAdult() throws {
+        guard isChild?() == true else { return }
+        throw ControlError("child_profile", "Not in a child profile.", status: 403,
+                           display: String(localized: "Only parents can change the server."))
+    }
+
+    /// This device's access is gone for good: no token stored. Not when the keychain merely cannot be read right now.
+    var isAccessMissing: Bool { entered != nil && !paired && testToken == nil && tokenStore.read() == .missing }
+
+    /// The server no longer knows this device's own access (removed there). The second access for outside says nothing about it.
+    func isRevoked(_ e: ControlError) -> Bool {
+        e.status == 401 && token != nil && !(entered?.away == true && entered?.outsideDeviceID != nil)
+    }
+
+    /// Looks for the paired server at a new address in the home network (same ID, same pinned key)
+    @discardableResult
+    func findAgain() async -> Bool {
+        guard let e = entered, paired, e.fingerprint != nil, let id = e.serverID else { return false }
+        restartSearch()
+        for _ in 0..<20 {
+            if let s = found.first(where: { $0.serverId == id && $0.address != e.address }) {
+                return (try? await connectTo(address: s.address, fingerprint: e.fingerprint)) != nil
+            }
+            try? await Task.sleep(for: .milliseconds(250))
+        }
+        return false
+    }
     /// Test mode (debug only, launch arguments): token in memory only, nothing is stored.
     @ObservationIgnored private var testToken: String?
     /// Connected to the built-in demo catalog (DemoMode.swift); notice in the UI
     private(set) var isDemo = false
     /// Test mode: tokens of the further servers, in memory only
     @ObservationIgnored private var testTokens: [String: String] = [:]
-    @ObservationIgnored private let keychain: String
+    /// Store of an account ("token", "token.<server_id>" …): the keychain, in unit tests memory
+    @ObservationIgnored private let stores: (_ account: String) -> any SecretStore
 
-    init(keychain: String, defaults: UserDefaults = .standard) {
+    init(keychain: String, defaults: UserDefaults = .standard, stores: ((_ account: String) -> any SecretStore)? = nil) {
         self.defaults = defaults
-        self.keychain = keychain
-        tokenStore = KeychainStore(service: keychain + ".server", account: "token")
+        self.stores = stores ?? { KeychainStore(service: keychain + ".server", account: $0) }
+        tokenStore = self.stores("token")
         #if DEBUG || TESTMODE
         // Test mode (-server): do not touch the keychain. A freshly built, ad hoc signed program would otherwise trigger
         // a system prompt for the old token that nobody answers in a test run.
@@ -102,9 +134,35 @@ final class ServerConnection {
         if ProcessInfo.processInfo.arguments.contains("-without-server") { return }
         #endif
         if let d = defaults.data(forKey: "server.registered") { entered = try? JSONDecoder().decode(Registered.self, from: d) }
-        if case .found = tokenStore.read() { paired = entered != nil }
+        switch tokenStore.read() {
+        case .found: paired = entered != nil
+        // Launched before the device was unlocked: not the same as "no token"
+        case .unreadable: isTokenUnread = entered != nil
+        case .missing: break
+        }
         if let d = defaults.data(forKey: "server.more") { further = (try? JSONDecoder().decode([Registered].self, from: d)) ?? [] }
         ServerKey.active = entered?.key
+    }
+
+    /// The keychain was locked at launch: whether the registered server is paired is still open
+    private(set) var isTokenUnread = false
+
+    /// App in front: if the token could not be read at launch, now. Returns whether the pairing is back.
+    func readTokenAgain() -> Bool {
+        guard isTokenUnread, !paired, entered != nil else { return false }
+        switch tokenStore.read() {
+        case .unreadable: return false
+        case .missing:
+            isTokenUnread = false
+            return false
+        case .found:
+            isTokenUnread = false
+            paired = true
+            Audit.app("Token readable again")
+            startRoute()
+            Task { await loadPermissions() }
+            return true
+        }
     }
 
     // MARK: Multiple servers (stage A of server choice, docs/spike-12-multiple-servers.md)
@@ -118,9 +176,7 @@ final class ServerConnection {
     }
 
     /// Parked token: account "token.<server_id>" (or "token.<adresse>" for entries without an ID)
-    private func store(_ key: String) -> KeychainStore {
-        KeychainStore(service: keychain + ".server", account: "token." + key)
-    }
+    private func store(_ key: String) -> any SecretStore { stores("token." + key) }
 
     /// Read a parked token: under the key, otherwise under the address (prototype from session 12)
     private func parkedToken(_ w: Registered) -> String? {
@@ -131,7 +187,7 @@ final class ServerConnection {
         return nil
     }
 
-    private func outsideStore(_ key: String) -> KeychainStore { store("outside." + key) }
+    private func outsideStore(_ key: String) -> any SecretStore { store("outside." + key) }
 
     private func deleteOutsideToken(_ w: Registered) {
         guard w.outsideDeviceID != nil else { return }
@@ -150,14 +206,50 @@ final class ServerConnection {
         return pairedEntries.first { $0.key == k || $0.serverID == k || $0.address == k }
     }
 
-    /// Move the registered, paired server with its token to the further ones (before switching to another one)
-    private func park() {
-        guard let e = entered, paired, let t = mainToken else { return }
-        if testToken != nil {
-            testTokens[e.key] = t
-        } else {
-            guard store(e.key).write(Data(t.utf8)) else { return }
+    private static var storageError: ControlError {
+        ControlError("storage_error", "Token could not be stored in the keychain.", status: 500,
+                     display: String(localized: "The access to the server could not be saved on this device. Please try again."))
+    }
+
+    /// Copies the token of the registered server to where it waits while another one is registered. Before that nothing may
+    /// replace or delete it: without its token the pairing is lost. Returns false if there is no token (any more).
+    @discardableResult
+    private func keepToken() throws -> Bool {
+        guard let e = entered, paired || isTokenUnread else { return false }
+        if let testToken {
+            testTokens[e.key] = testToken
+            return true
         }
+        switch tokenStore.read() {
+        case .found(let d):
+            guard store(e.key).write(d) else { throw Self.storageError }
+            return true
+        case .missing: return false
+        case .unreadable: throw Self.storageError
+        }
+    }
+
+    /// The registered server stays after all: no second copy of its token
+    private func dropCopy() {
+        guard let e = entered, !further.contains(where: { $0.key == e.key }) else { return }
+        deleteParkedToken(e)
+    }
+
+    /// Move the registered, paired server with its token to the further ones and put `token` in its place (switching to another
+    /// one). If the keychain refuses, nothing has changed.
+    private func park(for token: String) throws {
+        let kept = try keepToken()
+        if testToken != nil {
+            testToken = token
+        } else if !tokenStore.write(Data(token.utf8)) {
+            if kept { dropCopy() }
+            throw Self.storageError
+        }
+        if kept { listParked() }
+    }
+
+    private func listParked() {
+        guard let e = entered else { return }
         further.removeAll { $0.key == e.key || $0.address == e.address }
         further.append(e)
         rememberOthers()
@@ -178,20 +270,14 @@ final class ServerConnection {
         guard let target = further.first(where: { $0.address == identifier || $0.serverID == identifier }) else {
             throw ControlError("not_found", "No further paired server with this address or ID.", status: 404)
         }
+        try requireAdult()
         guard let newToken = parkedToken(target) else {
             throw ControlError("storage_error", "No token for this server in the keychain; pair again.", status: 409)
         }
+        try park(for: newToken)
         method?.stop()
-        park()
         further.removeAll { $0.key == target.key }
-        if testToken != nil {
-            testTokens[target.key] = nil
-            testTokens[target.address] = nil
-            testToken = newToken
-        } else {
-            guard tokenStore.write(Data(newToken.utf8)) else { throw ControlError("storage_error", "Token could not be stored in the keychain.", status: 500) }
-            deleteParkedToken(target)
-        }
+        deleteParkedToken(target)
         entered = target
         paired = true
         forgetMe()
@@ -276,6 +362,7 @@ final class ServerConnection {
     /// without a server. On the server itself the device stays registered (signing out happens there).
     @discardableResult
     func removeItem(_ identifier: String) throws -> Registered? {
+        try requireAdult()
         guard let e = pairedEntry(identifier) else {
             throw ControlError("not_found", "No paired server with this address or ID.", status: 404)
         }
@@ -484,6 +571,8 @@ final class ServerConnection {
         let response = try await LibraryClient(address: address, fingerprint: fp, check: true).sendMessage("GET", "/server")
         let info = try JSONDecoder().decode(ServerDetails.self, from: response.data)
         try ServerID.require(info.serverId)
+        // The same server at a new address is fine for a child as well, the key is checked below
+        if !(paired && entered?.serverID == info.serverId && (entered?.fingerprint != nil || entered?.address == address)) { try requireAdult() }
         // Already paired (parked, same ID or address): switch instead of pairing again; the entry takes over a new
         // address of the same server (same `server_id`, same key)
         if let i = further.firstIndex(where: { $0.serverID == info.serverId || $0.address == address }) {
@@ -519,13 +608,14 @@ final class ServerConnection {
             return list.first { $0.address == address }!
         }
         if new.address != entered?.address {
-            method?.stop()
             // The previous one stays as a further paired server (switch), instead of deleting its token
-            park()
+            if try keepToken() { listParked() }
+            method?.stop()
             further.removeAll { $0.address == address }
             rememberOthers()
             tokenStore.delete()
             paired = false
+            isTokenUnread = false
             entered = new
         } else {
             if paired { try response.requirePin(entered?.fingerprint) }
@@ -603,7 +693,7 @@ final class ServerConnection {
         meLast = (i, Date())
         return i
     }
-    private func forgetMe() {
+    func forgetMe() {
         meRun += 1
         meTask?.cancel()
         meTask = nil
@@ -638,6 +728,7 @@ final class ServerConnection {
     /// Demo mode: connect to the in-process sample server (DemoMode.swift), in memory only like test mode.
     /// Disconnecting ends the demo; after a restart the app is without a server again.
     func demo(address: String, token: String) async throws {
+        try requireAdult()
         _ = try await testMode(address: address, token: token, pin: nil)
         isDemo = true
     }
@@ -737,6 +828,10 @@ final class ServerConnection {
     /// Returns whether the owner has to approve the device first.
     @discardableResult
     func redeem(_ input: InvitationInput) async throws -> Bool {
+        try requireAdult()
+        // An invitation works once: first make sure that the previous server can be kept
+        try keepToken()
+        defer { dropCopy() }
         let r = try await InvitationClient.redeem(input, device: ServerDiscoveryView.device)
         let id = r.result.serverId
         let outside = r.result.addresses.isEmpty ? input.addresses : r.result.addresses
@@ -765,13 +860,8 @@ final class ServerConnection {
             remember()
             accessChanged()
         } else {
+            try park(for: r.result.token)
             method?.stop()
-            park()
-            if testToken != nil {
-                testToken = r.result.token
-            } else {
-                guard tokenStore.write(Data(r.result.token.utf8)) else { throw ControlError("storage_error", "Token could not be stored in the keychain.", status: 500) }
-            }
             var new = Registered(address: r.address, name: r.result.serverName, fingerprint: r.fingerprint, deviceID: r.result.deviceId,
                                  permissions: r.result.permissions.map(\.rawValue), serverID: id)
             new.outside = outside
@@ -867,6 +957,15 @@ final class ServerConnection {
         startRoute()
         Task { await loadPermissions() }
     }
+
+    /// Requests at launch wait for the first `chooseAddress` (only with an invitation does it take time); what is stored is
+    /// on screen meanwhile.
+    func settleAddress() {
+        guard settling == nil else { return }
+        settling = Task { await chooseAddress() }
+    }
+    func addressSettled() async { if let s = settling { _ = await s.value } }
+    @ObservationIgnored private var settling: Task<Bool, Never>?
 
     /// Finds out where the server answers right now: at home if possible, otherwise from outside. Only the pinned key counts.
     /// Returns whether the address changed. Does nothing without an invitation.

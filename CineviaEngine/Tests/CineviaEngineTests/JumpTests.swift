@@ -207,14 +207,15 @@ struct JumpTests {
     /// Remote source that counts and delays its requests
     private final class SlowSource: ByteSource, @unchecked Sendable {
         let lock = NSLock()
-        private(set) var offsets: [Int64] = []
+        private var asked: [Int64] = []
+        var offsets: [Int64] { lock.withLock { asked } }
         let delay: Duration
         var isRemote: Bool { true }
         var description: String { "slow" }
         init(delay: Duration) { self.delay = delay }
         func length() async throws -> Int64? { 100_000 }
         func read(at offset: Int64, count: Int) async throws -> Data {
-            lock.withLock { offsets.append(offset) }
+            lock.withLock { asked.append(offset) }
             try await Task.sleep(for: delay)
             return Data(repeating: UInt8(offset / 1000), count: count)
         }

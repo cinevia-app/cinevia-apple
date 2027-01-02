@@ -557,6 +557,18 @@ private struct PlaybackControls: View {
     @State private var hasMoved = false
     #endif
     @FocusState private var focus: String?
+    #if os(iOS)
+    @Environment(\.verticalSizeClass) private var height
+    #endif
+
+    /// iPhone in landscape: the track list needs the height, the lower bar comes back when it closes
+    private var areTracksCovering: Bool {
+        #if os(iOS)
+        areTracksVisible && height == .compact
+        #else
+        false
+        #endif
+    }
 
     var body: some View {
         VStack {
@@ -592,9 +604,9 @@ private struct PlaybackControls: View {
                     .focusSection()
                     #endif
             }
-            Spacer()
+            Spacer(minLength: 0)
             statusLine
-            bottom
+            if !areTracksCovering { bottom }
         }
         #if os(tvOS)
         // The focus belongs on Play/Pause, or on the button whose panel was just closed. tvOS looks for a focus itself when
@@ -640,7 +652,7 @@ private struct PlaybackControls: View {
 
     private var trackButton: some View {
         Button("Audio, Subtitles and Chapters", systemImage: "list.bullet") { areTracksVisible.toggle() }
-            .labelStyle(.iconOnly)
+            .labelStyle(PlayerIconStyle())
             .accessibilityValue(areTracksVisible ? String(localized: "shown") : String(localized: "hidden"))
             .remoteFocus($focus, "tracks")
             .identifier("tracks")
@@ -735,9 +747,9 @@ private struct PlaybackControls: View {
 
     private func row(_ steps: [Int]) -> some View {
         HStack(spacing: PlayerMass.u(16)) {
-            ForEach(steps.reversed(), id: \.self) { jumpButton(-$0) }
+            ReadyRow(steps.reversed()) { jumpButton(-$0) }
             playButton
-            ForEach(steps, id: \.self) { jumpButton($0) }
+            ReadyRow(steps) { jumpButton($0) }
         }
     }
 
@@ -1154,8 +1166,15 @@ private struct ComfortMenus: View {
     @Environment(AppSession.self) private var session
     @Environment(AppUI.self) private var ui
 
+    #if os(iOS)
+    /// The symbols keep their distance: 44 points wide each instead of gaps in between
+    private static let distance: CGFloat = 0
+    #else
+    private static let distance: CGFloat = 16
+    #endif
+
     var body: some View {
-        HStack(spacing: 16) {
+        HStack(spacing: Self.distance) {
             Menu {
                 Picker("Speed", selection: Binding(get: { Double(engine.playbackRate) }, set: { engine.setPlaybackRate(Float($0)) })) {
                     ForEach(AppFacade.rates, id: \.self) { Text(verbatim: AppFacade.rateText(Float($0))).tag($0) }
@@ -1194,7 +1213,18 @@ private struct ComfortMenus: View {
             }
             #endif
         }
-        .labelStyle(.iconOnly)
+        .labelStyle(PlayerIconStyle())
+    }
+}
+
+/// Icon of the player's top bar: on touch screens the whole 44 points react, not only the drawn symbol
+private struct PlayerIconStyle: LabelStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        #if os(iOS)
+        Label(configuration).labelStyle(.iconOnly).frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
+        #else
+        Label(configuration).labelStyle(.iconOnly)
+        #endif
     }
 }
 

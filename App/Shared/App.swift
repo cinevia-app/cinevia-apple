@@ -28,6 +28,8 @@ struct PlaybackApp: App {
     @Environment(\.scenePhase) private var phase
 
     init() {
+        Speed.mark(.appInit)
+        defer { Speed.mark(.appReady) }
         LegacyBuild18.migrateDefaults()
         LegacyBuild18.migrateCaches()
         // -audio off: test mode without audio right from creation (no audio renderer on the synchronizer, no access to the audio system)
@@ -105,7 +107,10 @@ struct PlaybackApp: App {
         o.restart.start(server: v, ui: o, method: w, session: s)
         if let t = LaunchArguments.value("-restart-clock").flatMap(Double.init), t > 0 { o.restart.tick = t }
         if let f = LaunchArguments.value("-motion-deadline").flatMap(Double.init), f > 0 { FileMotion.shared.deadline = f }
-        o.connection.onReturn = [{ [weak m] in await m?.reportLater(v) }, { [weak o] in await o?.serverBack(v) },
+        // Before the first picture: a child's device is one from the start, even without the server
+        o.profile.recall(v)
+        v.isChild = { [weak o] in o?.profile.isChild ?? false }
+        o.connection.onReturn = [{ [weak o] in await o?.profile.back(v) }, { [weak m] in await m?.reportLater(v) }, { [weak o] in await o?.serverBack(v) },
                                      { [weak o] in o?.restart.checkStream() }]
         _reporter = State(initialValue: m)
         f.reporter = m
@@ -115,7 +120,9 @@ struct PlaybackApp: App {
         _services = State(initialValue: d)
         facade = f
         // Not tied to a window: on macOS the app (and the control) also runs without an open window.
-        Task { @MainActor in
+        // Not at home: use the address from outside before anything is asked (only after an invitation)
+        v.settleAddress()
+        let control = Task { @MainActor in
             if !(await LaunchArguments.control(z)) {
                 #if DEBUG || TESTMODE
                 if let name = LaunchArguments.value("-pairing-pin-file") { LaunchArguments.pinFile(z, name: name) }
@@ -129,9 +136,12 @@ struct PlaybackApp: App {
             RemoteTrial.run(remote)
             #endif
             #endif
-            // Not at home: use the address from outside before anything is asked (only after an invitation)
-            await v.chooseAddress()
+            await v.addressSettled()
             v.startRoute()
+        }
+        Task { @MainActor in
+            // Test runs rely on the control and the address before their arguments apply; the customer does not wait for either
+            if LaunchArguments.isControlInTest { await control.value }
             await LaunchArguments.run(engine: e, session: s, server: v)
             // State from an earlier run that no longer reached the server
             Task {
@@ -152,10 +162,18 @@ struct PlaybackApp: App {
             o.firstLaunch(server: v, session: s, startPage: a.startPage)
             d.start()
             #if DEBUG || TESTMODE
+            Speed.start(ui: o, server: v)
             // Measurement run without people (-diag.play, -diag.page, -diag.log …; DiagnosticsRun.swift)
             DiagnosticsRun.start(facade: f, engine: e, session: s, server: v, ui: o)
             #endif
             #if os(macOS)
+            MacEveryday.onClose = { if s.playing { s.closeNow(engine: e) } }
+            MacEveryday.onEscape = {
+                guard s.playing else { return false }
+                PlaybackKeys.esc(e, s, o)
+                return true
+            }
+            MacEveryday.watchEscape()
             Self.ensureWindow()
             #endif
         }
@@ -279,12 +297,15 @@ struct PlaybackApp: App {
                 #if os(iOS) || os(tvOS)
                 engine.enterForeground()
                 #endif
+                // Launched in the background before the device was unlocked: the pairing is readable now
+                if server.readTokenAgain() { ui.pairingRead(server: server, session: session, startPage: settings.startPage) }
                 // Back from the device settings: re-check the setup hint immediately
                 ui.setup.backInApp()
                 // Listener anew (Bonjour re-announces), reconnect the server path
                 Task {
                     await hub.wakeUp()
                     #if os(iOS)
+                    remote.readAgain()
                     if server.paired || !remote.pairings.isEmpty { remote.start() }
                     #endif
                     if await server.chooseAddress() { ui.connection.addressChanged() }
@@ -421,7 +442,7 @@ final class AppSession {
     /// For files from the file picker (iOS/macOS) access must stay open.
     private var securityScope: URL?
     private var start: Task<Void, Never>?
-    private var generation = 0
+    private(set) var generation = 0
 
     func openFile(_ url: URL, engine: PlaybackEngine, autoplay: Bool = true, header: [String: String] = [:],
                  network: URLSession? = nil, position: Double? = nil, audioTrack: UInt64? = nil, audioLang: String = "",
@@ -660,7 +681,11 @@ struct MainView: View {
             .disabled(remote.isOpen)
             .accessibilityHidden(remote.isOpen)
             #endif
-            .onAppear { ui.size = geo.size }
+            #if os(tvOS)
+            // The remote belongs to the pairing code while it is shown
+            .disabled(hub.pendingPairing != nil)
+            #endif
+            .onAppear { ui.size = geo.size; Speed.mark(.window) }
             .onChange(of: geo.size) { _, new in ui.size = new }
             #if !os(tvOS)
             // Help > Keyboard Shortcuts (Cmd-?); not next to the settings sheet on the same node
@@ -702,6 +727,8 @@ struct MainView: View {
         .setupCard(active: !ui.settings && !ui.profile.cardOpen)
         // With several profiles on the server: "Who's watching?" card at launch (before setup and restore)
         .profilePickerCard(active: !ui.settings && !session.playing)
+        // Time rules of a child: account, natural end, goodbye (KidsTimeViews.swift)
+        .kidsTime()
         // After a restart: last view, card "Continue watching …?" (after profile selection and setup card)
         .restoreCard(active: !ui.settings && ui.setup.map == nil && !session.playing
                                    && !ui.profile.cardOpen)
@@ -712,7 +739,7 @@ struct MainView: View {
             await o.profile.atStart(server)
         }
         .task(id: server.entered != nil) {
-            guard server.entered != nil else { return }
+            guard server.entered != nil else { return TopShelfWriter.clear() }
             try? await Task.sleep(for: .milliseconds(600))
             ui.setup.showAtLaunch()
             let w = ui.restoration
@@ -758,6 +785,15 @@ struct MainView: View {
         // Prevent screensaver and sleep only during playback (pause releases)
         .onChange(of: engine.state == .playing, initial: true) { _, playing in MacEveryday.preventSleep(playing) }
         #endif
+        // Playback log: one summary per film from the server, with stalls and their cause
+        .task(id: session.playing ? session.titleID.map { [$0, session.fileID ?? ""] } : nil) {
+            guard session.playing, let t = session.titleID else { return }
+            await ui.performance.record(title: t, file: session.fileID, server: server, engine: engine, settings: settings)
+        }
+        // The path monitor needs a moment for its first answer; start it before anybody asks
+        .onAppear { _ = DeviceStatus.shared }
+        // What could not be handed in: once per launch and server
+        .task(id: server.key) { await ui.performance.handIn(server) }
         // Diagnostics attachment for feedback: during playback one DIAGNOSE line per second into the ring buffer
         .task(id: engine.state == .playing) {
             guard engine.state == .playing else { return }

@@ -55,8 +55,11 @@ public enum MatroskaBlock {
                     }
                     sizes.append(size)
                 }
+            // A single frame has no size
+            case .ebml where count == 1:
+                break
             case .ebml:
-                guard let (first, l) = EBML.readVint(b, at: i), first != EBML.unknownSize else {
+                guard let (first, l) = EBML.readVint(b, at: i), first <= UInt64(b.count) else {
                     throw EBMLError.invalidBlock("EBML lacing first size")
                 }
                 i += l
@@ -69,7 +72,7 @@ public enum MatroskaBlock {
                     }
                     i += dl
                     last += delta
-                    guard last >= 0 else { throw EBMLError.invalidBlock("EBML lacing negative size") }
+                    guard last >= 0, last <= b.count else { throw EBMLError.invalidBlock("EBML lacing size \(last)") }
                     sizes.append(Int(last))
                 }
             case .fixed:

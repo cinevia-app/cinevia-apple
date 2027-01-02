@@ -99,23 +99,26 @@ final class MacTests: XCTestCase {
     /// Sidebar: Series shows only series, Movies none, "Address & Files" the address field, All everything again.
     func testSidebar() throws {
         let app = try start()
-        XCTAssertTrue(element(app, "series:ser-4087").waitForExistence(timeout: 40))
+        // First series of the library, whichever server it is (Pi: Akte X, demo server: Die Sternwarte von Oedmark)
+        let first = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'series:'")).firstMatch
+        XCTAssertTrue(first.waitForExistence(timeout: 40))
+        let series = first.identifier
         let bar = app.outlines.firstMatch
         XCTAssertTrue(bar.exists, "Sidebar")
         item(bar, "bar:series").click()
-        XCTAssertTrue(element(app, "series:ser-4087").waitForExistence(timeout: 5))
+        XCTAssertTrue(element(app, series).waitForExistence(timeout: 5))
         Thread.sleep(forTimeInterval: 1)
         let movies = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'title:'")).count
         print("SIDEBAR series: \(movies) single titles")
         XCTAssertEqual(movies, 0, "Series without movies")
         item(bar, "bar:movies").click()
         Thread.sleep(forTimeInterval: 1)
-        XCTAssertFalse(element(app, "series:ser-4087").exists, "Movies without series")
+        XCTAssertFalse(element(app, series).exists, "Movies without series")
         XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'title:'")).firstMatch.exists)
         item(bar, "bar:selection").click()
         XCTAssertTrue(element(app, "address").waitForExistence(timeout: 5), "Address field")
         item(bar, "bar:all").click()
-        XCTAssertTrue(element(app, "series:ser-4087").waitForExistence(timeout: 5), "everything again")
+        XCTAssertTrue(element(app, series).waitForExistence(timeout: 5), "everything again")
     }
 
     /// Sidebar entry by its identifier (not by its text: that depends on the language)

@@ -40,7 +40,7 @@ enum MP4Boxes {
                 guard pos + 16 <= b.count else { return false }
                 n = Int(clamping: be64(b[...], pos + 8))
             }
-            guard n >= 8 else { return false }
+            guard n >= 8, n <= b.count - pos else { return false }
             pos += n
             watched += 1
         }
@@ -64,7 +64,7 @@ enum MP4Boxes {
             } else if size == 0 {
                 size = b.endIndex - i
             }
-            guard size >= header, i + size <= b.endIndex else {
+            guard size >= header, size <= b.endIndex - i else {
                 // Some writers append 4 zero bytes (QuickTime terminator): not an error
                 if size == 0 || b[i..<min(i + 4, b.endIndex)].allSatisfy({ $0 == 0 }) { break }
                 throw Problem.broken("box \(type) longer than its surroundings")
@@ -160,7 +160,7 @@ struct MP4Reader {
     mutating func s32() -> Int32 { Int32(bitPattern: u32()) }
 
     mutating func skip(_ n: Int) {
-        if i + n > b.endIndex { overflow = true; i = b.endIndex } else { i += n }
+        if n > b.endIndex - i { overflow = true; i = b.endIndex } else { i += n }
     }
 
     /// Version and flags of a FullBox

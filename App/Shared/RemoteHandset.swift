@@ -23,7 +23,8 @@ final class RemoteHandset {
 
     private(set) var step: Step = .none
     private(set) var devices: [RemoteDevice] = []
-    private(set) var pairings: [RemotePairing] = []
+    private var saved: RemotePairings
+    var pairings: [RemotePairing] { saved.list }
     /// The controlled device
     private(set) var currentID: String?
     private(set) var state: PlaybackState?
@@ -41,7 +42,6 @@ final class RemoteHandset {
     /// The last "Play on …" counts
     @ObservationIgnored private var starts = 0
 
-    @ObservationIgnored private let store: KeychainStore
     @ObservationIgnored private let browser: RemoteBrowser
     @ObservationIgnored private let defaults = UserDefaults.standard
     @ObservationIgnored private var client: RemoteClient?
@@ -61,20 +61,29 @@ final class RemoteHandset {
     private static let declinedKey = "remote.declined", currentKey = "remote.current"
 
     init(ownID: String, keychain: String) {
-        store = KeychainStore(service: keychain + ".remote", account: "pairings")
+        saved = RemotePairings(store: KeychainStore(service: keychain + ".remote", account: "pairings"))
         browser = RemoteBrowser(service: Product.bonjourService, ownID: ownID)
-        if case .found(let d) = store.read() { pairings = (try? JSONDecoder().decode([RemotePairing].self, from: d)) ?? [] }
         #if DEBUG || TESTMODE
         // UI test: start without pairings and refusals
         if LaunchArguments.value("-remote-forget-all") != nil {
-            pairings = []
+            for p in pairings { saved.remove(p.id) }
             save()
             defaults.removeObject(forKey: Self.declinedKey)
         }
         #endif
+        chooseCurrent()
+        browser.changed = { [weak self] in self?.found($0) }
+    }
+
+    private func chooseCurrent() {
         let last = defaults.string(forKey: Self.currentKey)
         currentID = pairings.first { $0.id == last }?.id ?? pairings.first?.id
-        browser.changed = { [weak self] in self?.found($0) }
+    }
+
+    /// App in front: pairings the keychain did not give out at launch, changes it did not take
+    func readAgain() {
+        saved.readAgain()
+        if currentID == nil { chooseCurrent() }
     }
 
     var current: RemotePairing? { pairings.first { $0.id == currentID } }
@@ -122,8 +131,12 @@ final class RemoteHandset {
     /// Asks by itself only for an Apple TV and only once; everything else is in the settings and in the device list of the card.
     func ask() {
         guard running, mayAsk() else { return }
+        #if DEBUG || TESTMODE
+        // UI tests against a given server: any Apple TV on the network would put the question over the page under test
+        if LaunchArguments.value("-server") != nil { return }
+        #endif
         let declined = defaults.stringArray(forKey: Self.declinedKey) ?? []
-        if step == .none, pairings.isEmpty, let d = unpaired.first(where: { $0.platform == "tvos" && !declined.contains($0.id) }) {
+        if step == .none, pairings.isEmpty, !saved.unread, let d = unpaired.first(where: { $0.platform == "tvos" && !declined.contains($0.id) }) {
             step = .question(d)
         }
     }
@@ -222,26 +235,32 @@ final class RemoteHandset {
                 throw ControlError(e.code, String(localized: "The code is no longer valid. Please have a new one shown."))
             }
             let n = name.trimmingCharacters(in: .whitespacesAndNewlines)
-            self.pairings.removeAll { $0.id == d.id }
-            self.pairings.append(RemotePairing(id: d.id, name: n.isEmpty ? d.name : n, fingerprint: d.fingerprint, token: r.token, issued: Date()))
+            self.saved.put(RemotePairing(id: d.id, name: n.isEmpty ? d.name : n, fingerprint: d.fingerprint, token: r.token, issued: Date()))
             self.save()
             // Put away meanwhile: paired, but the card stays away
             if self.step == .code(d, pairing: id) { self.select(d.id) } else { self.change(to: d.id) }
+            self.reportUnsaved()
         }
     }
 
     /// Forget the device here; the other side keeps its entry until it is revoked there or expires.
     func forget(_ id: String) {
-        pairings.removeAll { $0.id == id }
+        saved.remove(id)
         save()
         if currentID == id {
             step = .none
             change(to: pairings.first?.id)
+            reportUnsaved()
         }
     }
 
     private func save() {
-        if let d = try? JSONEncoder().encode(pairings) { store.write(d) }
+        saved.save()
+        reportUnsaved()
+    }
+
+    private func reportUnsaved() {
+        if saved.unsaved { message = String(localized: "The pairing could not be saved on this device. Cinevia keeps trying.") }
     }
 
     private func work(_ a: @escaping @MainActor () async throws -> Void) async {
@@ -288,6 +307,7 @@ final class RemoteHandset {
             while !Task.isCancelled {
                 guard let self else { return }
                 await self.refresh(c)
+                if self.saved.unsaved { self.readAgain() }
                 if !self.lost, let p = self.current, p.needsRenewal(at: Date()) { await self.renew(p, c) }
                 // Asking on would only count as wrong tokens over there
                 if self.revoked { return }
@@ -306,9 +326,10 @@ final class RemoteHandset {
     /// Not tied to `poll`: cancelled between question and answer, the new token would be lost and the old one already invalid.
     private func renew(_ p: RemotePairing, _ c: RemoteClient) async {
         await Task {
-            guard let token = try? await c.renewToken(), let i = pairings.firstIndex(where: { $0.id == p.id && $0.token == p.token }) else { return }
-            pairings[i].token = token
-            pairings[i].issued = Date()
+            guard let token = try? await c.renewToken(), var new = pairings.first(where: { $0.id == p.id && $0.token == p.token }) else { return }
+            new.token = token
+            new.issued = Date()
+            saved.put(new)
             save()
             guard currentID == p.id else { return }
             // A press between question and answer still carried the old token

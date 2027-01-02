@@ -38,6 +38,7 @@ struct DetailHeader: View {
         .padding(.top, Self.up)
         .padding(.bottom, Self.down)
         .frame(maxWidth: .infinity, alignment: .leading)
+        .onAppear { Speed.contentShown(snapshot.id) }
     }
 
     // MARK: Top: poster and text
@@ -247,18 +248,24 @@ struct DetailHeader: View {
         let audio = TechBadges.audioText(f.tech)
         let ut = TechBadges.subtitleText(f.tech)
         let z = Self.matchingText(title, f)
+        let side = HStack(alignment: .top, spacing: Self.columnSpacing) {
+            column(String(localized: "Audio"), audio.isEmpty ? String(localized: "no audio track") : audio, "audio")
+            column(String(localized: "Subtitles"), ut.isEmpty ? String(localized: "none") : ut, "subtitles")
+            column(String(localized: "Identification"), z, "match")
+        }
+        #if os(tvOS)
+        // Always fits; trying both arrangements cost a fifth of the time the page takes to open
+        side
+        #else
         ViewThatFits(in: .horizontal) {
-            HStack(alignment: .top, spacing: Self.columnSpacing) {
-                column(String(localized: "Audio"), audio.isEmpty ? String(localized: "no audio track") : audio, "audio")
-                column(String(localized: "Subtitles"), ut.isEmpty ? String(localized: "none") : ut, "subtitles")
-                column(String(localized: "Identification"), z, "match")
-            }
+            side
             VStack(alignment: .leading, spacing: Self.distance) {
                 column(String(localized: "Audio"), audio.isEmpty ? String(localized: "no audio track") : audio, "audio")
                 column(String(localized: "Subtitles"), ut.isEmpty ? String(localized: "none") : ut, "subtitles")
                 column(String(localized: "Identification"), z, "match")
             }
         }
+        #endif
     }
 
     private func column(_ header: String, _ text: String, _ id: String) -> some View {

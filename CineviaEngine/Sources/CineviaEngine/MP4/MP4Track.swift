@@ -34,25 +34,34 @@ struct MP4TrackInfo {
     var trexFlags: UInt32 = 0
 
     /// Time in ns after the edit list
-    func ns(_ t: Int64) -> Nanoseconds { MP4Tracks.ns(t - mediaStart, timeScale) + leadIn }
-    func pts(_ p: MP4Sample) -> Nanoseconds { ns(p.dts + Int64(p.cto)) }
+    func ns(_ t: Int64) -> Nanoseconds { MP4Tracks.ns(MP4Tracks.sum(t, -mediaStart), timeScale) + leadIn }
+    func pts(_ p: MP4Sample) -> Nanoseconds { ns(MP4Tracks.sum(p.dts, Int64(p.cto))) }
     func dts(_ p: MP4Sample) -> Nanoseconds { ns(p.dts) }
 }
 
 enum MP4Tracks {
-    /// t / scale seconds in ns, without overflow for large t
+    /// Times and positions from the file can lie at the limits of 64 bits: sum limited to ±2^62, so that the next one fits too
+    static func sum(_ a: Int64, _ b: Int64) -> Int64 {
+        let (s, overflow) = a.addingReportingOverflow(b)
+        let limit = Int64(1) << 62
+        return overflow ? (a < 0 ? -limit : limit) : min(max(s, -limit), limit)
+    }
+
+    /// t / scale seconds in ns, limited to `FileNumbers.maxTime`
     static func ns(_ t: Int64, _ scale: UInt32) -> Nanoseconds {
         guard scale > 0 else { return 0 }
         let s = Int64(scale)
         let (q, r) = t.quotientAndRemainder(dividingBy: s)
         let (a, ov) = q.multipliedReportingOverflow(by: 1_000_000_000)
-        if ov { return t < 0 ? .min / 2 : .max / 2 }
-        return a + r * 1_000_000_000 / s
+        let limit = FileNumbers.maxTime
+        if ov { return t < 0 ? -limit : limit }
+        return min(max(a, -limit), limit) + r * 1_000_000_000 / s
     }
 
     // MARK: - trak
 
-    static func readInto(trak: ArraySlice<UInt8>, movieTimescale: UInt32) throws -> MP4TrackInfo? {
+    /// `length` of the file: limits what counters in the tables can claim
+    static func readInto(trak: ArraySlice<UInt8>, movieTimescale: UInt32, length: Int64 = .max) throws -> MP4TrackInfo? {
         var id: UInt32 = 0
         var active = true
         var references: [UInt32] = []
@@ -103,7 +112,7 @@ enum MP4Tracks {
         }
         guard let stbl = MP4Boxes.path(mdia, ["minf", "stbl"]) else { return info }
         if let stsd = MP4Boxes.kind(stbl, "stsd") { description(stsd, handler: handler, &info) }
-        info.samples = try sampleTable(stbl)
+        info.samples = try sampleTable(stbl, length: length)
         if let d = uniformDuration(stbl) { info.track.defaultDuration = ns(Int64(d), scale) }
         return info
     }
@@ -120,8 +129,8 @@ enum MP4Tracks {
             let mediaTime = v == 1 ? Int64(bitPattern: l.u64()) : Int64(l.s32())
             l.skip(4)
             if l.overflow { break }
-            if mediaTime == -1 { leadIn += duration; continue }
-            return (mediaTime, leadIn)
+            if mediaTime == -1 { leadIn = leadIn.addingReportingOverflow(duration).overflow ? .max : leadIn + duration; continue }
+            return (min(max(mediaTime, -(1 << 62)), 1 << 62), leadIn)
         }
         return (0, leadIn)
     }
@@ -189,7 +198,7 @@ enum MP4Tracks {
             case "pasp" where k.content.count >= 8:
                 let h = MP4Boxes.be32(k.content, k.content.startIndex), vs = MP4Boxes.be32(k.content, k.content.startIndex + 4)
                 if h > 0, vs > 0, h != vs, v.pixelWidth > 0 {
-                    v.displayWidth = Int((Double(v.pixelWidth) * Double(h) / Double(vs)).rounded())
+                    v.displayWidth = Int(min((Double(v.pixelWidth) * Double(h) / Double(vs)).rounded(), Double(FileNumbers.maxDimension)))
                     v.displayHeight = v.pixelHeight
                 }
             case "colr" where k.content.count >= 10:
@@ -231,24 +240,24 @@ enum MP4Tracks {
         let s = e.startIndex
         let version = MP4Boxes.be16(e, s + 8)
         var a = AudioSettings()
-        a.channels = Int(MP4Boxes.be16(e, s + 16))
-        a.bitDepth = Int(MP4Boxes.be16(e, s + 18))
+        a.channels = FileNumbers.channels(UInt64(MP4Boxes.be16(e, s + 16)))
+        a.bitDepth = FileNumbers.bitDepth(UInt64(MP4Boxes.be16(e, s + 18)))
         a.samplingFrequency = Double(MP4Boxes.be32(e, s + 24) >> 16)
         var start = 28
         if version == 1, !childrenFrom(e, 28) { start = 44 }
         if version == 2 {
             start = 64
             let bits = MP4Boxes.be64(e, s + 32)
-            a.samplingFrequency = Double(bitPattern: bits)
-            a.channels = Int(MP4Boxes.be32(e, s + 40))
-            a.bitDepth = Int(MP4Boxes.be32(e, s + 48))
+            a.samplingFrequency = FileNumbers.sampleRate(Double(bitPattern: bits)) ?? 0
+            a.channels = FileNumbers.channels(UInt64(MP4Boxes.be32(e, s + 40)))
+            a.bitDepth = FileNumbers.bitDepth(UInt64(MP4Boxes.be32(e, s + 48)))
         }
         let children = e.count > start ? ((try? MP4Boxes.children(e.dropFirst(start))) ?? []) : []
-        func search(_ type: String, in list: [MP4Boxes.Box]) -> ArraySlice<UInt8>? {
+        func search(_ type: String, in list: [MP4Boxes.Box], depth: Int = 0) -> ArraySlice<UInt8>? {
             for k in list {
                 if k.type == type { return k.content }
                 // QuickTime: esds sits in 'wave'
-                if k.type == "wave", let w = try? MP4Boxes.children(k.content), let x = search(type, in: w) { return x }
+                if k.type == "wave", depth < 4, let w = try? MP4Boxes.children(k.content), let x = search(type, in: w, depth: depth + 1) { return x }
             }
             return nil
         }
@@ -349,7 +358,7 @@ enum MP4Tracks {
     }
 
     /// Sample table from stsz/stz2, stco/co64, stsc, stts, ctts, stss
-    static func sampleTable(_ stbl: ArraySlice<UInt8>) throws -> [MP4Sample] {
+    static func sampleTable(_ stbl: ArraySlice<UInt8>, length: Int64 = .max) throws -> [MP4Sample] {
         // Sizes
         var sizes: [UInt32] = []
         if let stsz = MP4Boxes.kind(stbl, "stsz") {
@@ -357,7 +366,8 @@ enum MP4Tracks {
             _ = l.fullBoxHeader()
             let fixed = l.u32(), n = Int(l.u32())
             guard n <= 50_000_000 else { throw MP4Boxes.Problem.broken("stsz with \(n) samples") }
-            if fixed != 0 { sizes = Array(repeating: fixed, count: n) }
+            // The table itself says nothing about a fixed size: no more samples than fit into the file (one more for a truncated one)
+            if fixed != 0 { sizes = Array(repeating: fixed, count: Int(min(Int64(n), length / Int64(fixed) + 1))) }
             else {
                 guard l.rest >= n * 4 else { throw MP4Boxes.Problem.broken("stsz truncated") }
                 sizes.reserveCapacity(n)
@@ -369,6 +379,7 @@ enum MP4Tracks {
             l.skip(3)
             let bits = l.u8(), n = Int(l.u32())
             guard n <= 50_000_000 else { throw MP4Boxes.Problem.broken("stz2 with \(n) samples") }
+            guard l.rest >= (bits == 4 ? (n + 1) / 2 : bits == 8 ? n : n * 2) else { throw MP4Boxes.Problem.broken("stz2 truncated") }
             sizes.reserveCapacity(n)
             var half: UInt8?
             for _ in 0..<n {
@@ -398,7 +409,7 @@ enum MP4Tracks {
             let n = Int(l.u32())
             guard l.rest >= n * 8 else { throw MP4Boxes.Problem.broken("co64 truncated") }
             chunks.reserveCapacity(n)
-            for _ in 0..<n { chunks.append(Int64(clamping: l.u64())) }
+            for _ in 0..<n { chunks.append(sum(Int64(clamping: l.u64()), 0)) }
         }
         guard !chunks.isEmpty else { throw MP4Boxes.Problem.broken("track without stco/co64") }
 
@@ -419,15 +430,16 @@ enum MP4Tracks {
 
         var r: [MP4Sample] = []
         r.reserveCapacity(sizes.count)
-        var probe = 0
+        var probe = 0, group = 0
+        // Last entry whose first chunk is not behind the current one; the entries ascend, in a damaged file maybe not
+        stsc.sort { $0.earliest < $1.earliest }
         for (ci, start) in chunks.enumerated() {
             let c = ci + 1
-            let item = stsc.last { $0.earliest <= c } ?? stsc[0]
+            while group + 1 < stsc.count, stsc[group + 1].earliest <= c { group += 1 }
             var off = start
-            for _ in 0..<item.samples {
-                guard probe < sizes.count else { break }
+            for _ in 0..<min(stsc[group].samples, sizes.count - probe) {
                 r.append(MP4Sample(offset: off, size: sizes[probe], dts: 0, cto: 0, duration: 0, sync: true))
-                off += Int64(sizes[probe])
+                off = sum(off, Int64(sizes[probe]))
                 probe += 1
             }
             if probe >= sizes.count { break }
@@ -443,7 +455,7 @@ enum MP4Tracks {
             for _ in 0..<n {
                 let count = Int(l.u32()), delta = l.u32()
                 if l.overflow { break }
-                for _ in 0..<count where i < r.count {
+                for _ in 0..<min(count, r.count - i) {
                     r[i].dts = t
                     r[i].duration = delta
                     t += Int64(delta)
@@ -464,7 +476,7 @@ enum MP4Tracks {
             for _ in 0..<n {
                 let count = Int(l.u32()), offset = l.s32()
                 if l.overflow { break }
-                for _ in 0..<count where i < r.count {
+                for _ in 0..<min(count, r.count - i) {
                     r[i].cto = offset
                     i += 1
                 }
@@ -491,7 +503,7 @@ enum MP4Tracks {
     /// Reads a `moof` (content from `moofStart` + header) and returns the samples of the fragment per track.
     /// `lastDTSByTrack`: end of the previous fragments per track, if `tfdt` is missing.
     static func fragment(_ moof: ArraySlice<UInt8>, moofStart: Int64, tracks: [UInt32: MP4TrackInfo],
-                         lastDTSByTrack: [UInt32: Int64]) throws -> [UInt32: [MP4Sample]] {
+                         lastDTSByTrack: [UInt32: Int64], length: Int64 = .max) throws -> [UInt32: [MP4Sample]] {
         var r: [UInt32: [MP4Sample]] = [:]
         var nextBase = moofStart
         for traf in try MP4Boxes.children(moof) where traf.type == "traf" {
@@ -501,7 +513,7 @@ enum MP4Tracks {
             let id = l.u32()
             guard let track = tracks[id] else { continue }
             var base = nextBase
-            if f & 0x01 != 0 { base = Int64(clamping: l.u64()) }
+            if f & 0x01 != 0 { base = sum(Int64(clamping: l.u64()), 0) }
             else if f & 0x020000 != 0 { base = moofStart }
             if f & 0x02 != 0 { l.skip(4) }
             let presetDuration = f & 0x08 != 0 ? l.u32() : track.trexDuration
@@ -512,7 +524,7 @@ enum MP4Tracks {
             if let tfdt = MP4Boxes.kind(traf.content, "tfdt") {
                 var t = MP4Reader(tfdt)
                 let (v, _) = t.fullBoxHeader()
-                dts = v == 1 ? Int64(clamping: t.u64()) : Int64(t.u32())
+                dts = v == 1 ? sum(Int64(clamping: t.u64()), 0) : Int64(t.u32())
             }
             var samples = r[id] ?? []
             var dataEnd = base
@@ -520,11 +532,16 @@ enum MP4Tracks {
             for trun in try MP4Boxes.children(traf.content) where trun.type == "trun" {
                 var t = MP4Reader(trun.content)
                 let (v, tf) = t.fullBoxHeader()
-                let n = Int(t.u32())
+                var n = Int(t.u32())
                 guard n <= 10_000_000 else { throw MP4Boxes.Problem.broken("trun with \(n) samples") }
                 var pos = earliest ? base : dataEnd
-                if tf & 0x01 != 0 { pos = base + Int64(t.s32()) }
+                if tf & 0x01 != 0 { pos = sum(base, Int64(t.s32())) }
                 let firstFlags: UInt32? = tf & 0x04 != 0 ? t.u32() : nil
+                let fields = [0x100, 0x200, 0x400, 0x800].count { tf & $0 != 0 }
+                guard t.rest >= n * fields * 4 else { throw MP4Boxes.Problem.broken("trun truncated") }
+                // Without a size per sample the table says nothing about the count: no more than fit into the file
+                if tf & 0x200 == 0 { n = defaultSize == 0 ? 0 : Int(min(Int64(n), length / Int64(defaultSize) + 1)) }
+                guard samples.count + n <= 10_000_000 else { throw MP4Boxes.Problem.broken("fragment with \(samples.count + n) samples") }
                 samples.reserveCapacity(samples.count + n)
                 for k in 0..<n {
                     let duration = tf & 0x100 != 0 ? t.u32() : presetDuration
@@ -536,8 +553,8 @@ enum MP4Tracks {
                     // sample_is_non_sync_sample (bit 16); audio and text without flags are always entry points
                     let sync = track.track.kind == .video ? flags & 0x0001_0000 == 0 : true
                     samples.append(MP4Sample(offset: pos, size: size, dts: dts, cto: cto, duration: duration, sync: sync))
-                    pos += Int64(size)
-                    dts += Int64(duration)
+                    pos = sum(pos, Int64(size))
+                    dts = sum(dts, Int64(duration))
                 }
                 dataEnd = pos
                 earliest = false

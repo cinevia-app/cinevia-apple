@@ -56,7 +56,9 @@ struct CompanionAudioTests {
         }
     }
 
-    static let ffmpeg = ["/opt/homebrew/bin/ffmpeg", "/usr/local/bin/ffmpeg", "/usr/bin/ffmpeg"].first {
+    /// First in PATH (so the CI can put its pinned version in front, scripts/ci-ffmpeg.sh), then at the usual places
+    static let ffmpeg = ((ProcessInfo.processInfo.environment["PATH"] ?? "").split(separator: ":").map(String.init)
+                         + ["/opt/homebrew/bin", "/usr/local/bin", "/usr/bin"]).map { $0 + "/ffmpeg" }.first {
         FileManager.default.isExecutableFile(atPath: $0)
     }
 

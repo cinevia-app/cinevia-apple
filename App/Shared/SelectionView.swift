@@ -237,9 +237,11 @@ private struct AppSidebar: View {
                     }
                 }
             }
-            Section("Sources") {
-                Label(server.paired ? "Server" : "Connect Server", systemImage: "server.rack").tag("server").identifier("bar:server")
-                if !ui.profile.isChild { Label("Address & Files", systemImage: "link").tag("selection").identifier("bar:selection") }
+            if !ui.profile.isChild {
+                Section("Sources") {
+                    Label(server.paired ? "Server" : "Connect Server", systemImage: "server.rack").tag("server").identifier("bar:server")
+                    Label("Address & Files", systemImage: "link").tag("selection").identifier("bar:selection")
+                }
             }
         }
         .navigationTitle(Product.name)

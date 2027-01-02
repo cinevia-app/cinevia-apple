@@ -7,7 +7,7 @@ import XCTest
 ///     DEMO_SYNTHETIC=1600 DEMO_PORT=8797 scripts/demo-server.sh --background
 ///     TEST_RUNNER_CINEVIA_SYNTHETIC=http://127.0.0.1:8797 TEST_RUNNER_FLUIDITY_FILE=$PWD/build/fluessigkeit.json \
 ///       xcodebuild test -project Cinevia.xcodeproj -scheme Cinevia-tvOS \
-///       -destination 'platform=tvOS Simulator,name=…' -only-testing:Cinevia-tvOS-UITests/FluessigkeitTests
+///       -destination 'platform=tvOS Simulator,name=…' -only-testing:Cinevia-tvOS-UITests/FluidityTests
 @MainActor
 final class FluidityTests: XCTestCase {
     var remote: XCUIRemote { XCUIRemote.shared }

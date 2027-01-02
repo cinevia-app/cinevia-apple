@@ -7,7 +7,7 @@ import XCTest
 ///
 ///     scripts/demo-server.sh --background
 ///     TEST_RUNNER_CINEVIA_DEMO=http://127.0.0.1:8799 TEST_RUNNER_CINEVIA_SERVER2=http://127.0.0.1:8798 \
-///       TEST_RUNNER_CINEVIA_SERVER2_TOKEN=<token> xcodebuild test … -only-testing:Cinevia-tvOS-UITests/ServerwahlTests
+///       TEST_RUNNER_CINEVIA_SERVER2_TOKEN=<token> xcodebuild test … -only-testing:Cinevia-tvOS-UITests/ServerPickerTests
 @MainActor
 final class ServerPickerTests: XCTestCase {
     var remote: XCUIRemote { XCUIRemote.shared }
@@ -101,8 +101,10 @@ final class ServerPickerTests: XCTestCase {
         XCTAssertEqual(viewNode()["screen"] as? String, "server_choice")
         let choice = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'server_choice:'"))
         XCTAssertEqual(choice.count, 2, "two paired servers")
-        let shouldSwitch = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'server_umschalten:'")).firstMatch
-        XCTAssertTrue(shouldSwitch.exists)
+        let shouldSwitch = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'server_toggle:'")).firstMatch
+        // Servers are told apart by server_id. Example servers all report "srv-example": two of them count as one, both
+        // active, and nothing can be switched
+        XCTAssertTrue(shouldSwitch.exists, "No switch button: the two servers need different server_id values")
         let target = shouldSwitch.identifier
         guard let downward = walk(app, to: target, with: .down, atMost: 8) else {
             return XCTFail("Focus does not reach Switch, it is on \(focus(app))")

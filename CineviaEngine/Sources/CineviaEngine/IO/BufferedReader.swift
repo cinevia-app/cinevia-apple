@@ -111,6 +111,8 @@ final class BufferedReader {
     /// Statistics for diagnostics
     private(set) var sourceReads = 0
     private(set) var sourceBytes: Int64 = 0
+    /// Bytes at hand behind the read position, as last reported (`reportReserve`)
+    private(set) var reserve: Int64 = 0
 
     init(source: any ByteSource, blockSize: Int? = nil, maxBlocks: Int = 12, readAhead: Int? = nil) async throws {
         self.source = source
@@ -289,12 +291,14 @@ final class BufferedReader {
 
     /// Reads exactly `count` bytes, or fewer at the end of the source.
     nonisolated(nonsending) func read(at offset: Int64, count: Int) async throws -> [UInt8] {
-        guard count > 0 else { return [] }
+        guard count > 0, offset >= 0 else { return [] }
         if let length, offset >= length { return [] }
+        // `count` can come from a damaged file: never reserve more than the source can deliver
+        let (sum, overflow) = offset.addingReportingOverflow(Int64(count))
+        let end = overflow ? .max : sum
         var out = [UInt8]()
-        out.reserveCapacity(count)
+        out.reserveCapacity(Int(min(end - offset, length.map { $0 - offset } ?? Int64(blockSize))))
         var pos = offset
-        let end = offset + Int64(count)
         while pos < end {
             if !held.isEmpty || !spare.isEmpty, let d = try await heldBytes(at: pos) {
                 let take = min(d.count, Int(end - pos))
@@ -342,6 +346,7 @@ final class BufferedReader {
             task = start(index, after: nil)
         }
         prefetch(after: index)
+        if arrived.withLock({ !$0.contains(index) }) { reportReserve(waiting: true) }
         let begin = DispatchTime.now().uptimeNanoseconds
         let data: Data
         do {
@@ -387,18 +392,23 @@ final class BufferedReader {
         }
     }
 
-    /// Network buffer for the playback metrics: blocks read beyond the last one read and in flight (HTTP only)
-    private func reportReserve() {
+    /// Network buffer for the playback metrics (HTTP only): what is at hand behind the read position without a gap, and what is on
+    /// its way. Blocks behind a gap, such as the index at the end of the file, do not help playback. `waiting`: the block being
+    /// read is itself still missing.
+    private func reportReserve(waiting: Bool = false) {
         guard source.isRemote, let l = lastIndex else { return }
         let open = Set(inFlight.keys)
         let done = arrived.withLock { a in
             a.formIntersection(open)   // forget picked-up and cancelled ones
             return a
         }
-        let ahead = inFlight.keys.filter { $0 > l }
-        let read = blocks.reduce(Int64(0)) { $0 + ($1.key > l ? Int64($1.value.count) : 0) }
-            + Int64(ahead.filter { done.contains($0) }.count) * Int64(blockSize)
-        let inFlight = Int64(ahead.filter { !done.contains($0) }.count) * Int64(blockSize)
+        var read = Int64(0), next = l + 1
+        while !waiting {
+            if let b = blocks[next] { read += Int64(b.count) } else if done.contains(next) { read += Int64(blockSize) } else { break }
+            next += 1
+        }
+        let inFlight = Int64(inFlight.keys.count { $0 > l && !done.contains($0) }) * Int64(blockSize)
+        reserve = read
         PlaybackCounter.shared.burst(read, inFlight: inFlight)
     }
 

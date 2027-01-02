@@ -295,7 +295,7 @@ final class ConnectionWatchdog {
 }
 
 /// Individual server responses on disk (Caches/Catalog/responses/<server>/<name>.json): detail pages, state per
-/// title, Continue Watching and watchlist. Read only when the server does not answer; written after every response.
+/// title, Continue Watching, recently added and watchlist. Shown at once, until the server answers; written after every response.
 struct ResponseDisk {
     let folder: URL
 
@@ -329,6 +329,8 @@ struct ResponseDisk {
             try? d.write(to: target, options: .atomic)
         }
     }
+
+    func forget(_ name: String) { try? FileManager.default.removeItem(at: file(name)) }
 
     func delete() {
         try? FileManager.default.removeItem(at: folder)

@@ -6,7 +6,7 @@ import XCTest
 ///
 ///     scripts/demo-server.sh --background
 ///     TEST_RUNNER_CINEVIA_DEMO=http://127.0.0.1:8799 TEST_RUNNER_CINEVIA_SEEK_MEDIA=$PWD/build/seek/long.mkv \
-///       xcodebuild test … -scheme Cinevia-macOS -only-testing:Cinevia-macOS-UITests/FeedbackDiagnoseTests
+///       xcodebuild test … -scheme Cinevia-macOS -only-testing:Cinevia-macOS-UITests/FeedbackDiagnosticsTests
 @MainActor
 final class FeedbackDiagnosticsTests: XCTestCase {
     var env: [String: String] { ProcessInfo.processInfo.environment }
@@ -26,7 +26,7 @@ final class FeedbackDiagnosticsTests: XCTestCase {
 
     func diagnosis() throws -> [String: Any] {
         var r = URLRequest(url: URL(string: "http://127.0.0.1:\(port)/api/v2/diagnostics")!, timeoutInterval: 15)
-        r.setValue("Bearer uitest-geheim", forHTTPHeaderField: "Authorization")
+        r.setValue("Bearer uitest-secret", forHTTPHeaderField: "Authorization")
         var data: Data?
         let done = expectation(description: "diagnose")
         URLSession.shared.dataTask(with: r) { d, _, _ in data = d; done.fulfill() }.resume()

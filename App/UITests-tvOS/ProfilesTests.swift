@@ -92,7 +92,9 @@ final class ProfileTests: XCTestCase {
         print("PROFILE tiles Familie \(family), Kinder \(children)")
         XCTAssertLessThan(children, family, "Kinder sees fewer titles")
         XCTAssertGreaterThan(children, 0)
-        let top = try app("/top-shelf").1["heading"] as? String ?? ""
+        let (topStatus, shelf) = try app("/top-shelf")
+        XCTAssertEqual(topStatus, 200, "Top Shelf: \(shelf["code"] ?? "-"). Without a signature (CODE_SIGNING_ALLOWED=NO) there is no app group; ad hoc is enough")
+        let top = shelf["heading"] as? String ?? ""
         print("PROFILE Top Shelf: \(top)")
         XCTAssertTrue(top.hasSuffix("Kids"), "Top Shelf with profile: \(top)")
         let (lock, failure) = try app("/playback", method: "POST", body: #"{"title_id":"tit-2004"}"#)

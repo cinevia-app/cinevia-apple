@@ -22,8 +22,11 @@ struct TestFilesTests {
         let v = try #require(tracks[0].video)
         #expect(v.pixelWidth == 1920 && v.pixelHeight == 1080)
         #expect(v.colour.primaries == 9 && v.colour.transferCharacteristics == 16 && v.colour.matrixCoefficients == 9)
-        #expect(v.colour.maxCLL == 1000 && v.colour.maxCase == 400)
-        #expect(v.colour.mastering?.maxLuminance == 1000)
+        // Whether ffmpeg carries CLL and mastering from the SEI into the container depends on its version (7.1 does not):
+        // if they are there, they must be right. Reading them is proven by `hdr10MetadataFromContainer`
+        #expect(v.colour.maxCLL == nil || v.colour.maxCLL == 1000)
+        #expect(v.colour.maxCase == nil || v.colour.maxCase == 400)
+        #expect(v.colour.mastering == nil || v.colour.mastering?.maxLuminance == 1000)
         #expect(await d.chapters.map(\.title) == ["Start", "Middle", "End"])
         #expect(await d.cues.count > 10)
         let dur = try #require(await d.info.duration)
@@ -41,6 +44,39 @@ struct TestFilesTests {
             #expect(ext[kCMFormatDescriptionExtension_MasteringDisplayColorVolume as String] as? Data
                     == Data(hex: "33c286c41d4c0bb884d03e803d1340420098968000000001"), "\(name)")
             #expect(ext[kCMFormatDescriptionExtension_ContentLightLevelInfo as String] as? Data == Data([0x03, 0xE8, 0x01, 0x90]))
+        }
+    }
+
+    /// CLL and mastering display in the Matroska header, written here instead of by ffmpeg: read exactly, preferred over
+    /// the bitstream, and the same format as from the SEI of the test file
+    @Test func hdr10MetadataFromContainer() async throws {
+        let bitstream = try await MatroskaDemuxer.open(try FileByteSource(url: TestData.url("hevc10_hdr10_only_bitstream.mkv")))
+        var track = try #require(await bitstream.tracks.first)
+        let mastering = W.el(MKV.masteringMetadata, [
+            W.float(MKV.primaryRX, 0.68), W.float(MKV.primaryRY, 0.32), W.float(MKV.primaryGX, 0.265), W.float(MKV.primaryGY, 0.69),
+            W.float(MKV.primaryBX, 0.15), W.float(MKV.primaryBY, 0.06), W.float(MKV.whitePointX, 0.3127), W.float(MKV.whitePointY, 0.329),
+            W.float(MKV.luminanceMax, 1000), W.float(MKV.luminanceMin, 0.0001)])
+        let colour = W.el(MKV.colour, [W.uint(MKV.matrixCoefficients, 9), W.uint(MKV.transferCharacteristics, 16), W.uint(MKV.primaries, 9),
+                                       W.uint(MKV.maxCLL, 1000), W.uint(MKV.maxCase, 400), mastering])
+        let entry = W.el(MKV.trackEntry, [
+            W.uint(MKV.trackNumber, 1), W.uint(MKV.trackUID, 11), W.uint(MKV.trackType, 1), W.str(MKV.codecID, "V_MPEGH/ISO/HEVC"),
+            W.el(MKV.video, [W.uint(MKV.pixelWidth, 1920), W.uint(MKV.pixelHeight, 1080), colour])])
+        let cluster = W.el(MKV.cluster, [W.uint(MKV.timestamp, 0), W.el(MKV.simpleBlock, W.block(track: 1, time: 0, flags: 0x80, frames: [[1, 2, 3]]))])
+        let file = W.ebmlHeader() + W.el(MKV.segment, [W.el(MKV.info, [W.uint(MKV.timestampScale, 1_000_000)]), W.el(MKV.tracks, [entry]), cluster])
+        let video = try #require(try await MatroskaDemuxer.open(MemoryByteSource(data: Data(file))).tracks.first?.video)
+        #expect(video.colour.primaries == 9 && video.colour.transferCharacteristics == 16 && video.colour.matrixCoefficients == 9)
+        #expect(video.colour.maxCLL == 1000 && video.colour.maxCase == 400)
+        #expect(video.colour.mastering == MasteringDisplay(red: (0.68, 0.32), green: (0.265, 0.69), blue: (0.15, 0.06),
+                                                           whitePoint: (0.3127, 0.329), maxLuminance: 1000, minLuminance: 0.0001))
+        track.video?.colour = ColourInfo()
+        let fromBitstream = try VideoFormatFactory.make(for: track)
+        track.video?.colour = video.colour
+        let fromContainer = try VideoFormatFactory.make(for: track)
+        #expect(fromBitstream.masteringSource == .sei && fromBitstream.lightLevelSource == .sei)
+        #expect(fromContainer.masteringSource == .container && fromContainer.lightLevelSource == .container)
+        for key in [kCMFormatDescriptionExtension_MasteringDisplayColorVolume, kCMFormatDescriptionExtension_ContentLightLevelInfo] {
+            let sei = try #require(fromBitstream.extensions[key as String] as? Data)
+            #expect(fromContainer.extensions[key as String] as? Data == sei, "\(key)")
         }
     }
 

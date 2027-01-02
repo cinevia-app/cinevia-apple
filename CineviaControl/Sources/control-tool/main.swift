@@ -22,6 +22,8 @@ import Foundation
 //                                            pair as a remote control; the code comes from stdin or from the file
 //   control-tool remote measure --store <file> [--count n]
 //                                            while something plays: time from press to answer for pause and play
+//   control-tool performance --address … --token t [--fingerprint key] [--link wired|wifi] [--away] [--no-match] [--seconds n]
+//                                            the app's performance check from this computer; result as JSON
 
 let arguments = Array(CommandLine.arguments.dropFirst())
 
@@ -116,8 +118,20 @@ func mainProgram() async throws {
         }
     case "remote":
         try await remote()
+    case "performance":
+        guard let token = value("--token") else { throw ControlError("invalid_request", "--token missing") }
+        var c = try await library()
+        c.token = token
+        let player = PlayerStatus(model: "control-tool", link: value("--link").map { PlayerStatus.Link(rawValue: $0) }, away: arguments.contains("--away"),
+                                  matchesFrameRate: arguments.contains("--no-match") ? false : nil)
+        let o = try await PerformanceCheck(client: c, seconds: value("--seconds").flatMap(Double.init) ?? 12).run(player: player) { p in
+            FileHandle.standardError.write(Data("\(p.step.rawValue)\(p.mbit.map { " \($0) Mbit/s" } ?? "")\n".utf8))
+        }
+        let e = JSONEncoder()
+        e.outputFormatting = [.prettyPrinted, .sortedKeys]
+        print(String(decoding: try e.encode(PerformanceReport(kind: .check, check: o.measurement, result: o.result)), as: UTF8.self))
     default:
-        FileHandle.standardError.write(Data("Usage: control-tool tools | openapi | reference | service [--port n] [--lan] [--token t] | pair … | server-path … | remote-target | remote find|pair|measure\n".utf8))
+        FileHandle.standardError.write(Data("Usage: control-tool tools | openapi | reference | service [--port n] [--lan] [--token t] | pair … | server-path … | remote-target | remote find|pair|measure | performance …\n".utf8))
         exit(2)
     }
 }

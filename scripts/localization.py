@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""Maintain the app's string catalog (App/Shared/Localizable.xcstrings, source language English, plus German).
+"""Maintain the app's string catalog (App/Shared/Localizable.xcstrings, source language English, plus the other official EU languages).
 
     scripts/localization.py collect build/dd-mac build/dd-ios build/dd-tv   # take the keys over from the build
-    scripts/localization.py translate file.json                             # set German (and English plurals)
+    scripts/localization.py translate file.json [--language fr]             # set a language, default German (and English plurals)
+    scripts/localization.py missing fr                                      # texts without that language, as JSON to fill in
     scripts/localization.py check                                           # anything missing? (exit 1)
 
 The keys are the English source texts. `collect` reads the .stringsdata that Xcode writes when building the app
@@ -14,7 +15,8 @@ differ), then collect.
 "_en": {"key": {"one": ..., "other": ...}}; "_skip": [...] marks keys that are not translated (placeholders like
 "47811", names like "MCP").
 
-`check` reports keys without German, placeholders that do not match the key, and plurals without "other".
+`check` covers all three catalogs and every language in LANGUAGES: missing texts, placeholders that do not match the
+key, and plural forms other than the ones the language needs (PLURALS).
 
     --catalog PATH   another catalog with English source (default App/Shared/Localizable.xcstrings)
 """
@@ -28,6 +30,16 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CATALOG = os.path.join(ROOT, "App/Shared/Localizable.xcstrings")
 SOURCE = "en"
 TARGET = "de"
+# The 24 official languages of the EU without the source language, with the plural forms of each (CLDR). "many" is left out where it
+# only concerns millions (es fr it pt)
+PLURALS = {
+    "bg": "one other", "cs": "one few many other", "da": "one other", "de": "one other", "el": "one other",
+    "es": "one other", "et": "one other", "fi": "one other", "fr": "one other", "ga": "one two few many other",
+    "hr": "one few other", "hu": "one other", "it": "one other", "lt": "one few many other", "lv": "zero one other",
+    "mt": "one two few many other", "nl": "one other", "pl": "one few many other", "pt": "one other",
+    "ro": "one few other", "sk": "one few many other", "sl": "one two few other", "sv": "one other",
+}
+LANGUAGES = sorted(PLURALS)
 PLACEHOLDER = re.compile(r"%(?:\d+\$)?(?:lld|ld|d|@|lf|f|u|llu)")
 
 
@@ -93,7 +105,7 @@ def collect(folders):
         print("  removed:", x)
 
 
-def translate(path):
+def translate(path, target=TARGET):
     with open(path, encoding="utf-8") as f:
         t = json.load(f)
     k = load()
@@ -105,7 +117,7 @@ def translate(path):
             s[x]["shouldTranslate"] = False
         else:
             unknown.append(x)
-    for language, table in ((SOURCE, t.pop("_en", {})), (TARGET, t)):
+    for language, table in ((SOURCE, t.pop("_en", {})), (target, t)):
         for x, value in table.items():
             if x not in s:
                 unknown.append(x)
@@ -124,7 +136,34 @@ def values(loc):
 
 
 def placeholders(text):
-    return sorted(re.sub(r"^%(\d+\$)?", "", p) for p in PLACEHOLDER.findall(text.replace("%%", "")))
+    """Type by position: "%2$@ %1$lld" and "%lld %@" are the same, "%@ %lld" is not"""
+    found = []
+    for n, p in enumerate(PLACEHOLDER.findall(text.replace("%%", "")), 1):
+        position = re.match(r"%(\d+)\$", p)
+        found.append((int(position.group(1)) if position else n, re.sub(r"^%(\d+\$)?", "", p)))
+    return sorted(found)
+
+
+def missing(language):
+    """Everything a translator needs: the English text, the German one as a second opinion, the plural forms to fill in"""
+    result = {}
+    for x, e in sorted(load()["strings"].items()):
+        loc = e.get("localizations", {})
+        if e.get("shouldTranslate") is not False and language not in loc:
+            result[x] = {"de": values(loc.get(TARGET, {})), "plural": PLURALS[language] if "variations" in loc.get(SOURCE, {}) else None}
+    print(json.dumps(result, ensure_ascii=False, indent=2))
+
+
+def check_other_catalogs():
+    """ServerMessages (placeholders: scripts/messages.py) and InfoPlist: every language there?"""
+    findings = []
+    for name in ("ServerMessages", "InfoPlist"):
+        with open(os.path.join(ROOT, "App/Shared", name + ".xcstrings"), encoding="utf-8") as f:
+            for x, e in json.load(f)["strings"].items():
+                gone = [l for l in LANGUAGES + [SOURCE] if l not in e.get("localizations", {})]
+                if gone:
+                    findings.append(f"{name} without {' '.join(gone)}: {x!r}")
+    return findings
 
 
 def check():
@@ -134,23 +173,25 @@ def check():
         if e.get("shouldTranslate") is False:
             continue
         loc = e.get("localizations", {})
-        if TARGET not in loc:
-            findings.append(f"without German: {x!r}")
-            continue
+        gone = [l for l in LANGUAGES if l not in loc]
+        if gone:
+            findings.append(f"without {' '.join(gone)}: {x!r}")
         expected = placeholders(x)
-        for language in (TARGET, SOURCE):
-            if language not in loc:
-                continue
+        for language in loc:
             p = loc[language].get("variations", {}).get("plural")
+            if p is not None and language in PLURALS and set(p) != set(PLURALS[language].split()):
+                findings.append(f"{language} plural forms {' '.join(sorted(p))} instead of {PLURALS[language]}: {x!r}")
             if p is not None and "other" not in p:
                 findings.append(f"{language} plural without other: {x!r}")
             for v in values(loc[language]):
                 # Plural "one" may leave out the number ("One season")
                 if placeholders(v) != expected and not (p is not None and v in (p.get("one", {}).get("stringUnit", {}).get("value"),)):
                     findings.append(f"{language} placeholders {placeholders(v)} instead of {expected}: {x!r} -> {v!r}")
+    if CATALOG.startswith(os.path.join(ROOT, "App/Shared/")):
+        findings += check_other_catalogs()
     for f in findings:
         print(f)
-    print(f"{len(k['strings'])} keys, {len(findings)} findings")
+    print(f"{len(k['strings'])} keys, {len(LANGUAGES) + 1} languages, {len(findings)} findings")
     return 1 if findings else 0
 
 
@@ -166,7 +207,16 @@ if __name__ == "__main__":
     if command == "collect":
         collect(args[1:] or [os.path.join(ROOT, "build", d) for d in ("dd-mac", "dd-ios", "dd-tv")])
     elif command == "translate":
-        translate(args[1])
+        language = TARGET
+        if "--language" in args:
+            i = args.index("--language")
+            language = args[i + 1]
+            del args[i:i + 2]
+        if language not in PLURALS:
+            sys.exit("Unknown language %r, known: %s" % (language, " ".join(LANGUAGES)))
+        translate(args[1], language)
+    elif command == "missing":
+        missing(args[1])
     elif command == "check":
         sys.exit(check())
     else:
